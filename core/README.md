@@ -1,10 +1,31 @@
 # Core
 
-Backend авторевьюера кода на Java.
+Backend авторевьюера кода.
 
-Назначение:
-- REST API для веб-интерфейса.
-- Регистрация и авторизация пользователей.
-- Приём кода и управление задачами анализа.
-- Хранение результатов и выдача отчётов.
-- Интеграция с модулем анализа и LLM.
+Стек: Java, Spring Boot, Maven.
+
+## Запуск
+
+Команды выполняются из папки core.
+
+Windows PowerShell:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Git Bash / Linux / macOS:
+
+```bash
+./mvnw spring-boot:run
+```
+
+## Проверка запуска
+
+GET http://localhost:8080/health
+
+Ожидаемый ответ:
+
+```json
+{"status":"ok"}
+```
