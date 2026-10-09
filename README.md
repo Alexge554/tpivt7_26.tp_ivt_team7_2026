@@ -9,6 +9,7 @@
 - core/ — backend, ядро анализа, LLM-слой и CLI.
 - web/ — веб-интерфейс.
 - type-service/ — сервис типов TypeScript.
+- tests/ — автотесты (API, E2E) на TypeScript/Playwright.
 - dataset/ — набор данных для оценки качества.
 - deploy/ — конфигурации запуска и развёртывания.
 - docs/ — документация проекта.
