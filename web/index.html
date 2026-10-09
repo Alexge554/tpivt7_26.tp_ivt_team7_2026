@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Авторевьюер — Проверка кода</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Шапка сайта -->
+  <header class="top-bar">
+    <div class="top-bar-left">
+      <div class="logo" id="logo-btn">
+        <span class="logo-icon">‹/›</span> Авторевьюер
+      </div>
+      <nav class="main-nav desktop-only">
+        <button class="nav-link active" id="nav-new-check">Новая проверка</button>
+        <button class="nav-link" id="nav-rules">Правила</button>
+        
+        <!-- Выпадающее меню проектов (только для авторизованных) -->
+        <div class="dropdown-container hidden" id="projects-dropdown-wrapper">
+          <button class="nav-link dropdown-btn" id="projects-dropdown-btn">
+            Проекты <span class="arrow">▾</span>
+          </button>
+          <div class="dropdown-menu hidden" id="projects-dropdown">
+            <div class="dropdown-item project-item" data-project="shop-backend">
+              <strong>shop-backend</strong>
+              <small>последняя проверка 05.10.2026</small>
+            </div>
+            <div class="dropdown-item project-item" data-project="shop-frontend">
+              <strong>shop-frontend</strong>
+              <small>последняя проверка 01.10.2026</small>
+            </div>
+            <div class="dropdown-item project-item" data-project="payments-service">
+              <strong>payments-service</strong>
+              <small>проверок ещё не было</small>
+            </div>
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-item highlight-item" id="add-project-btn">+ Новый проект</div>
+          </div>
+        </div>
+      </nav>
+    </div>
+
+    <div class="top-bar-right">
+      <!-- Кнопка для гостей -->
+      <button class="primary-btn login-btn" id="guest-login-btn">Войти</button>
+
+      <!-- Выпадающее меню профиля (только для авторизованных) -->
+      <div class="dropdown-container hidden" id="user-dropdown-wrapper">
+        <button class="user-badge-btn" id="user-dropdown-btn">
+          <span class="avatar">GH</span>
+          <span id="user-github-login">[логин GitHub]</span>
+          <span class="arrow">▾</span>
+        </button>
+        <div class="dropdown-menu right-aligned hidden" id="user-dropdown">
+          <div class="dropdown-item" id="logout-btn">Выйти</div>
+        </div>
+      </div>
+
+      <!-- Кнопка гамбургер для узких экранов (<768px) -->
+      <button class="mobile-menu-toggle mobile-only" id="mobile-menu-btn">✕ Меню</button>
+    </div>
+  </header>
+
+  <!-- Мобильное выпадающее меню -->
+  <div class="mobile-drawer hidden" id="mobile-drawer">
+    <button class="mobile-nav-link active" id="mob-nav-new">Новая проверка</button>
+    <button class="mobile-nav-link" id="mob-nav-rules">Правила</button>
+    <div class="mobile-section-title">Проекты</div>
+    <button class="mobile-nav-link sub" id="mob-nav-proj1">shop-backend</button>
+    <div class="mobile-divider"></div>
+    <div class="mobile-user-info" id="mob-user-info">
+      <span class="avatar">GH</span> <span id="mob-gh-login">[логин GitHub]</span>
+    </div>
+    <button class="mobile-nav-link logout" id="mob-logout-btn">Выйти</button>
+  </div>
+
+  <!-- ОСНОВНОЙ КОНТЕЙНЕР СТРАНИЦ -->
+  <main class="app-container">
+
+    <!-- СТРАНИЦА 1: НОВАЯ ПРОВЕРКА (Загрузка и Настройки) -->
+    <section class="page-view" id="view-new-check">
+      <div class="page-header">
+        <h1>Новая проверка</h1>
+        <p class="subtitle">Загрузите код на Java или TypeScript: ревьюер найдёт проблемы безопасности, надёжности, производительности и сопровождаемости и объяснит каждую.</p>
+      </div>
+
+      <!-- Предупреждение для гостей -->
+      <div class="info-banner" id="guest-banner">
+        <span>🔒 <strong>Авторизация обязательна:</strong> Для запуска проверок и доступа к отчётам необходимо <a href="#" id="banner-login-link">войти в аккаунт</a>.</span>
+      </div>
+
+<!-- Карточка выбора проекта -->
+      <div class="card hidden" id="project-select-card">
+        <div class="card-title">Проект</div>
+        <div class="project-form-row">
+          <div class="field-group project-field-group">
+            <label for="project-select">Проект</label>
+            <select id="project-select" class="custom-select">
+              <option value="shop-backend">shop-backend</option>
+              <option value="shop-frontend">shop-frontend</option>
+              <option value="payments-service">payments-service</option>
+            </select>
+          </div>
+          <span class="field-hint project-hint">Настройки ниже подставлены из профиля проекта.</span>
+        </div>
+      </div>
+
+      <!-- Карточка загрузки кода -->
+      <div class="card">
+        <div class="card-title">Код</div>
+        
+        <!-- Drag & Drop Дропзона -->
+        <div class="dropzone" id="dropzone">
+          <div class="dropzone-icon">📤</div>
+          <div class="dropzone-text">Перетащите файлы или ZIP-архив сюда</div>
+          <button class="secondary-btn" id="browse-files-btn">Выбрать файлы</button>
+          <input type="file" id="file-input" multiple accept=".java,.ts,.tsx,.zip" class="hidden">
+          <div class="dropzone-hint">.java, .ts, .tsx или один .zip до 50 МБ</div>
+        </div>
+
+        <!-- Список выбранных файлов -->
+        <div class="file-list-container hidden" id="file-list-container">
+          <div class="file-list-header" id="file-count-label">Выбрано 0 файлов</div>
+          <div class="file-list" id="file-list"></div>
+        </div>
+      </div>
+
+      <!-- Настройки проверки (Аккордеоны правил) -->
+      <div class="card">
+        <div class="accordion-header-main">
+          <h3>Настройки проверки</h3>
+          <span class="badge-count" id="total-rules-badge">Включено 23 из 24 правил</span>
+        </div>
+
+        <!-- Группа 1: Безопасность -->
+        <div class="accordion-item">
+          <div class="accordion-toggle">
+            <span class="arrow">▶</span>
+            <strong>Безопасность</strong>
+            <span class="accordion-subtext">Включено <span class="active-count">9</span> из 10</span>
+            <div class="accordion-actions">
+              <button class="secondary-btn small btn-toggle-all" data-target="sec-rules-list" data-action="on">Включить все</button>
+              <button class="secondary-btn small btn-toggle-all" data-target="sec-rules-list" data-action="off">Выключить все</button>
+            </div>
+          </div>
+          <div class="accordion-content">
+            <div class="rules-list" id="sec-rules-list">
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-001</span>Секреты в коде и токены в браузерном хранилище</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-002</span>Конкатенация данных в SQL-запросе</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-003</span>Отсутствие авторизации для изменяющей операции</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-004</span>XSS через небезопасный вывод HTML</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox"><span class="rule-code">SEC-005</span>Слабый алгоритм хеширования или шифрования</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-006</span>Командная инъекция</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-007</span>Выход за пределы каталога (path traversal)</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-008</span>Небезопасная десериализация (Java)</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-009</span>Выполнение строки как кода: eval и new Function</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-010</span>Небезопасная настройка CORS</label><a href="#" class="text-btn">Подробнее</a></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Группа 2: Надёжность -->
+        <div class="accordion-item">
+          <div class="accordion-toggle">
+            <span class="arrow">▶</span>
+            <strong>Надёжность</strong>
+            <span class="accordion-subtext">Включено <span class="active-count">7</span> из 7</span>
+            <div class="accordion-actions">
+              <button class="secondary-btn small btn-toggle-all" data-target="rel-rules-list" data-action="on">Включить все</button>
+              <button class="secondary-btn small btn-toggle-all" data-target="rel-rules-list" data-action="off">Выключить все</button>
+            </div>
+          </div>
+          <div class="accordion-content">
+            <div class="rules-list" id="rel-rules-list">
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-001</span>Неперехваченные исключения в асинхронном коде</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-002</span>Утечка дескрипторов файлов / потоков</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-003</span>Игнорирование ошибок NullPointerException</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-004</span>Подписки и эффекты без очистки</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-005</span>Незакрытые соединения с БД</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-006</span>Гонка состояний (Race Condition)</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-007</span>Бесконечные повторные попытки (Retry loops)</label><a href="#" class="text-btn">Подробнее</a></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Группа 3: Производительность -->
+        <div class="accordion-item">
+          <div class="accordion-toggle">
+            <span class="arrow">▶</span>
+            <strong>Производительность</strong>
+            <span class="accordion-subtext">Включено <span class="active-count">6</span> из 6</span>
+            <div class="accordion-actions">
+              <button class="secondary-btn small btn-toggle-all" data-target="perf-rules-list" data-action="on">Включить все</button>
+              <button class="secondary-btn small btn-toggle-all" data-target="perf-rules-list" data-action="off">Выключить все</button>
+            </div>
+          </div>
+          <div class="accordion-content">
+            <div class="rules-list" id="perf-rules-list">
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-001</span>Запрос к базе данных внутри цикла (N+1)</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-002</span>Избыточное создание тяжелых объектов</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-003</span>Отсутствие индексации в частых запросах</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-004</span>Блокирующий I/O в основном потоке</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-005</span>Конкатенация строк в больших циклах</label><a href="#" class="text-btn">Подробнее</a></div>
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-006</span>Утечка памяти в замыканиях</label><a href="#" class="text-btn">Подробнее</a></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Группа 4: Сопровождаемость -->
+        <div class="accordion-item">
+          <div class="accordion-toggle">
+            <span class="arrow">▶</span>
+            <strong>Сопровождаемость</strong>
+            <span class="accordion-subtext">Включено <span class="active-count">1</span> из 1</span>
+            <div class="accordion-actions">
+              <button class="secondary-btn small btn-toggle-all" data-target="mnt-rules-list" data-action="on">Включить все</button>
+              <button class="secondary-btn small btn-toggle-all" data-target="mnt-rules-list" data-action="off">Выключить все</button>
+            </div>
+          </div>
+          <div class="accordion-content">
+            <div class="rules-list" id="mnt-rules-list">
+              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">MNT-001</span>Высокая цикломатическая сложность методов</label><a href="#" class="text-btn">Подробнее</a></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Исключения путей -->
+        <div class="exclusions-grid">
+          <div class="field-group">
+            <label for="exclude-paths">Исключить пути</label>
+            <textarea id="exclude-paths" rows="3" placeholder="legacy/**&#10;**/*.generated.ts">legacy/**
+**/*.generated.ts</textarea>
+            <span class="field-hint">Один шаблон в строке, например legacy/** или **/*.generated.ts</span>
+          </div>
+          <div class="field-group">
+            <label>Исключения по умолчанию</label>
+            <div class="checkbox-grid">
+              <label><input type="checkbox" checked> node_modules</label>
+              <label><input type="checkbox" checked> dist</label>
+              <label><input type="checkbox" checked> build</label>
+              <label><input type="checkbox" checked> target</label>
+              <label><input type="checkbox" checked> .git</label>
+              <label><input type="checkbox" checked> *.min.js</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Кнопки профиля и экспорта -->
+        <div class="card-footer-buttons">
+          <button class="primary-outline-btn">Сохранить в профиль проекта</button>
+          <button class="secondary-btn">Скачать как .reviewer.yml</button>
+        </div>
+      </div>
+
+      <!-- Карточка проверки LLM -->
+      <div class="card">
+        <div class="card-title">Проверка с помощью LLM</div>
+        <div class="llm-options">
+          <label class="checkbox-label bold">
+            <input type="checkbox" id="llm-enable-check" checked>
+            Использовать LLM — подтверждение замечаний, объяснения и исправления
+          </label>
+          <div class="llm-subbox indented-box" id="llm-consent-box">
+            <label class="checkbox-label" id="llm-consent-label">
+              <input type="checkbox" id="llm-consent-check" checked>
+              Согласен, что фрагменты кода будут отправлены внешнему сервису LLM для анализа
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Нижняя кнопка запуска -->
+      <div class="action-bar-bottom">
+        <span class="action-hint" id="no-files-hint">Войдите и добавьте файлы, чтобы запустить проверку</span>
+        <button class="primary-btn large-btn" id="start-check-btn">Войти и запустить проверку</button>
+      </div>
+    </section>
+
+    <!-- СТРАНИЦА 2: АНАЛИЗ (Экран ожидания) -->
+    <section class="page-view hidden" id="view-analysis">
+      <div class="back-link" id="cancel-to-new-check">← Новая проверка</div>
+      
+      <div class="page-header">
+        <h1>Анализ</h1>
+        <p class="subtitle" id="analysis-subtitle">Проект shop-backend · запущен 05.10.2026 14:30</p>
+      </div>
+
+      <div class="card">
+        <div class="analysis-card-header">
+          <div class="status-title">
+            <span class="spinner-icon">⏳</span> Идёт анализ
+          </div>
+          <button class="danger-outline-btn" id="cancel-analysis-btn">Отменить анализ</button>
+        </div>
+
+        <div class="stepper-container">
+          <div class="step completed">
+            <div class="step-icon">✓</div>
+            <div class="step-label">В очереди</div>
+          </div>
+          <div class="step completed">
+            <div class="step-icon">✓</div>
+            <div class="step-label">Приём кода</div>
+          </div>
+          <div class="step completed">
+            <div class="step-icon">✓</div>
+            <div class="step-label">Разбор</div>
+          </div>
+          <div class="step active" id="step-rules">
+            <div class="step-icon">◎</div>
+            <div class="step-label">Правила</div>
+          </div>
+          <div class="step" id="step-llm">
+            <div class="step-icon">5</div>
+            <div class="step-label">Проверка LLM</div>
+          </div>
+          <div class="step" id="step-report">
+            <div class="step-icon">6</div>
+            <div class="step-label">Отчёт</div>
+          </div>
+        </div>
+
+        <div class="progress-section">
+          <div class="progress-header">
+            <strong id="current-stage-title">Этап «Правила»</strong>
+            <span id="progress-files-count">Обработано 87 из 120 файлов</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="progress-fill" style="width: 72%;"></div>
+          </div>
+        </div>
+
+        <div class="info-notice-box">
+          Страница обновляется сама. Её можно закрыть и открыть позже по ссылке — анализ продолжится.
+        </div>
+      </div>
+    </section>
+
+    <!-- СТРАНИЦА 3: ОТЧЁТ (Результаты) -->
+    <section class="page-view hidden" id="view-report">
+      <div class="back-link" id="report-back-btn">← Новая проверка</div>
+
+      <div class="page-header-row">
+        <div>
+          <h1>Отчёт</h1>
+          <p class="subtitle" id="report-meta-info">Проект shop-backend · 05.10.2026 14:31 · анализ занял 1 мин 38 с</p>
+        </div>
+        <div class="header-buttons">
+          <button class="secondary-btn" id="export-json-btn">Скачать JSON</button>
+          <button class="secondary-btn" id="export-sarif-btn">Скачать SARIF</button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card total">
+          <div class="stat-num" id="stat-total">6</div>
+          <div class="stat-label">Всего замечаний</div>
+        </div>
+        <div class="stat-card critical">
+          <div class="stat-num">1</div>
+          <div class="stat-label">CRITICAL</div>
+        </div>
+        <div class="stat-card high">
+          <div class="stat-num">2</div>
+          <div class="stat-label">HIGH</div>
+        </div>
+        <div class="stat-card medium">
+          <div class="stat-num">2</div>
+          <div class="stat-label">MEDIUM</div>
+        </div>
+        <div class="stat-card low">
+          <div class="stat-num">1</div>
+          <div class="stat-label">LOW</div>
+        </div>
+        <div class="stat-card info">
+          <div class="stat-num">0</div>
+          <div class="stat-label">INFO</div>
+        </div>
+      </div>
+
+      <div class="summary-details">
+        <span>Безопасность: 3</span>
+        <span>Надёжность: 1</span>
+        <span>Производительность: 1</span>
+        <span>Сопровождаемость: 1</span>
+        <span class="muted">• Проверено 118 файлов, пропущено 2 · <a href="#" class="link-more-green" id="show-skipped-btn">показать пропущенные</a></span>
+      </div>
+
+      <!-- Динамическая плашка предупреждений -->
+      <div class="warning-banner hidden" id="report-warning-banner"></div>
+
+      <div class="card filter-card">
+        <div class="filters-grid">
+          <div class="filter-group">
+            <label>Серьёзность</label>
+            <select class="custom-select" id="filter-severity">
+              <option value="all">Все</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Категория</label>
+            <select class="custom-select" id="filter-category">
+              <option value="all">Все</option>
+              <option value="Безопасность">Безопасность</option>
+              <option value="Надёжность">Надёжность</option>
+              <option value="Производительность">Производительность</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Правило</label>
+            <select class="custom-select" id="filter-rule">
+              <option value="all">Все</option>
+            </select>
+          </div>
+          <div class="filter-group wide">
+            <label>Файл</label>
+            <input type="text" id="filter-path-input" placeholder="Часть пути, например OrdersService">
+          </div>
+          <div class="filter-group">
+            <label>Сортировка</label>
+            <select class="custom-select">
+              <option>По серьёзности</option>
+              <option>По файлу</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-checkboxes-row">
+          <label><input type="checkbox" id="filter-llm-only"> Только подтверждённые LLM</label>
+          <label><input type="checkbox"> Показать подавленные</label>
+          <button class="text-btn" id="reset-filters-btn">Сбросить фильтры</button>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Серьёзность</th>
+                <th>Правило</th>
+                <th>Файл и строка</th>
+                <th>Замечание</th>
+                <th>Проверка</th>
+              </tr>
+            </thead>
+            <tbody id="report-table-body">
+              <!-- Наполняется из JS -->
+            </tbody>
+          </table>
+        </div>
+        <div class="table-footer-count" id="showing-count-label">Показано 6 из 6 замечаний</div>
+      </div>
+    </section>
+
+    <!-- СТРАНИЦА 4: ДЕТАЛЬНЫЙ ПРОСМОТР ZAМЕЧАНИЯ -->
+    <section class="page-view hidden" id="view-detail">
+      <div class="detail-nav-bar">
+        <div class="back-link" id="detail-back-to-report">← К отчёту</div>
+        <div class="prev-next-buttons">
+          <button class="secondary-btn" id="prev-issue-btn">← Предыдущее</button>
+          <button class="secondary-btn" id="next-issue-btn">Следующее →</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="detail-badges-row" id="detail-badges"></div>
+
+        <h2 class="detail-title" id="detail-title">SEC-002 Конкатенация данных в SQL-запросе</h2>
+
+        <div class="file-path-row">
+          <code id="detail-file-path">src/main/java/app/UserRepository.java строка 42</code>
+          <button class="secondary-btn small" id="copy-path-btn">Скопировать путь</button>
+        </div>
+
+        <div class="code-viewer-container">
+          <pre><code id="detail-code-snippet"></code></pre>
+        </div>
+
+        <div class="explanation-grid">
+          <div>
+            <h4>Что не так</h4>
+            <p id="detail-what-wrong"></p>
+            <a href="#" class="link-more-green" id="detail-rule-link">Подробнее о правиле</a>
+          </div>
+          <div>
+            <h4>Как исправить</h4>
+            <p id="detail-how-fix"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Блок Diff исправления -->
+      <div class="card">
+        <div class="card-header-row">
+          <div class="card-title">Исправление</div>
+          <span class="badge badge-llm">Проверено: проблема устранена</span>
+        </div>
+        <p class="muted-text">Патч применён к копии файла, правило запущено повторно и больше не срабатывает. Ваш код не изменён и не выполнялся.</p>
+
+        <div class="diff-viewer" id="detail-diff-viewer"></div>
+
+        <div class="diff-actions">
+          <button class="primary-outline-btn" id="copy-patch-btn">Скопировать патч</button>
+          <button class="secondary-btn">Предложить другое исправление</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Оценка замечания</div>
+        <p class="muted-text">Отметки помогают ревьюеру: ложные срабатывания больше не появятся в следующих проверках проекта.</p>
+        <div class="feedback-buttons">
+          <button class="secondary-btn" id="false-positive-btn">Ложное срабатывание</button>
+          <button class="secondary-btn" id="mark-fixed-btn">Исправлено</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- МОДАЛЬНОЕ ОКНО АВТОРИЗАЦИИ (Строго 400x400 px, Светлая гамма) -->
+  <div class="modal-overlay hidden" id="modal-overlay">
+    <div class="modal-window">
+      <button class="modal-close-btn" id="close-modal-btn" aria-label="Закрыть">&times;</button>
+
+      <div class="auth-view" id="view-login">
+        <h2 class="modal-title">Авторизация</h2>
+        <form class="auth-form" id="form-login">
+          <div class="form-group">
+            <label for="login-user">Логин GitHub:</label>
+            <input type="text" id="login-user" placeholder="Введите логин" required autocomplete="username">
+          </div>
+          <div class="form-group">
+            <label for="login-pass">Пароль:</label>
+            <input type="password" id="login-pass" placeholder="Введите пароль" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="primary-btn full-width">Войти</button>
+          <div class="form-actions">
+            <button type="button" class="link-btn" id="to-forgot-btn">Забыли пароль?</button>
+            <button type="button" class="link-btn highlight" id="to-register-btn">Создать аккаунт</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="auth-view hidden" id="view-register">
+        <h2 class="modal-title">Создание аккаунта</h2>
+        <form class="auth-form" id="form-register">
+          <div class="form-group">
+            <label for="reg-user">Логин GitHub:</label>
+            <input type="text" id="reg-user" placeholder="Логин" required autocomplete="username">
+          </div>
+          <div class="form-group">
+            <label for="reg-pass">Пароль:</label>
+            <input type="password" id="reg-pass" placeholder="Пароль" required autocomplete="new-password">
+          </div>
+          <div class="form-group">
+            <label for="reg-pass-confirm">Повторите пароль:</label>
+            <input type="password" id="reg-pass-confirm" placeholder="Повтор пароля" required autocomplete="new-password">
+          </div>
+          <button type="submit" class="primary-btn full-width">Зарегистрироваться</button>
+          <div class="form-actions center">
+            <button type="button" class="link-btn" id="to-login-from-reg">Уже есть аккаунт? Войти</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="auth-view hidden" id="view-forgot">
+        <h2 class="modal-title">Сброс пароля</h2>
+        
+        <form class="auth-form" id="form-forgot-step1">
+          <div class="form-group">
+            <label for="forgot-user">Введите логин или Email:</label>
+            <input type="text" id="forgot-user" placeholder="Логин или email" required autocomplete="username">
+          </div>
+          <button type="submit" class="primary-btn full-width">Отправить пароль</button>
+          <div class="form-actions center">
+            <button type="button" class="link-btn" id="to-login-from-forgot">Назад</button>
+          </div>
+        </form>
+
+        <form class="auth-form hidden" id="form-forgot-step2">
+          <div class="info-box">
+            На почту, привязанную к аккаунту, выслан временный пароль.
+          </div>
+          <div class="form-group">
+            <label for="temp-pass">Временный пароль:</label>
+            <input type="password" id="temp-pass" placeholder="••••••••" required autocomplete="one-time-code">
+          </div>
+          <button type="submit" class="primary-btn full-width">Войти с временным паролем</button>
+          <div class="form-actions center">
+            <button type="button" class="link-btn" id="to-login-from-step2">Назад</button>
+          </div>
+        </form>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="auth.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
