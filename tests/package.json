@@ -1,0 +1,21 @@
+{
+  "name": "autoreview-tests",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Автотесты авторевьюера: API и E2E на TypeScript (Playwright Test).",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:e2e": "playwright test --project=e2e",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^26.6.4",
+    "typescript": "^5.7.2"
+  }
+}

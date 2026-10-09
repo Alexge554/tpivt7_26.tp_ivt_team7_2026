@@ -1,0 +1,15 @@
+# Артефакты npm и автотестов
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Локальные переменные окружения
+.env
+.env.local
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
