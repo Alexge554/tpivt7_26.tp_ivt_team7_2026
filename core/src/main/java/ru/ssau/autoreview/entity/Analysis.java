@@ -9,7 +9,9 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import ru.ssau.autoreview.entity.enums.AnalysisSource;
@@ -36,24 +38,28 @@ public class Analysis {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Project project;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "owner_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private User owner;
 
     @NotNull(message = "Источник анализа обязателен")
     @Enumerated(EnumType.STRING)
-    @Column(name = "source", nullable = false, updatable = false)
+    @Column(name = "source", nullable = false, length = 6, updatable = false)
     private AnalysisSource source;
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false)
+    @Column(name = "status", nullable = false, length = 9)
     private AnalysisStatus status = AnalysisStatus.queued;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "stage")
+    @Column(name = "stage", length = 6)
     private AnalysisStage stage;
 
     @PositiveOrZero

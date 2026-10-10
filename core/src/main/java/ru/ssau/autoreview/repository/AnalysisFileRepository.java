@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import ru.ssau.autoreview.entity.AnalysisFile;
 
+
 public interface AnalysisFileRepository extends  JpaRepository<AnalysisFile, UUID>{
 
     List<AnalysisFile> findAllByAnalysis_Id(UUID analysisId);
@@ -15,5 +16,4 @@ public interface AnalysisFileRepository extends  JpaRepository<AnalysisFile, UUI
         UUID analysisId,
         String path
     );
-
 }

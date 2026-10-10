@@ -16,9 +16,12 @@ import jakarta.persistence.PrePersist;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -35,6 +38,8 @@ public class UserSession {
     @NotNull
     @ManyToOne (fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private User user;
 
     @NotNull
@@ -61,6 +66,10 @@ public class UserSession {
     private void onCreate() {
         if (createdAt == null) {
             createdAt = Instant.now();
+        }
+
+        if (expiresAt == null) {
+            expiresAt = createdAt.plus(14, ChronoUnit.DAYS);
         }
     }
 

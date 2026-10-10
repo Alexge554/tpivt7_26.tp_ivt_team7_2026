@@ -54,11 +54,11 @@ public class AnalysisFile {
 
     @NotNull(message = "Статус файла обязателен")
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false)
+    @Column(name = "status", nullable = false, length = 8)
     private AnalysisFileStatus status;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "skip_reason")
+    @Column(name = "skip_reason", length = 20)
     private FileSkipReason skipReason;
 
     @Pattern(regexp = "[0-9a-f]{64}")

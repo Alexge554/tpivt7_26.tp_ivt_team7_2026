@@ -4,5 +4,5 @@ public enum FileSkipReason {
     file_too_large,
     parse_error,
     unsupported_encoding,
-    excludedА
+    excluded
 }
