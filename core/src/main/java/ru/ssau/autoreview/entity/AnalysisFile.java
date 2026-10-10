@@ -14,6 +14,8 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import ru.ssau.autoreview.entity.enums.AnalysisFileStatus;
 import ru.ssau.autoreview.entity.enums.FileSkipReason;
 import ru.ssau.autoreview.entity.enums.Platform;
@@ -62,6 +64,7 @@ public class AnalysisFile {
     private FileSkipReason skipReason;
 
     @Pattern(regexp = "[0-9a-f]{64}")
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "sha256", columnDefinition = "char(64)")
     private String sha256;
 

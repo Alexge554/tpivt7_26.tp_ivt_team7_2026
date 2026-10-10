@@ -26,6 +26,7 @@ public class LlmCache {
     @Id
     @NotNull(message = "Ключ кэша обязателен")
     @Pattern(regexp = "[0-9a-f]{64}")
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(
             name = "cache_key",
             columnDefinition = "char(64)",
