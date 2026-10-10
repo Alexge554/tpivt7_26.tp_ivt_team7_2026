@@ -11,6 +11,8 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -58,6 +60,7 @@ public class Suppression {
 
     @NotNull(message = "Отпечаток замечания обязателен")
     @Pattern(regexp = "[0-9a-f]{64}")
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "fingerprint", nullable = false, columnDefinition = "char(64)")
     private String fingerprint;
 
