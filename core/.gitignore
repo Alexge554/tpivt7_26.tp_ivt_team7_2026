@@ -17,3 +17,6 @@
 .DS_Store
 Thumbs.db
 /target/
+.vscode
+#для агента моего
+/forAgent/
