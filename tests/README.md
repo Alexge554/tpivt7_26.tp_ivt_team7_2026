@@ -10,12 +10,16 @@ tests/
 ├── tsconfig.json           # strict-типизация, alias'ы @api/* и @e2e/*
 ├── playwright.config.ts    # проекты: api и e2e
 ├── .env.example            # шаблон переменных окружения
+├── shared/                 # общее для api и e2e: конфиг, тестовые данные, фабрика пользователей
+│   ├── config.ts           # BASE_URL, API_URL, флаг BACKEND_READY, лимиты полей
+│   ├── test-data.ts        # билдеры, генераторы логинов/паролей, невалидные логины
+│   └── user-factory.ts     # создание пользователей через API и очистка после теста
 ├── api/                    # API-тесты против core
 │   ├── clients/            # обёртки над HTTP-клиентом (auth, базовый URL)
 │   ├── fixtures/           # фикстуры (клиент, данные, очистка)
 │   └── specs/              # сами тесты: *.api.spec.ts
 └── e2e/                    # E2E-тесты веб-интерфейса
-    ├── pages/              # Page Objects
+    ├── pages/              # Page Objects (header, login-page, register-page)
     ├── fixtures/           # свои фикстуры Playwright
     ├── test-data/          # входные файлы (ZIP и т.п.)
     └── specs/              # сами тесты: *.e2e.spec.ts
@@ -41,12 +45,28 @@ npm run report       # открыть HTML-отчёт последнего пр�
 npm run typecheck    # проверка типов без запуска тестов
 ```
 
-Переменные окружения (см. `.env.example`):
+Переменные окружения (см. `.env.example`; читает `shared/config.ts` через `dotenv`):
 
-| Переменная       | По умолчанию             | Назначение                          |
-| ---------------- | ------------------------- | ----------------------------------- |
-| `CORE_BASE_URL`  | `http://localhost:8080`   | адрес core для API-тестов           |
-| `WEB_BASE_URL`   | `http://localhost:5173`   | адрес web-интерфейса для E2E-тестов |
+| Переменная       | По умолчанию                | Назначение                                              |
+| ---------------- | --------------------------- | ------------------------------------------------------- |
+| `BASE_URL`       | `http://localhost:3000`     | адрес страницы `index.html` для E2E-тестов              |
+| `API_URL`        | `http://localhost:3000/api` | адрес API для регистрации                               |
+| `BACKEND_READY`  | `false`                     | `true` включает тесты, зависящие от бэкенда             |
+| `LOGIN_MIN` / `LOGIN_MAX`       | `1` / `39`        | ограничения длины логина (TODO: уточнить)               |
+| `PASSWORD_MIN` / `PASSWORD_MAX` | `8` / `64`        | ограничения длины пароля (TODO: уточнить)               |
+
+## Тесты регистрации
+
+- `api/specs/registration.api.spec.ts` — API-тесты TC-REG-01…25 (по тест-кейсам).
+- `e2e/specs/registration.e2e.spec.ts` — UI-тесты тех же кейсов.
+- Бэкенд пока не готов: тесты, которым нужны эндпоинты, пропускаются при
+  `BACKEND_READY=false`. Без бэкенда запускаются TC-REG-03, 04, 05 (нативная
+  валидация пустых полей) и TC-REG-24 (пароль скрыт при вводе).
+- E2E-тестам нужен открытый `index.html` по `BASE_URL`: локально раздайте папку
+  `web/` любым статическим сервером, например
+  `python -m http.server 3000 --directory ../web`.
+- Пути API (`/auth/register`, `/auth/login`, `/users/:login`), коды ответов, тексты
+  ошибок и лимиты полей помечены `TODO` — заменить по контракту, когда бэкенд будет готов.
 
 ### Автозапуск backend
 
