@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { config } from './shared/config';
 
 /**
  * Конфигурация автотестов авторевьюера.
@@ -7,12 +8,12 @@ import { defineConfig, devices } from '@playwright/test';
  *  - api — API-тесты против core (без браузера, через request-контекст);
  *  - e2e — E2E-тесты веб-интерфейса web (через браузер).
  *
- * Переменные окружения (см. .env.example):
- *  - CORE_BASE_URL — адрес backend (по умолчанию http://localhost:8080);
- *  - WEB_BASE_URL  — адрес веб-интерфейса (по умолчанию http://localhost:5173).
+ * Переменные окружения читает shared/config.ts (dotenv подключает .env):
+ *  - BASE_URL       — адрес веб-интерфейса (по умолчанию http://localhost:3000);
+ *  - API_URL        — адрес API (по умолчанию http://localhost:3000/api);
+ *  - BACKEND_READY  — false: тесты, зависящие от бэкенда, пропускаются;
+ *  - LOGIN_MIN/MAX, PASSWORD_MIN/MAX — ограничения полей формы.
  */
-const coreBaseUrl = process.env.CORE_BASE_URL ?? 'http://localhost:8080';
-const webBaseUrl = process.env.WEB_BASE_URL ?? 'http://localhost:5173';
 
 export default defineConfig({
   testDir: '.',
@@ -31,28 +32,31 @@ export default defineConfig({
   projects: [
     {
       name: 'api',
-      testDir: './api',
+      testDir: './api/specs',
+      testMatch: '**/*.api.spec.ts',
       use: {
-        baseURL: coreBaseUrl,
+        baseURL: config.apiUrl,
       },
     },
     {
       name: 'e2e',
-      testDir: './e2e',
+      testDir: './e2e/specs',
+      testMatch: '**/*.e2e.spec.ts',
       use: {
-        baseURL: webBaseUrl,
+        baseURL: config.baseUrl,
         ...devices['Desktop Chrome'],
       },
     },
   ],
 
   // Автозапуск backend для локальных прогонов.
-  // Закомментировано, пока тестов нет: включите, когда появятся API-тесты,
-  // требующие запущенный core (см. tests/README.md, раздел «Запуск»).
+  // Блок закомментирован: эндпоинты регистрации в core ещё не готовы (см. README,
+  // раздел «Тесты регистрации»). Когда API появится, раскомментируйте и укажите
+  // свой health-эндпоинт core.
   //
   // webServer: {
   //   command: 'mvn -f ../core/pom.xml spring-boot:run',
-  //   url: `${coreBaseUrl}/health`,
+  //   url: `${process.env.API_URL ?? 'http://localhost:3000/api'}/health`,
   //   reuseExistingServer: !process.env.CI,
   //   timeout: 120_000,
   // },
