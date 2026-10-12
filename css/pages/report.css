@@ -1,0 +1,121 @@
+/* Страница «Отчёт»: статистика, фильтры, таблица */
+
+/* --- ЭКРАН 3: ОТЧЁТ --- */
+.page-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 20px;
+}
+
+.header-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.stat-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 12px;
+  text-align: center;
+  border-top: 4px solid var(--border-color);
+}
+
+.stat-card.total { border-top-color: var(--primary); }
+.stat-card.critical { border-top-color: var(--critical); }
+.stat-card.high { border-top-color: var(--high); }
+.stat-card.medium { border-top-color: var(--medium); }
+.stat-card.low { border-top-color: var(--low); }
+.stat-card.info { border-top-color: var(--text-muted); }
+
+.stat-num {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.stat-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.summary-details {
+  font-size: 0.85rem;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.summary-details .muted {
+  color: var(--text-muted);
+}
+
+.warning-banner {
+  background-color: #fffbeb;
+  border: 1px solid #fef3c7;
+  color: var(--medium);
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  font-size: 0.82rem;
+  margin-bottom: 20px;
+}
+
+.filters-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.filter-group.wide {
+  grid-column: span 1;
+}
+
+.filter-checkboxes-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 0.85rem;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 0.88rem;
+}
+
+.report-table th, .report-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.report-table th {
+  background-color: #f8fafc;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.report-table tr:hover {
+  background-color: #f1f5f9;
+  cursor: pointer;
+}
+
+.table-footer-count {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 10px;
+}
