@@ -59,3 +59,17 @@ export function buildRegisterPayload(overrides: Partial<RegisterPayload> = {}): 
     ...overrides,
   };
 }
+
+// ---------- Авторизация ----------
+
+export interface LoginPayload {
+  login: string;
+  password: string;
+}
+
+export function buildLoginPayload(overrides: Partial<LoginPayload> = {}): LoginPayload {
+  return {
+    login: overrides.login ?? uniqueLogin(),
+    password: overrides.password ?? VALID_PASSWORD,
+  };
+}
