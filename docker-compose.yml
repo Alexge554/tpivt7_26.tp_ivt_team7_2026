@@ -21,10 +21,13 @@ services:
       - "8080:8080" # Стандартный порт Spring Boot
     environment:
       # Подключаем бэкенд к базе данных выше
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/autoreview_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: password
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+            DB_URL: jdbc:postgresql://db:5432/autoreview
+            DB_USERNAME: autoreview_app
+            DB_PASSWORD: AutoReview_dev_2026!
+            GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
+            GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
+            LOGIN_SUCCESS_URL: /health
+            SPRING_JPA_HIBERNATE_DDL_AUTO: validate
     depends_on:
       - db
 
