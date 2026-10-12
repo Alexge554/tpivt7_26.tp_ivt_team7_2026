@@ -29,7 +29,7 @@
 Доступ к сервисам после запуска:
 Frontend (Веб-интерфейс): http://localhost:3000
 
-Backend API (Java): http://localhost:8080
+Backend API (Java): localhost:8080/health
 
 База данных (PostgreSQL): localhost:5432 (пользователь: postgres, пароль: password, бд: autoreview_db)
 
