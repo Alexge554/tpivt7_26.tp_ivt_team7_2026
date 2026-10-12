@@ -16,7 +16,8 @@ public interface LlmCacheRepository
             String cacheKey,
             Instant now);
 
-    @Modifying
+    /** Flushes pending changes, then detaches all entities so later reads see the new counters. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update LlmCache c
             set c.hitCount = c.hitCount + 1,

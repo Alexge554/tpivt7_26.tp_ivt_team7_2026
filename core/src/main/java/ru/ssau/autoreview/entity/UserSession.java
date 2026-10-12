@@ -16,7 +16,6 @@ import jakarta.persistence.PrePersist;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -41,7 +40,6 @@ public class UserSession {
     @ManyToOne (fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private User user;
 
     @NotNull
@@ -74,6 +72,16 @@ public class UserSession {
         if (expiresAt == null) {
             expiresAt = createdAt.plus(14, ChronoUnit.DAYS);
         }
+    }
+
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, UserSession.class, UserSession::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
     }
 
 }

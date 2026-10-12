@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
@@ -41,7 +40,6 @@ public class WebhookDelivery {
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "analysis_id")
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Analysis analysis;
 
     @PrePersist
@@ -50,4 +48,14 @@ public class WebhookDelivery {
             receivedAt = Instant.now();
         }
     }
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, WebhookDelivery.class, WebhookDelivery::getDeliveryId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }

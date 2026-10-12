@@ -9,7 +9,6 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -39,13 +38,11 @@ public class Analysis {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id")
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Project project;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "owner_id")
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private User owner;
 
     @NotNull(message = "Источник анализа обязателен")
@@ -158,6 +155,16 @@ public class Analysis {
         if (expiresAt == null) {
             expiresAt = createdAt.plus(90, ChronoUnit.DAYS);
         }
+    }
+
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, Analysis.class, Analysis::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
     }
 
 }

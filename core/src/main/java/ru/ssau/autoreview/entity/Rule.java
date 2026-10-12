@@ -82,4 +82,14 @@ public class Rule {
     @Size(max = 10)
     @Column(name = "spec_version", nullable = false, length = 10)
     private String specVersion;
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, Rule.class, Rule::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }

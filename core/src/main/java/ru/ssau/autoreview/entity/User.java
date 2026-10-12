@@ -61,4 +61,14 @@ public class User {
         }
     }
 
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, User.class, User::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }

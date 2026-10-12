@@ -8,7 +8,6 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -48,14 +47,12 @@ public class Suppression {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "project_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Project project;
 
     @NotNull(message = "Правило обязательно")
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "rule_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Rule rule;
 
     @NotNull(message = "Отпечаток замечания обязателен")
@@ -67,7 +64,6 @@ public class Suppression {
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "source_feedback_id")
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Feedback sourceFeedback;
 
     @Size(max = 500)
@@ -77,7 +73,6 @@ public class Suppression {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private User createdBy;
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -89,4 +84,14 @@ public class Suppression {
             createdAt = Instant.now();
         }
     }
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, Suppression.class, Suppression::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }

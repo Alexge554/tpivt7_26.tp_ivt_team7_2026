@@ -5,7 +5,6 @@ import jakarta.validation.constraints.*;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -38,7 +37,6 @@ public class LlmCache {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "rule_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Rule rule;
 
     @NotNull(message = "Назначение запроса обязательно")
@@ -84,4 +82,14 @@ public class LlmCache {
             expiresAt = createdAt.plus(30, ChronoUnit.DAYS);
         }
     }
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, LlmCache.class, LlmCache::getCacheKey);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }

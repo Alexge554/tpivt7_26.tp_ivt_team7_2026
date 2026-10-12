@@ -11,7 +11,6 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -38,7 +37,6 @@ public class AnalysisFile {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "analysis_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Analysis analysis;
 
     @NotBlank(message = "Путь файла обязателен")
@@ -71,5 +69,15 @@ public class AnalysisFile {
     @Column(name = "storage_key", columnDefinition = "text")
     private String storageKey;
 
+
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, AnalysisFile.class, AnalysisFile::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
 
 }

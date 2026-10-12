@@ -1,5 +1,8 @@
 package ru.ssau.autoreview.entity;
 
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
@@ -7,7 +10,6 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
@@ -37,13 +39,11 @@ public class Feedback {
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "finding_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Finding finding;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private User author;
 
     @NotNull(message = "Тип отметки обязателен")
@@ -58,6 +58,7 @@ public class Feedback {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Generated(event = { EventType.INSERT, EventType.UPDATE })
     @Column(
             name = "updated_at",
             nullable = false,
@@ -72,4 +73,14 @@ public class Feedback {
             createdAt = Instant.now();
         }
     }
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, Feedback.class, Feedback::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }
