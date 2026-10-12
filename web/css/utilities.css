@@ -1,0 +1,15 @@
+/* Утилиты и адаптивность. Подключать последним */
+
+.hidden { display: none !important; }
+
+.desktop-only { display: flex; }
+.mobile-only { display: none; }
+
+@media (max-width: 768px) {
+  .desktop-only { display: none !important; }
+  .mobile-only { display: block !important; }
+  .stats-grid { grid-template-columns: repeat(3, 1fr); }
+  .exclusions-grid { grid-template-columns: 1fr; }
+  .filters-grid { grid-template-columns: 1fr 1fr; }
+  .explanation-grid { grid-template-columns: 1fr; }
+}

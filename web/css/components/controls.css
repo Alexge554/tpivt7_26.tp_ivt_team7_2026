@@ -1,0 +1,96 @@
+/* Компонент: кнопки, поля ввода, группы полей */
+
+/* --- ОБЩИЕ ЭЛЕМЕНТЫ --- */
+.primary-btn {
+  background-color: var(--primary);
+  color: #fff;
+  border: none;
+  padding: 8px 18px;
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.primary-btn:hover { background-color: var(--primary-hover); }
+.primary-btn:disabled { background-color: #94a3b8; cursor: not-allowed; }
+.primary-btn.full-width { width: 100%; }
+.primary-btn.large-btn { padding: 12px 28px; font-size: 1rem; }
+
+.secondary-btn {
+  background-color: #fff;
+  border: 1px solid var(--border-color);
+  color: var(--text-dark);
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 0.88rem;
+  transition: background-color 0.2s;
+}
+
+.secondary-btn:hover { background-color: var(--bg-main); }
+.secondary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.secondary-btn.small { padding: 4px 10px; font-size: 0.78rem; font-weight: 500; }
+
+.primary-outline-btn {
+  background-color: transparent;
+  border: 1px solid var(--primary);
+  color: var(--primary);
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.88rem;
+  transition: all 0.2s;
+}
+
+.primary-outline-btn:hover {
+  background-color: var(--primary-light);
+}
+
+.text-btn {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.danger-outline-btn {
+  background: none;
+  border: 1px solid #ef4444;
+  color: #ef4444;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.custom-select, input[type="text"], textarea {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  outline: none;
+  font-size: 0.88rem;
+}
+
+.custom-select:focus, input[type="text"]:focus, textarea:focus {
+  border-color: var(--primary);
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.field-group label {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.field-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
