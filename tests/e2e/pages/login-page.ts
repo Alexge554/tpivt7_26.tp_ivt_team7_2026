@@ -29,4 +29,9 @@ export class LoginPage {
     await this.password.fill(credentials.password);
     await this.submitButton.click();
   }
+
+  /** Сработала нативная валидация обязательного поля (атрибут required) */
+  async isEmptyInvalid(field: Locator): Promise<boolean> {
+    return field.evaluate((el) => (el as HTMLInputElement).validity.valueMissing);
+  }
 }
