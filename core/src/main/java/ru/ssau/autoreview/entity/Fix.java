@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import ru.ssau.autoreview.entity.enums.FixStatus;
@@ -30,13 +29,11 @@ public class Fix {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "finding_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Finding finding;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "requested_by")
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private User requestedBy;
 
     @NotNull(message = "Статус исправления обязателен")
@@ -70,4 +67,14 @@ public class Fix {
             createdAt = Instant.now();
         }
     }
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, Fix.class, Fix::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }

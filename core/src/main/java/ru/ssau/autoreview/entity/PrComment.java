@@ -1,11 +1,13 @@
 package ru.ssau.autoreview.entity;
 
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -60,12 +62,12 @@ public class PrComment {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "last_analysis_id")
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Analysis lastAnalysis;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Generated(event = { EventType.INSERT, EventType.UPDATE })
     @Column(
             name = "updated_at",
             nullable = false,
@@ -80,4 +82,14 @@ public class PrComment {
             createdAt = Instant.now();
         }
     }
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, PrComment.class, PrComment::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }

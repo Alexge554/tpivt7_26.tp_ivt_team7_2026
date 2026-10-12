@@ -1,5 +1,8 @@
 package ru.ssau.autoreview.entity;
 
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -30,7 +33,6 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -56,21 +58,18 @@ public class Finding {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "analysis_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Analysis analysis;
 
     @NotNull(message = "Файл анализа обязателен")
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "file_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private AnalysisFile file;
 
     @NotNull(message = "Правило обязательно")
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "rule_id", nullable = false)
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Rule rule;
 
     @NotNull(message = "Серьёзность замечания обязательна")
@@ -78,6 +77,7 @@ public class Finding {
     @Column(name = "severity", nullable = false, length = 8)
     private Severity severity;
 
+    @Generated(event = { EventType.INSERT, EventType.UPDATE })
     @Column(name = "severity_rank", nullable = false, insertable = false, updatable = false)
     private Short severityRank;
 
@@ -133,4 +133,14 @@ public class Finding {
             createdAt = Instant.now();
         }
     }
+    @Override
+    public final boolean equals(Object other) {
+        return EntityIdentity.equals(this, other, Finding.class, Finding::getId);
+    }
+
+    @Override
+    public final int hashCode() {
+        return EntityIdentity.hashCode(this);
+    }
+
 }
