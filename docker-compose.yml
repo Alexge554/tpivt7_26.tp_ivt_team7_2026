@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: autoreview_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./core # Путь к папке, где лежит Dockerfile бэкенда
+    restart: always
+    ports:
+      - "8080:8080" # Стандартный порт Spring Boot
+    environment:
+      # Подключаем бэкенд к базе данных выше
+            DB_URL: jdbc:postgresql://db:5432/autoreview
+            DB_USERNAME: autoreview_app
+            DB_PASSWORD: AutoReview_dev_2026!
+            GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
+            GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
+            LOGIN_SUCCESS_URL: /health
+            SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+    depends_on:
+      - db
+
+  frontend:
+    build:
+      context: ./web # Путь к папке, где лежит Dockerfile фронтенда
+    restart: always
+    ports:
+      - "3000:80" # Открываем сайт для нас на порту 3000
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
