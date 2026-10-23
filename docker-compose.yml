@@ -6,8 +6,8 @@ services:
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: autoreview_db
+      POSTGRES_PASSWORD: zxc
+      POSTGRES_DB: autoreview
     ports:
       - "5432:5432"
     volumes:
@@ -20,14 +20,21 @@ services:
     ports:
       - "8080:8080" # Стандартный порт Spring Boot
     environment:
-      # Подключаем бэкенд к базе данных выше
-            DB_URL: jdbc:postgresql://db:5432/autoreview
-            DB_USERNAME: autoreview_app
-            DB_PASSWORD: AutoReview_dev_2026!
-            GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
-            GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
-            LOGIN_SUCCESS_URL: /health
-            SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      # Подключаем бэкенд к базе данных (обрати внимание, хост теперь db, а не localhost)
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/autoreview
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: zxc
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      
+      # GitHub OAuth
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_CLIENT_ID: Ov23liActyJteMJtbCmS
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_CLIENT_SECRET: c0aa2e589af4078548d66c6a3f410f028b5b5d09
+      
+      # Настройки CORS и редиректов для фронтенда на порту 3000
+      AUTOREVIEW_SECURITY_SESSION_COOKIE_SECURE: "false"
+      AUTOREVIEW_SECURITY_FRONTEND_ORIGIN: http://localhost:3000
+      AUTOREVIEW_SECURITY_LOGIN_SUCCESS_URL: http://localhost:3000/
+      AUTOREVIEW_SECURITY_LOGIN_FAILURE_URL: http://localhost:3000/
     depends_on:
       - db
 

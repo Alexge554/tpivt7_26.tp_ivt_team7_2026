@@ -26,13 +26,19 @@ class Header {
   }
 
   bindEvents() {
-    this.navNewCheck?.addEventListener('click', () => this.router.show('newCheck'));
-    this.logo?.addEventListener('click', () => this.router.show('newCheck'));
+    // «Новая проверка» доступна только после входа: гостя отправляем на GitHub OAuth
+    this.navNewCheck?.addEventListener('click', () => {
+      if (this.requireLogin()) this.router.show('newCheck');
+    });
+    // Логотип — возврат на главную; гостю она уже показана, редирект не нужен
+    this.logo?.addEventListener('click', () => {
+      if (this.auth.isLoggedIn) this.router.show('newCheck');
+    });
     this.guestLoginBtn?.addEventListener('click', () => this.authModal.open());
 
     this.mobileMenuBtn?.addEventListener('click', () => this.toggleMobileMenu());
     this.mobNavNew?.addEventListener('click', () => {
-      this.router.show('newCheck');
+      if (this.requireLogin()) this.router.show('newCheck');
       this.closeMobileMenu();
     });
 
@@ -47,6 +53,12 @@ class Header {
   }
 
   // --- Действия ---
+  requireLogin() {
+    if (this.auth.isLoggedIn) return true;
+    this.authModal.open();
+    return false;
+  }
+
   toggleMobileMenu() {
     this.mobileDrawer?.classList.toggle('hidden');
   }
