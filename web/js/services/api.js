@@ -1,5 +1,112 @@
-// Имитация API бэкенда
+// Конфигурация подключения к Spring Boot бэкенду (core)
+const BACKEND_CONFIG = {
+  BASE_URL: 'http://localhost:8080',
+  ME_ENDPOINTS: ['/api/auth/me', '/auth/me', '/me', '/api/me'],
+  CSRF_ENDPOINTS: ['/csrf', '/api/csrf', '/api/auth/csrf'],
+  LOGOUT_ENDPOINTS: ['/logout', '/api/auth/logout', '/auth/logout'],
+  HEALTH_ENDPOINT: '/health',
+  GITHUB_OAUTH_URL: '/oauth2/authorization/github'
+};
+
+// Сервис работы с API бэкенда и данными отчётов
 const Api = {
+  csrfToken: null,
+  csrfHeaderName: 'X-XSRF-TOKEN',
+
+  // 1. Проверка доступности бэкенда (GET /health -> {"status":"ok"})
+  async isBackendAvailable() {
+    try {
+      const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${BACKEND_CONFIG.HEALTH_ENDPOINT}`, {
+        method: 'GET'
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      return data && data.status === 'ok';
+    } catch (e) {
+      return false;
+    }
+  },
+
+  // 2. Получение CSRF-токена (CsrfController -> CsrfTokenResponse)
+  async fetchCsrfToken() {
+    for (const path of BACKEND_CONFIG.CSRF_ENDPOINTS) {
+      try {
+        const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Accept': 'application/json' }
+        });
+        if (response.ok) {
+          const data = await response.json();
+          this.csrfToken = data.token || data.csrfToken || null;
+          if (data.headerName) {
+            this.csrfHeaderName = data.headerName;
+          }
+          return this.csrfToken;
+        }
+      } catch (e) {
+        // Пробуем следующий вариант маршрута
+      }
+    }
+    return null;
+  },
+
+  // 3. Получение профиля текущего пользователя (AuthController -> CurrentUserResponse)
+  async getCurrentUser() {
+    for (const path of BACKEND_CONFIG.ME_ENDPOINTS) {
+      try {
+        const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Accept': 'application/json' }
+        });
+        if (response.ok) {
+          return await response.json();
+        }
+        if (response.status === 401 || response.status === 403) {
+          return null;
+        }
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  },
+
+  // 4. Прямой переход на страницу входа через GitHub OAuth2
+  redirectToGithubLogin() {
+    window.location.href = `${BACKEND_CONFIG.BASE_URL}${BACKEND_CONFIG.GITHUB_OAUTH_URL}`;
+  },
+
+  // 5. Выход из аккаунта и отзыв сессии в PostgreSQL
+  async logoutFromBackend() {
+    if (!this.csrfToken) {
+      await this.fetchCsrfToken();
+    }
+
+    const headers = { 'Accept': 'application/json' };
+    if (this.csrfToken) {
+      headers[this.csrfHeaderName] = this.csrfToken;
+    }
+
+    for (const path of BACKEND_CONFIG.LOGOUT_ENDPOINTS) {
+      try {
+        const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+          method: 'POST',
+          credentials: 'include',
+          headers
+        });
+        if (response.ok || response.status === 204) {
+          this.csrfToken = null;
+          return;
+        }
+      } catch (e) {
+        // Если бэкенд остановлен, просто завершаем локальный выход
+      }
+    }
+  },
+
+  // 6. Получение замечаний отчёта
   async getReportIssues() {
     return [
       {

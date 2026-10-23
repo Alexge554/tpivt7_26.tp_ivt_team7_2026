@@ -14,7 +14,6 @@
   <link rel="stylesheet" href="css/components/badges.css">
   <link rel="stylesheet" href="css/pages/detail.css">
   <link rel="stylesheet" href="css/components/controls.css">
-  <link rel="stylesheet" href="css/components/auth-modal.css">
   <link rel="stylesheet" href="css/pages/rule-details.css">
   <link rel="stylesheet" href="css/utilities.css">
 </head>
@@ -104,7 +103,7 @@
         <span>🔒 <strong>Авторизация обязательна:</strong> Для запуска проверок и доступа к отчётам необходимо <a href="#" id="banner-login-link">войти в аккаунт</a>.</span>
       </div>
 
-<!-- Карточка выбора проекта -->
+      <!-- Карточка выбора проекта -->
       <div class="card hidden" id="project-select-card">
         <div class="card-title">Проект</div>
         <div class="project-form-row">
@@ -540,7 +539,7 @@
           <h1>Вход в Авторевьюер</h1>
           <p class="subtitle">Войдите через GitHub, чтобы проверять Pull Request, сохранять<br>проекты и историю проверок.</p>
           <button class="github-login-btn" id="main-github-login-btn">
-            <svg viewBox="0 0 24 24" width="20" height="20" style="margin-right: 10px;"><path fill="currentColor" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" style="margin-right: 10px;"><path fill="currentColor" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
             Войти через GitHub
           </button>
           <p class="disclaimer">Другие способы входа не поддерживаются. Доступ к репозиториям<br>берётся из вашей учётной записи GitHub.</p>
@@ -689,91 +688,12 @@ ResultSet rs = ps.executeQuery();</code></pre>
 
   </main>
 
-  <!-- МОДАЛЬНОЕ ОКНО АВТОРИЗАЦИИ (Строго 400x400 px, Светлая гамма) -->
-  <div class="modal-overlay hidden" id="modal-overlay">
-    <div class="modal-window">
-      <button class="modal-close-btn" id="close-modal-btn" aria-label="Закрыть">&times;</button>
-
-      <div class="auth-view" id="view-login">
-        <h2 class="modal-title">Авторизация</h2>
-        <form class="auth-form" id="form-login">
-          <div class="form-group">
-            <label for="login-user">Логин GitHub:</label>
-            <input type="text" id="login-user" placeholder="Введите логин" required autocomplete="username">
-          </div>
-          <div class="form-group">
-            <label for="login-pass">Пароль:</label>
-            <input type="password" id="login-pass" placeholder="Введите пароль" required autocomplete="current-password">
-          </div>
-          <button type="submit" class="primary-btn full-width">Войти</button>
-          <div class="form-actions">
-            <button type="button" class="link-btn" id="to-forgot-btn">Забыли пароль?</button>
-            <button type="button" class="link-btn highlight" id="to-register-btn">Создать аккаунт</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="auth-view hidden" id="view-register">
-        <h2 class="modal-title">Создание аккаунта</h2>
-        <form class="auth-form" id="form-register">
-          <div class="form-group">
-            <label for="reg-user">Логин GitHub:</label>
-            <input type="text" id="reg-user" placeholder="Логин" required autocomplete="username">
-          </div>
-          <div class="form-group">
-            <label for="reg-pass">Пароль:</label>
-            <input type="password" id="reg-pass" placeholder="Пароль" required autocomplete="new-password">
-          </div>
-          <div class="form-group">
-            <label for="reg-pass-confirm">Повторите пароль:</label>
-            <input type="password" id="reg-pass-confirm" placeholder="Повтор пароля" required autocomplete="new-password">
-          </div>
-          <button type="submit" class="primary-btn full-width">Зарегистрироваться</button>
-          <div class="form-actions center">
-            <button type="button" class="link-btn" id="to-login-from-reg">Уже есть аккаунт? Войти</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="auth-view hidden" id="view-forgot">
-        <h2 class="modal-title">Сброс пароля</h2>
-        
-        <form class="auth-form" id="form-forgot-step1">
-          <div class="form-group">
-            <label for="forgot-user">Введите логин или Email:</label>
-            <input type="text" id="forgot-user" placeholder="Логин или email" required autocomplete="username">
-          </div>
-          <button type="submit" class="primary-btn full-width">Отправить пароль</button>
-          <div class="form-actions center">
-            <button type="button" class="link-btn" id="to-login-from-forgot">Назад</button>
-          </div>
-        </form>
-
-        <form class="auth-form hidden" id="form-forgot-step2">
-          <div class="info-box">
-            На почту, привязанную к аккаунту, выслан временный пароль.
-          </div>
-          <div class="form-group">
-            <label for="temp-pass">Временный пароль:</label>
-            <input type="password" id="temp-pass" placeholder="••••••••" required autocomplete="one-time-code">
-          </div>
-          <button type="submit" class="primary-btn full-width">Войти с временным паролем</button>
-          <div class="form-actions center">
-            <button type="button" class="link-btn" id="to-login-from-step2">Назад</button>
-          </div>
-        </form>
-      </div>
-
-    </div>
-  </div>
-
   <!-- Скрипты: ядро → сервисы → компоненты → страницы → точка входа (порядок важен) -->
   <script src="js/core/dom.js"></script>
   <script src="js/core/base-page.js"></script>
   <script src="js/core/router.js"></script>
   <script src="js/services/api.js"></script>
   <script src="js/services/auth-store.js"></script>
-  <script src="js/components/auth-modal.js"></script>
   <script src="js/components/header.js"></script>
   <script src="js/pages/new-check-page.js"></script>
   <script src="js/pages/analysis-page.js"></script>
