@@ -40,6 +40,7 @@ class EntityPersistenceTests {
         User user = testUser();
         Project project = BeanUtils.instantiateClass(Project.class);
         project.setOwner(user);
+        project.setRepoFullName("acme/test");
         project.setName("Generated values");
         entityManager.persist(project);
 
@@ -154,7 +155,7 @@ class EntityPersistenceTests {
 
     private Finding testFinding() {
         Analysis analysis = BeanUtils.instantiateClass(Analysis.class);
-        analysis.setSource(AnalysisSource.web);
+        analysis.setSource(AnalysisSource.cli);
         analysis.setLlmEnabled(false);
         entityManager.persist(analysis);
 

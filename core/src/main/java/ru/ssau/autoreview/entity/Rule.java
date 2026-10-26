@@ -7,6 +7,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -24,6 +25,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import ru.ssau.autoreview.entity.enums.Platform;
+import ru.ssau.autoreview.entity.enums.CheckType;
 import ru.ssau.autoreview.entity.enums.RuleCategory;
 import ru.ssau.autoreview.entity.enums.Severity;
 
@@ -72,6 +74,11 @@ public class Rule {
 
     @Column(name = "enabled_by_default", nullable = false)
     private boolean enabledByDefault = true;
+
+    @NotNull
+    @Convert(converter = CheckTypeConverter.class)
+    @Column(name = "check_type", nullable = false, length = 6)
+    private CheckType checkType = CheckType.STATIC;
 
     @NotNull(message = "Описание правила не должно быть null")
     @JdbcTypeCode(SqlTypes.JSON)

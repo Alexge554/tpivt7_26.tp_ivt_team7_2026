@@ -3,12 +3,18 @@ import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.ResponseEntity;
+import lombok.RequiredArgsConstructor;
+import ru.ssau.autoreview.service.DependencyHealthService;
 
 @RestController
+@RequiredArgsConstructor
 public class HealthController {
+    private final DependencyHealthService dependencies;
 
     @GetMapping("/health")
-    public Map<String, String> health() {
-        return Map.of("status", "ok");
+    public ResponseEntity<Map<String, Object>> health() {
+        Map<String, Object> result = dependencies.check();
+        return ResponseEntity.status("ok".equals(result.get("status")) ? 200 : 503).body(result);
     }
 }

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -33,8 +33,8 @@ import ru.ssau.autoreview.security.GithubAuthenticationSuccessHandler;
 import ru.ssau.autoreview.security.GithubPrincipal;
 import ru.ssau.autoreview.security.SessionPrincipal;
 import ru.ssau.autoreview.security.SessionTokenService;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -43,7 +43,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
-        "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration",
+        "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration",
         "spring.flyway.enabled=false",
         "spring.security.oauth2.client.registration.github.client-id=test-client",
         "spring.security.oauth2.client.registration.github.client-secret=test-secret",
@@ -60,18 +60,22 @@ class AuthenticationHttpTests {
     private static final String FRONTEND = "http://localhost:5173";
 
     @Autowired private MockMvc mvc;
-    @Autowired private JsonMapper jsonMapper;
+    @Autowired private ObjectMapper jsonMapper;
     @Autowired private SessionTokenService tokens;
     @Autowired private GithubAuthenticationSuccessHandler successHandler;
     @Autowired private GithubAuthenticationFailureHandler failureHandler;
+    @MockitoBean private ru.ssau.autoreview.repository.ProjectRepository projects;
+    @MockitoBean private ru.ssau.autoreview.service.DependencyHealthService health;
     @MockitoBean private UserRepository users;
     @MockitoBean private UserSessionRepository sessions;
+    @MockitoBean private ru.ssau.autoreview.github.GithubPullRequestClient pullRequests;
 
     private User user;
 
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
+        when(health.check()).thenReturn(Map.of("status", "ok", "components", Map.of("database", "up", "queue", "up", "type_service", "up")));
         user = new User(USER_ID, 42L, "developer", null, null, Instant.EPOCH, null);
         when(users.findById(USER_ID)).thenReturn(Optional.of(user));
     }
@@ -84,30 +88,31 @@ class AuthenticationHttpTests {
     }
 
     @Test
-    void guestReceivesJson401ForCurrentUser() throws Exception {
-        mvc.perform(get("/api/v1/auth/me"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("auth_required"));
+    void guestReceivesNullProfile() throws Exception {
+        mvc.perform(get("/api/v1/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
     void activeCookieReturnsProfileWithoutSessionSecrets() throws Exception {
         activeSession();
 
-        mvc.perform(get("/api/v1/auth/me").cookie(sessionCookie()))
+        mvc.perform(get("/api/v1/me").cookie(sessionCookie()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(USER_ID.toString()))
-                .andExpect(jsonPath("$.login").value("developer"))
-                .andExpect(jsonPath("$.avatar_url").hasJsonPath())
-                .andExpect(jsonPath("$.avatarUrl").doesNotExist())
-                .andExpect(jsonPath("$.token").doesNotExist())
-                .andExpect(jsonPath("$.token_hash").doesNotExist())
+                .andExpect(jsonPath("$.user.id").value(USER_ID.toString()))
+                .andExpect(jsonPath("$.user.login").value("developer"))
+                .andExpect(jsonPath("$.user.avatar_url").hasJsonPath())
+                .andExpect(jsonPath("$.user.avatarUrl").doesNotExist())
+                .andExpect(jsonPath("$.user.token").doesNotExist())
+                .andExpect(jsonPath("$.user.token_hash").doesNotExist())
                 .andExpect(header().string("Cache-Control", "no-store"));
         verify(sessions).findByTokenHash(tokens.hashToken(TOKEN));
         assertNull(SecurityContextHolder.getContext().getAuthentication());
 
-        mvc.perform(get("/api/v1/auth/me"))
-                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
@@ -116,8 +121,9 @@ class AuthenticationHttpTests {
                 new UserSession(UUID.randomUUID(), user, tokens.hashToken(TOKEN),
                         Instant.EPOCH, Instant.now().plusSeconds(3600), Instant.now())));
 
-        mvc.perform(get("/api/v1/auth/me").cookie(sessionCookie()))
-                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me").cookie(sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
@@ -126,8 +132,9 @@ class AuthenticationHttpTests {
                 new UserSession(UUID.randomUUID(), user, tokens.hashToken(TOKEN),
                         Instant.EPOCH, Instant.EPOCH, null)));
 
-        mvc.perform(get("/api/v1/auth/me").cookie(sessionCookie()))
-                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me").cookie(sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
@@ -138,8 +145,9 @@ class AuthenticationHttpTests {
                 new SessionPrincipal(USER_ID), null, List.of()));
         session.setAttribute("SPRING_SECURITY_CONTEXT", context);
 
-        mvc.perform(get("/api/v1/auth/me").session(session))
-                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
@@ -189,8 +197,9 @@ class AuthenticationHttpTests {
         assertNotNull(cleared);
         assertEquals(0, cleared.getMaxAge());
         assertEquals("/", cleared.getPath());
-        mvc.perform(get("/api/v1/auth/me").cookie(sessionCookie()))
-                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me").cookie(sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
@@ -229,10 +238,11 @@ class AuthenticationHttpTests {
 
     @Test
     void unlistedCorsOriginIsRejected() throws Exception {
-        mvc.perform(options("/api/v1/auth/me")
+        mvc.perform(options("/api/v1/me")
                         .header("Origin", "https://unlisted.example")
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("forbidden"))
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 
@@ -295,10 +305,144 @@ class AuthenticationHttpTests {
         verify(sessions, never()).save(any());
     }
 
+    @Test
+    void pullRequestListRequiresLogin() throws Exception {
+        mvc.perform(get("/api/v1/projects/" + USER_ID + "/pull-requests"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("auth_required"));
+        verifyNoInteractions(pullRequests);
+    }
+
+    @Test
+    void pullRequestListUsesSessionOwnerAndReturnsContract() throws Exception {
+        activeSession();
+        var project = org.springframework.beans.BeanUtils.instantiateClass(ru.ssau.autoreview.entity.Project.class);
+        project.setOwner(user); project.setRepoFullName("acme/repo");
+        when(projects.findByIdAndOwner_Id(USER_ID, USER_ID)).thenReturn(Optional.of(project));
+        var access = new ru.ssau.autoreview.service.ProjectAccessService.RepositoryAccess("acme/repo", 42L, "developer");
+        when(pullRequests.list(access, "оплата")).thenReturn(new ru.ssau.autoreview.dto.github.PullRequestList(List.of(
+                new ru.ssau.autoreview.dto.github.PullRequestItem(128, "Оплата заказа", "draft", "feature/pay", "main",
+                        "ivanov", Instant.parse("2026-10-22T08:40:00Z")))));
+        mvc.perform(get("/api/v1/projects/" + USER_ID + "/pull-requests").param("q", "оплата").cookie(sessionCookie()))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].number").value(128))
+                .andExpect(jsonPath("$.items[0].state").value("draft"))
+                .andExpect(jsonPath("$.items[0].head_ref").value("feature/pay"))
+                .andExpect(jsonPath("$.items[0].base_ref").value("main"))
+                .andExpect(jsonPath("$.items[0].author").value("ivanov"))
+                .andExpect(jsonPath("$.items[0].updated_at").value("2026-10-22T08:40:00Z"));
+    }
+
+    @Test
+    void foreignProjectIsHiddenAndDoesNotCallGithub() throws Exception {
+        activeSession();
+        when(projects.findByIdAndOwner_Id(USER_ID, USER_ID)).thenReturn(Optional.empty());
+        mvc.perform(get("/api/v1/projects/" + USER_ID + "/pull-requests").cookie(sessionCookie()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("not_found"));
+        verifyNoInteractions(pullRequests);
+    }
+
+    @Test
+    void githubListFailuresKeepApiCodes() throws Exception {
+        activeSession();
+        var project = org.springframework.beans.BeanUtils.instantiateClass(ru.ssau.autoreview.entity.Project.class);
+        project.setOwner(user); project.setRepoFullName("acme/repo");
+        when(projects.findByIdAndOwner_Id(USER_ID, USER_ID)).thenReturn(Optional.of(project));
+        when(pullRequests.list(any(), eq(""))).thenThrow(ru.ssau.autoreview.github.GithubException.repositoryUnavailable());
+        mvc.perform(get("/api/v1/projects/" + USER_ID + "/pull-requests").cookie(sessionCookie()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("app_not_installed"));
+        when(pullRequests.list(any(), eq(""))).thenThrow(ru.ssau.autoreview.github.GithubException.unavailable());
+        mvc.perform(get("/api/v1/projects/" + USER_ID + "/pull-requests").cookie(sessionCookie()))
+                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.error.code").value("github_unavailable"));
+    }
+
+    @Test
+    void invalidProjectIdOrOversizedSearchReturnsValidationError() throws Exception {
+        activeSession();
+        mvc.perform(get("/api/v1/projects/not-a-uuid/pull-requests").cookie(sessionCookie()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.details.fields[0].code").value("invalid_type"));
+        mvc.perform(get("/api/v1/projects/" + USER_ID + "/pull-requests").param("q", "a".repeat(201)).cookie(sessionCookie()))
+                .andExpect(status().isUnprocessableEntity());
+        verifyNoInteractions(pullRequests);
+    }
+
     private void activeSession() {
         when(sessions.findByTokenHash(tokens.hashToken(TOKEN))).thenReturn(Optional.of(
                 new UserSession(UUID.randomUUID(), user, tokens.hashToken(TOKEN),
                         Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600), null)));
+    }
+
+    @Test
+    void businessResourcesRequireLogin() throws Exception {
+        for (String path : List.of("/api/v1/rules", "/api/v1/rules/SEC-001",
+                "/api/v1/analyses/" + USER_ID, "/api/v1/projects")) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error.code").value("auth_required"));
+        }
+    }
+
+    @Test
+    void publicConfigurationDisablesLlm() throws Exception {
+        mvc.perform(get("/api/v1/config")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.llm.enabled").value(false))
+                .andExpect(jsonPath("$.limits.files").value(3000));
+    }
+
+    @Test
+    void missingResourceUsesApiErrorFormat() throws Exception {
+        activeSession();
+        mvc.perform(get("/api/v1/does-not-exist").cookie(sessionCookie()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"))
+                .andExpect(jsonPath("$.error.details").isMap());
+    }
+
+    @Test
+    void healthReportsDependencyFailure() throws Exception {
+        when(health.check()).thenReturn(Map.of("status", "unavailable", "components", Map.of("database", "down")));
+        mvc.perform(get("/health")).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.components.database").value("down"));
+    }
+
+    @Test
+    void patchPreflightIsAllowed() throws Exception {
+        mvc.perform(options("/api/v1/projects/" + USER_ID).header("Origin", FRONTEND)
+                        .header("Access-Control-Request-Method", "PATCH")
+                        .header("Access-Control-Request-Headers", "content-type,x-xsrf-token"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", FRONTEND));
+    }
+
+    @Test
+    void webhookReachesRoutingWithoutBrowserSessionOrCsrf() throws Exception {
+        // The integration itself is still absent; the browser security layer must not block it.
+        mvc.perform(post("/api/v1/github/webhook").contentType("application/json").content("{}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void oauthReturnsToOriginalInternalAddress() throws Exception {
+        String destination = "/analyses/" + USER_ID + "?finding=" + USER_ID;
+        MvcResult start = mvc.perform(get("/oauth2/authorization/github").param("next", destination))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        MockHttpServletRequest callback = new MockHttpServletRequest();
+        callback.setSession(start.getRequest().getSession(false));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        var githubUser = new DefaultOAuth2User(List.of(), Map.of("id", 42L, "login", "developer"), "id");
+        var principal = new GithubPrincipal(USER_ID, githubUser);
+        successHandler.onAuthenticationSuccess(callback, response,
+                new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "github"));
+        assertEquals(destination, response.getRedirectedUrl());
+    }
+
+    @Test
+    void oauthRejectsExternalOrEncodedReturnAddresses() {
+        for (String address : List.of("https://example.com", "//example.com", "/\\example.com",
+                "/%2fexample.com", "/\r\nLocation: https://example.com")) {
+            assertEquals("/", ru.ssau.autoreview.security.LoginReturnToFilter.internalPath(address));
+        }
     }
 
     private Cookie sessionCookie() {
@@ -311,8 +455,8 @@ class AuthenticationHttpTests {
         JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsString());
         Cookie cookie = result.getResponse().getCookie("XSRF-TOKEN");
         assertNotNull(cookie);
-        return new CsrfRequest(cookie, body.get("header_name").stringValue(),
-                body.get("token").stringValue());
+        return new CsrfRequest(cookie, body.get("header_name").asText(),
+                body.get("token").asText());
     }
 
     private record CsrfRequest(Cookie cookie, String headerName, String token) {

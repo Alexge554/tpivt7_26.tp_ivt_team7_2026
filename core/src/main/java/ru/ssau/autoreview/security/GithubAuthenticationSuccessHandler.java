@@ -42,6 +42,8 @@ public class GithubAuthenticationSuccessHandler implements AuthenticationSuccess
         }
         
         HttpSession oauthSession = request.getSession(false);
+        String returnTo = oauthSession == null ? null
+                : (String) oauthSession.getAttribute(LoginReturnToFilter.RETURN_TO);
         if (oauthSession != null) {
             oauthSession.invalidate();
         }
@@ -52,6 +54,12 @@ public class GithubAuthenticationSuccessHandler implements AuthenticationSuccess
             userSessionService.create(principal.userId());
         sessionCookieService.write(response, createdSession);
 
-        response.sendRedirect(loginSuccessUrl);
+        String destination = loginSuccessUrl;
+        if (returnTo != null) {
+            String path = LoginReturnToFilter.internalPath(returnTo);
+            java.net.URI configured = java.net.URI.create(loginSuccessUrl);
+            destination = configured.isAbsolute() ? configured.resolve(path).toString() : path;
+        }
+        response.sendRedirect(destination);
     }
 }

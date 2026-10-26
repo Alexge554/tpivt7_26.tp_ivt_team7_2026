@@ -1,66 +1,84 @@
 # Работающее API
 
-[README](../README.md) · [Авторизация и примеры frontend](authentication.md) · [Планируемое API](roadmap.md)
+[README](../README.md) · [Авторизация](authentication.md) · [План развития](roadmap.md)
 
-Этот документ описывает зарегистрированные сейчас маршруты. API проектов, анализов, замечаний, правил и вебхуков еще не реализовано. Их проектные договоренности находятся в [roadmap.md](roadmap.md).
-
-## OpenAPI и Swagger
-
-При запущенном backend:
-
-- Swagger UI: `http://localhost:8080/swagger-ui.html`.
-- OpenAPI JSON: `http://localhost:8080/v3/api-docs`.
-
-Для структуры DTO и зарегистрированных MVC-операций используйте OpenAPI текущего запущенного приложения. OAuth и logout обрабатываются фильтрами Spring Security; их сценарии описаны в [authentication.md](authentication.md). Генерируемая схема не заменяет описание cookie, CSRF и проверок доступа.
+Все ответы — JSON UTF-8. Бизнес-API использует `/api/v1`. Не указанные ниже операции проектов, PR, анализов и правил ещё не реализованы. Разрешённый путь Security сам по себе не создаёт обработчик.
 
 ## Маршруты
 
-| Метод и полный путь | Доступ | Поведение |
-|---|---|---|
-| `GET /health` | Публичный | `200`, `{"status":"ok"}` |
-| `GET /api/v1/auth/me` | Действующая сессия | `200` с профилем или `401 auth_required` |
-| `GET /api/v1/auth/csrf` | Публичный | `200` с CSRF-токеном и именем заголовка |
-| `POST /api/v1/auth/logout` | Корректный CSRF | Отзыв текущей сессии и очистка cookie; `204` без тела |
-| `GET /oauth2/authorization/github` | Публичный | Начало OAuth и перенаправление браузера на GitHub |
-| `GET /login/oauth2/code/github` | OAuth callback | Прием результата GitHub и переход по результату входа |
-| `GET /login` | Публичный | Стандартная страница OAuth-входа Spring Security |
+| Метод | Доступ и результат |
+|---|---|
+| `GET /api/v1/me` | Публичный; 200 с объектом `user` или `user: null` |
+| `GET /api/v1/config` | Публичный; ограничения MVP и `llm.enabled: false` |
+| `GET /api/v1/projects/{id}/pull-requests?q=` | Действующая сессия, свой проект; список открытых/draft PR, поиск, до 100 результатов |
+| `GET /api/v1/auth/csrf` | Публичный; CSRF-токен и имя заголовка |
+| `POST /api/v1/auth/logout` | Корректный CSRF; отзыв текущей сессии, очистка cookie, 204 |
+| `GET /oauth2/authorization/github` | Начало OAuth; необязательный внутренний `next` |
+| `GET /login/oauth2/code/github` | OAuth callback |
+| `GET /login` | Страница входа Spring Security |
+| `GET /health` | Публичный; 200 при готовности зависимостей, иначе 503 |
 
-`/health` проверяет доступность HTTP-приложения и возвращает постоянный ответ. Он не проверяет работоспособность БД, очереди или сервиса типов и пока не является проверкой готовности всех зависимостей.
+OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/auth/me` заменён на `/api/v1/me`.
 
-`/me` и `/csrf` имеют `Cache-Control: no-store`. При повторном выходе без сессии корректный CSRF также позволяет получить `204`. Отсутствующий или неверный CSRF приводит к `403` до выполнения logout.
+## Профиль и конфигурация
 
-## Формат данных
+```json
+{"user":{"id":"3fbe8a41-5267-4d26-9afd-095efc376e70","login":"developer","name":null,"avatar_url":null}}
+```
 
-Контроллеры возвращают JSON. [CurrentUserResponse](../src/main/java/ru/ssau/autoreview/dto/auth/CurrentUserResponse.java) содержит `id`, `login`, `name`, `avatar_url`; [CsrfTokenResponse](../src/main/java/ru/ssau/autoreview/dto/auth/CsrfTokenResponse.java) — `token`, `header_name`. Примеры ответов находятся в [authentication.md](authentication.md).
+Для гостя, некорректной, истёкшей или отозванной сессии: `200 {"user":null}`. Токены и их хэши в профиль не включаются. `/me` и `/auth/csrf` возвращают `Cache-Control: no-store`.
 
-Идентификатор пользователя передается строкой UUID. `name` и `avatar_url` могут быть `null`. Токен сессии, его хэш и сущности JPA не возвращаются в профиле.
+```json
+{"llm":{"enabled":false},"limits":{"files":3000,"file_mb":1,"preview_files":50}}
+```
 
-Свойства `avatar_url` и `header_name` явно названы в DTO через `@JsonProperty`. Это не означает, что глобальное преобразование всех будущих полей в snake_case уже настроено. Соглашения будущего бизнес-API описаны в [roadmap.md](roadmap.md).
+Это целевые лимиты приёма файлов PR. Список PR уже реализован; получение файлов и анализ пока не реализованы.
 
-Для изменяющих запросов frontend получает CSRF через JSON и передает токен в заголовке с именем из `header_name`. Для передачи cookie нужен `credentials: "include"`.
+## Выбор Pull Request
+
+`GET /api/v1/projects/{id}/pull-requests` получает список из привязанного репозитория своего проекта. Параметр `q` — необязательный поиск по номеру (в том числе `#128`) или части названия без учёта регистра; максимум 200 символов. Чужой или отсутствующий проект — 404 до обращения к GitHub.
+
+```json
+{"items":[{"number":128,"title":"Оплата заказа картой","state":"draft","head_ref":"feature/card-payment","base_ref":"main","author":"ivanov","updated_at":"2026-10-22T08:40:00Z"}],"total":1}
+```
+
+Возвращаются только открытые и черновые PR, по updated_at по убыванию, до 100. `total` — число возвращённых элементов, а не общее число PR репозитория. Пустой список — 200 с items:[] и total:0. Ответ имеет Cache-Control:no-store. Поиск просматривает следующие страницы GitHub, поэтому не ограничен первыми 100 исходными PR; при исчерпании времени возвращается ошибка, а не неполный успешный результат.
+
+409 `app_not_installed` — App отключён/приостановлен, репозиторий недоступен или пользователь потерял к нему доступ. 502 `github_unavailable` — ошибка/лимит/таймаут GitHub, некорректный ответ или не настроены ключи App. Неверный UUID или слишком длинный q — 422. [Подробности и настройка](pull-requests.md).
+
+## Доступ
+
+Остальные бизнес-пути требуют действующей сессии: без неё GET возвращает 401 `auth_required`. Изменяющие браузерные запросы также требуют CSRF; отсутствующий CSRF может дать 403 до проверки входа. CORS разрешает только настроенный origin и методы GET, POST, PUT, PATCH, DELETE, OPTIONS.
+
+Для будущего POST `/api/v1/github/webhook` подготовлено исключение сессии и CSRF. Обработчика пока нет: запрос доходит до маршрутизации и получает 404. При реализации обязательна проверка подписи GitHub.
+
+## Health
+
+```json
+{"status":"unavailable","components":{"database":"up","queue":"not_configured","type_service":"not_configured"}}
+```
+
+БД проверяется JDBC. `HEALTH_QUEUE_URL=postgresql` проверяет доступность БД очереди; `redis://host:6379` — Redis PING/PONG. Redis с TLS/аутентификацией пока выдаёт `unsupported_configuration`. `TYPE_SERVICE_HEALTH_URL` — полный HTTP(S)-адрес health сервиса типов; требуется ответ 2xx. Пустые адреса означают `not_configured`. Только все компоненты `up` дают 200 `status: ok`, иначе 503. Диагностика не означает, что очередь/сервис типов уже реализованы в репозитории.
 
 ## Ошибки
 
-[ApiSecurityExceptionHandler](../src/main/java/ru/ssau/autoreview/security/ApiSecurityExceptionHandler.java) возвращает отказы Spring Security в формате:
-
 ```json
-{
-  "error": {
-    "code": "auth_required",
-    "message": "Для выполнения действия необходимо войти",
-    "details": {}
-  }
-}
+{"error":{"code":"not_found","message":"Объект не найден","details":{}}}
 ```
 
-| HTTP | Код | Значение |
+Security, CORS, MVC и служебный `/error` используют эту оболочку. Системные исключения и внутренние SQL-сообщения клиенту не передаются.
+
+| HTTP | Код | Причина |
 |---|---|---|
-| `401` | `auth_required` | Для защищенного запроса нет действующей сессии |
-| `403` | `forbidden` | Доступ запрещен, в том числе из-за отсутствующего или неверного CSRF |
+| 400 | `bad_request` | Повреждённое тело JSON |
+| 401 | `auth_required` | Нет сессии для защищённого метода |
+| 403 | `forbidden` | CSRF, CORS или отказ доступа |
+| 404 | `not_found` | Нет ресурса/маршрута или чужой проект |
+| 405 | `method_not_allowed` | Неподдерживаемый метод |
+| 409 | `conflict` / `app_not_installed` | Конфликт состояния либо недоступна установка/репозиторий GitHub |
+| 415 | `unsupported_media_type` | Неподдерживаемый Content-Type |
+| 422 | `validation_error` | Некорректные поля DTO или аргументы |
+| 500 | `internal_error` | Внутренняя ошибка |
+| 502 | `github_unavailable` | Ошибка, rate limit, таймаут или неверная настройка GitHub App |
 
-Общий обработчик ошибок MVC еще не реализован. Ошибки инфраструктуры, неподдерживаемые маршруты и отказы CORS могут возвращаться в другом формате. Frontend должен учитывать HTTP-статус даже без ожидаемого JSON. Планируемые бизнес-коды ошибок вынесены в [roadmap.md](roadmap.md).
-
-## Поддержка документации
-
-Изменение эндпоинта сопровождается обновлением DTO, описания OpenAPI, сценариев доступа и соответствующего Markdown-документа. После реализации нового метода его переносят из плана в список работающего API. Наличие разрешенного пути в `SecurityConfig` само по себе не означает, что метод существует.
-
+Для Bean Validation `details.fields` содержит `path`, `code`, `message`. Специализированные коды будущего анализа (`pr_too_large`, `pull_request_not_found` и другие) ещё не реализованы. Health при 503 возвращает диагностическую сводку, а не оболочку бизнес-ошибки.

@@ -9,25 +9,26 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.RequiredArgsConstructor;
 import ru.ssau.autoreview.dto.auth.CurrentUserResponse;
+import ru.ssau.autoreview.dto.auth.MeResponse;
 import ru.ssau.autoreview.security.SessionPrincipal;
 import ru.ssau.autoreview.service.UserProfileService;
 
 @RestController
-@RequestMapping("/api/v1/auth")
+@RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class AuthController {
 
     private final UserProfileService userProfileService;
 
     @GetMapping("/me")
-    public ResponseEntity<CurrentUserResponse> me(
+    public ResponseEntity<MeResponse> me(
             @AuthenticationPrincipal SessionPrincipal principal
     ) {
-        CurrentUserResponse body =
-                userProfileService.getByUserId(principal.userId());
+        CurrentUserResponse user = principal == null ? null
+                : userProfileService.getByUserId(principal.userId());
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(body);
+                .body(new MeResponse(user));
     }
 }

@@ -12,6 +12,8 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 
 import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
@@ -59,7 +61,8 @@ public class SecurityConfig {
                 .requestCache(cache -> cache
                         .requestCache(new NullRequestCache()))
                 .csrf(csrf -> csrf
-                        .csrfTokenRepository(csrfTokenRepository))
+                        .csrfTokenRepository(csrfTokenRepository)
+                        .ignoringRequestMatchers(new AntPathRequestMatcher("/api/v1/github/webhook", "POST")))
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR)
                         .permitAll()
@@ -72,27 +75,15 @@ public class SecurityConfig {
                                 "/oauth2/authorization/github",
                                 "/login/oauth2/code/github",
                                 "/api/v1/auth/csrf",
+                                "/api/v1/me",
+                                "/api/v1/config",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
                                 "/v3/api-docs",
                                 "/v3/api-docs/**")
                         .permitAll()
 
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/v1/rules",
-                                "/api/v1/rules/*",
-                                "/api/v1/analyses/*",
-                                "/api/v1/analyses/*/findings",
-                                "/api/v1/analyses/*/report.json",
-                                "/api/v1/analyses/*/report.sarif",
-                                "/api/v1/findings/*")
-                        .permitAll()
-
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/v1/analyses",
-                                "/api/v1/analyses/*/cancel")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/github/webhook")
                         .permitAll()
 
                         .anyRequest()
@@ -110,7 +101,8 @@ public class SecurityConfig {
                         .logoutSuccessHandler(logoutSuccessHandler))
                 .addFilterBefore(
                         sessionAuthenticationFilter,
-                        AnonymousAuthenticationFilter.class);
+                        AnonymousAuthenticationFilter.class)
+                .addFilterBefore(new LoginReturnToFilter(), OAuth2AuthorizationRequestRedirectFilter.class);
 
         return http.build();
     }
