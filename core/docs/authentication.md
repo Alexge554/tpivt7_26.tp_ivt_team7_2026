@@ -1,126 +1,64 @@
 # Авторизация и интеграция frontend
 
-[README](../README.md) · [Работающее API](api.md) · [Локальный запуск](development.md)
+[README](../README.md) · [API](api.md) · [Разработка](development.md)
 
-Реализован вход через GitHub OAuth App и серверные сессии в PostgreSQL. Точные маршруты перечислены в [api.md](api.md#маршруты). Регистрация с паролем и JWT в текущей схеме не используются.
+Вход — через GitHub OAuth App. Первый вход создаёт пользователя, повторный обновляет профиль через upsert по числовому GitHub ID. Чтение списка PR использует отдельный GitHub App: JWT и installation token. OAuth-токен пользователя для этого не требуется. Публикация комментариев и PR-бот ещё не реализованы. [Настройка App](pull-requests.md).
 
 ## Сценарий входа
 
-1. Браузер переходит на `/oauth2/authorization/github`; Spring Security создает временную HttpSession для OAuth и направляет пользователя на GitHub.
-2. GitHub возвращает браузер на `/login/oauth2/code/github`.
-3. Backend получает профиль GitHub и сохраняет пользователя через upsert по стабильному `github_id`. Повторный вход сохраняет UUID пользователя и обновляет профиль.
-4. После успешной аутентификации временная OAuth-сессия завершается, создается сессия приложения и записывается cookie `autoreview_session`.
-5. Браузер переходит на `LOGIN_SUCCESS_URL`. При отказе OAuth временная сессия завершается, новая сессия приложения не создается, выполняется переход на `LOGIN_FAILURE_URL`.
+1. Браузер открывает `/oauth2/authorization/github?next=<внутренний адрес>`; используйте `encodeURIComponent` для значения параметра.
+2. `next` сохраняется в той же временной HttpSession, что и OAuth state. Spring Security направляет браузер на GitHub.
+3. Callback приходит на `/login/oauth2/code/github`. После успеха создаётся сессия приложения, временная OAuth-сессия уничтожается.
+4. Выполняется переход на `next`; если его нет — на `LOGIN_SUCCESS_URL`. Некорректный `next` заменяется на `/`.
+
+Можно передать `next` сначала на `/login`. При абсолютном настроенном `LOGIN_SUCCESS_URL` внутренний `next` разрешается относительно этого доверенного frontend-адреса. Клиентский параметр не меняет origin. Внешние адреса, `//`, обратная косая черта, управляющие символы и процентное кодирование внутри уже декодированного `next` отвергаются. Для обычных маршрутов с UUID и фильтрами это сохраняет исходный путь; сложные повторно кодированные адреса возвращаются на `/`.
+
+Ошибка OAuth уничтожает временную сессию и ведёт на `LOGIN_FAILURE_URL`. Повторный вход после ошибки начинается заново.
 
 ## Сессия приложения
 
-Токен создается из 32 случайных байт и передается в HttpOnly-cookie. В БД хранится его SHA-256, а не исходный токен. Cookie имеет `Path=/`, `SameSite=Lax` и управляемый `Secure`; срок сессии — 14 дней без продления при каждом запросе.
+Токен — 32 случайных байта SecureRandom, передаваемые в cookie `autoreview_session`. БД хранит SHA-256. Срок — 14 дней без автоматического продления. Проверяются формат, отсутствие отзыва и срок действия. Сохранённый SecurityContext обычной HttpSession не заменяет проверку БД.
 
-Backend проверяет формат токена, наличие записи, `expiresAt` и отсутствие `revokedAt`. Действующая сессия задает `SessionPrincipal` с UUID пользователя. Обычная HttpSession не является альтернативным способом входа в API; она используется во время OAuth.
+Cookie: HttpOnly, Path=/, SameSite=Lax; Secure включён по умолчанию, для локального HTTP можно задать `SESSION_COOKIE_SECURE=false`. Выход отзывает текущую сессию и очищает cookie; другие сессии сохраняются.
 
-Выход отзывает текущую сессию, очищает cookie и возвращает `204`. Другие сессии этого пользователя продолжают действовать. Получение профиля и изменение пользовательских данных не должны требовать передачи `owner_id` от frontend: текущего пользователя определяет backend.
+## Профиль
 
-## Профиль текущего пользователя
+`GET /api/v1/me` возвращает `200 {"user":null}` гостю и объект профиля внутри `user` после входа. У объекта поля `id`, `login`, `name`, `avatar_url`; два последних могут быть null. Ответ имеет `Cache-Control: no-store`. Для остальных защищённых бизнес-запросов отсутствие сессии означает 401.
 
-Пример ответа `GET /api/v1/auth/me`:
+## CSRF и CORS
 
-```json
-{
-  "id": "3fbe8a41-5267-4d26-9afd-095efc376e70",
-  "login": "developer",
-  "name": null,
-  "avatar_url": null
-}
-```
-
-`id` — UUID пользователя AutoReview. `name` и `avatar_url` могут быть `null`. Исходный токен сессии и его хэш в ответ не включаются. UUID текущего пользователя backend получает из проверенной сессии; frontend не передаёт его параметром `/me`.
-
-Ответ профиля имеет `Cache-Control: no-store`. При отсутствии, некорректном формате, истечении или отзыве сессии ответ имеет статус 401:
-
-```json
-{
-  "error": {
-    "code": "auth_required",
-    "message": "Для выполнения действия необходимо войти",
-    "details": {}
-  }
-}
-```
-
-## CSRF и изменяющие запросы
-
-Ответ `GET /api/v1/auth/csrf`:
-
-```json
-{
-  "token": "<CSRF-токен из ответа>",
-  "header_name": "X-XSRF-TOKEN"
-}
-```
-
-Это отдельный защитный токен, который не подтверждает вход. Spring хранит ожидаемое значение в cookie `XSRF-TOKEN` с `HttpOnly`; frontend получает значение для отправки из JSON. Передавать нужно именно `token` из ответа: стандартный механизм Spring дополнительно обрабатывает его перед сравнением.
-
-Получайте CSRF-токен при загрузке frontend, после успешного входа и после выхода. Для `POST`, `PUT`, `DELETE` передавайте его в заголовке с именем из `header_name`. Это относится и к гостевым изменяющим запросам. Отсутствующий или неправильный CSRF-токен даёт 403 `forbidden`; такое поведение не означает, что сессия обязательно отсутствует.
-
-Пример запросов с frontend после возвращения из OAuth:
+`GET /api/v1/auth/csrf` публично возвращает `{"token":"...","header_name":"X-XSRF-TOKEN"}`. Перед POST, PUT, PATCH и DELETE передавайте именно токен из JSON в указанный заголовок. Cookie `XSRF-TOKEN` имеет HttpOnly, читать её из JavaScript не нужно. Получайте свежий CSRF после входа и выхода.
 
 ```javascript
-const backendUrl = "http://localhost:8080";
-
-const csrfResponse = await fetch(`${backendUrl}/api/v1/auth/csrf`, {
+const api = "http://localhost:8080";
+const { user } = await fetch(`${api}/api/v1/me`, {
   credentials: "include"
-});
-if (!csrfResponse.ok) {
-  throw new Error("Не удалось получить CSRF-токен");
-}
-const csrf = await csrfResponse.json();
+}).then(response => response.json());
 
-const meResponse = await fetch(`${backendUrl}/api/v1/auth/me`, {
+const csrf = await fetch(`${api}/api/v1/auth/csrf`, {
   credentials: "include"
-});
-// 200 — показать профиль; 401 — показать кнопку входа.
+}).then(response => response.json());
 
-const logoutResponse = await fetch(`${backendUrl}/api/v1/auth/logout`, {
+const response = await fetch(`${api}/api/v1/auth/logout`, {
   method: "POST",
   credentials: "include",
   headers: { [csrf.header_name]: csrf.token }
 });
-// Только после 204 обновить интерфейс как для гостя.
-// После успешного выхода получить CSRF-токен повторно.
+// После 204 обновить профиль; он вернёт user: null.
 ```
 
-Для начала OAuth используйте обычный переход браузера, например кнопку со ссылкой на `${backendUrl}/oauth2/authorization/github` или `window.location.assign(...)`. Это навигация на GitHub и обратно, а не API-запрос через `fetch`.
+Без корректного CSRF выход возвращает 403; повторный выход с корректным CSRF — 204. Будущий вебхук освобождён от браузерного CSRF, но обязан проверять подпись GitHub.
+
+CORS разрешает `FRONTEND_ORIGIN` с cookie, методы GET/POST/PUT/PATCH/DELETE/OPTIONS и заголовки Content-Type, X-XSRF-TOKEN. OPTIONS обрабатывается до входа. Пустой origin не разрешает междоменные запросы. CORS не снимает ограничения SameSite: для production предпочтительны общий origin или HTTPS-поддомены одного сайта.
 
 ## Настройки авторизации
 
 | Переменная | Назначение |
 |---|---|
-| `GITHUB_CLIENT_ID` | Client ID GitHub OAuth App. |
-| `GITHUB_CLIENT_SECRET` | Client secret GitHub OAuth App; хранится в локальном окружении и секретах развёртывания. |
-| `SESSION_COOKIE_SECURE` | `false` только для локального HTTP; для HTTPS — `true`. По умолчанию `true`. Настройка также применяется к CSRF-cookie. |
-| `FRONTEND_ORIGIN` | Разрешённый origin, например `http://localhost:5173`: протокол, хост и порт, без пути. Пустое значение не разрешает запросы с другого origin. |
-| `LOGIN_SUCCESS_URL` | Страница перехода после создания сессии. Для локальной проверки backend — `/health`; с frontend — его адрес. По умолчанию `/`. |
-| `LOGIN_FAILURE_URL` | Страница перехода после неудачного OAuth. Для локального backend — `/login?error`; позже можно указать страницу frontend. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | OAuth App, не GitHub App |
+| `SESSION_COOKIE_SECURE` | true по умолчанию, false только для локального HTTP |
+| `FRONTEND_ORIGIN` | Один origin без пути, например http://localhost:5173 |
+| `LOGIN_SUCCESS_URL` | Доверенный адрес по умолчанию после входа; по умолчанию `/` |
+| `LOGIN_FAILURE_URL` | Адрес после ошибки; по умолчанию `/login?error` |
 
-В GitHub OAuth App для локального backend задаётся callback `http://localhost:8080/login/oauth2/code/github`. Это не `LOGIN_SUCCESS_URL`: callback принимает результат GitHub, затем наш обработчик создаёт сессию и отправляет браузер на страницу успешного входа.
-
-CORS разрешает конкретный `FRONTEND_ORIGIN`, передачу cookie, методы `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS` и заголовки `Content-Type`, `X-XSRF-TOKEN`. На frontend для API-запросов нужен `credentials: "include"`. Предварительный `OPTIONS` обрабатывается до проверки входа.
-
-Разные порты одного `localhost` — разные origin, поэтому нужен CORS, но они совместимы с `SameSite=Lax`. Размещение frontend и backend на совершенно разных сайтах требует отдельного согласования cookie: разрешение CORS само по себе не снимает ограничения `SameSite`. Для текущей схемы production можно разместить frontend и backend на HTTPS-поддоменах одного сайта.
-
-## Ручная проверка
-
-После настройки GitHub OAuth App и локального окружения проверьте в браузере:
-
-1. Переход на `/oauth2/authorization/github` и возвращение после входа.
-2. `GET /api/v1/auth/me` возвращает профиль.
-3. Получение CSRF через `/api/v1/auth/csrf`.
-4. `POST /api/v1/auth/logout` с CSRF возвращает `204`.
-5. Следующий `/api/v1/auth/me` возвращает `401`.
-6. Отмену OAuth и переход на страницу неудачного входа.
-7. Запросы с фактического origin frontend и передачу cookie.
-
-MockMvc проверяет цепочку Spring Security и обработчики, но не настоящий обмен с GitHub или ограничения cookie конкретного браузера. Автоматические команды проверки приведены в [development.md](development.md#тесты).
-
-Основные реализации: [SecurityConfig](../src/main/java/ru/ssau/autoreview/security/SecurityConfig.java), [UserSessionService](../src/main/java/ru/ssau/autoreview/service/UserSessionService.java), [SessionCookieService](../src/main/java/ru/ssau/autoreview/security/SessionCookieService.java), [GithubUserService](../src/main/java/ru/ssau/autoreview/service/GithubUserService.java).
-
+Callback локального GitHub OAuth App: `http://localhost:8080/login/oauth2/code/github`. Для входа нужна навигация браузера, а не fetch.

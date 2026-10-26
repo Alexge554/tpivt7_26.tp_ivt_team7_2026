@@ -1,8 +1,5 @@
 # Type Service
 
-Сервис информации о типах TypeScript.
+Планируемый сервис информации о типах TypeScript на Node.js/TypeScript/ts-morph для REL-005 и REL-006. Реализации пока нет. Будущий HTTP health нужно будет указать backend через TYPE_SERVICE_HEALTH_URL.
 
-Предоставляет модулю анализа сведения о типах,
-необходимые для проверки TypeScript-кода.
-
-Стек: Node.js, TypeScript, ts-morph.
+[Архитектура](../core/docs/architecture.md) · [План](../core/docs/roadmap.md)

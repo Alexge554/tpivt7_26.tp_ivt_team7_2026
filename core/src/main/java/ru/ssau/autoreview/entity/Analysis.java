@@ -73,7 +73,7 @@ public class Analysis {
     private Map<String, Object> settings = new HashMap<>();
 
     @Column(name = "llm_enabled", nullable = false, updatable = false)
-    private boolean llmEnabled = true;
+    private boolean llmEnabled;
 
     @Column(name = "llm_consent", nullable = false, updatable = false)
     private boolean llmConsent;

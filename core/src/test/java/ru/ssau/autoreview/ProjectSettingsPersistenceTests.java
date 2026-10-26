@@ -48,6 +48,7 @@ class ProjectSettingsPersistenceTests {
 
         Project project = BeanUtils.instantiateClass(Project.class);
         project.setOwner(owner);
+        project.setRepoFullName("acme/settings");
         project.setName("Settings test");
 
         entityManager.persist(project);
@@ -93,6 +94,7 @@ class ProjectSettingsPersistenceTests {
 
         Project project = BeanUtils.instantiateClass(Project.class);
         project.setOwner(owner);
+        project.setRepoFullName("acme/settings");
         project.setName("Settings replacement test");
         entityManager.persist(project);
         entityManager.flush();
@@ -211,6 +213,7 @@ class ProjectSettingsPersistenceTests {
 
         Project project = BeanUtils.instantiateClass(Project.class);
         project.setOwner(owner);
+        project.setRepoFullName("acme/settings");
         project.setName("Settings test");
         entityManager.persist(project);
 

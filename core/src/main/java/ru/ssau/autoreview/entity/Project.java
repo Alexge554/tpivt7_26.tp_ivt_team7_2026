@@ -15,6 +15,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -51,8 +52,11 @@ public class Project {
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
-    @Column(name = "repo_url", columnDefinition = "text")
-    private String repoUrl;
+    @NotBlank
+    @Size(max = 200)
+    @Pattern(regexp = "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+    @Column(name = "repo_full_name", nullable = false, length = 200, updatable = false)
+    private String repoFullName;
 
     @NotNull(message = "Настройки проекта не должны быть null")
     @JdbcTypeCode(SqlTypes.JSON)

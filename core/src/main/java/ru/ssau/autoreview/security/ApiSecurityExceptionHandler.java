@@ -14,14 +14,14 @@ import org.springframework.stereotype.Component;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import tools.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Component
 @RequiredArgsConstructor
 public class ApiSecurityExceptionHandler
         implements AuthenticationEntryPoint, AccessDeniedHandler {
 
-    private final JsonMapper jsonMapper;
+    private final ObjectMapper jsonMapper;
 
     @Override
     public void commence(
