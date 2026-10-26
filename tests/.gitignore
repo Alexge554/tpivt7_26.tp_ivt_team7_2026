@@ -1,0 +1,15 @@
+# Зависимости
+node_modules/
+
+# Артефакты прогона тестов
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Локальные переменные окружения
+.env
+.env.local
+
+# Сохранённая сессия тестового GitHub-аккаунта (содержит cookie входа)
+.auth/

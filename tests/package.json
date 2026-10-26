@@ -1,0 +1,31 @@
+{
+  "name": "autoreview-tests",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Автотесты авторевьюера: API и E2E на TypeScript (Playwright Test).",
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:e2e": "playwright test --project=e2e",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit",
+    "oauth:login": "node ./scripts/github-login.mjs",
+    "oauth:login:auto": "node ./scripts/github-login.mjs --auto",
+    "backend:up": "docker compose -f ../docker-compose.yml up -d --build db backend && node ./scripts/wait-for-backend.mjs",
+    "backend:down": "docker compose -f ../docker-compose.yml down"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^26.6.4",
+    "@types/pg": "^8.23.1",
+    "dotenv": "^16.4.5",
+    "pg": "^8.23.1",
+    "typescript": "^5.7.2"
+  }
+}

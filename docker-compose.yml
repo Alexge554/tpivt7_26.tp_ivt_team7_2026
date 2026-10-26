@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: zxc
+      POSTGRES_DB: autoreview
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./core # Путь к папке, где лежит Dockerfile бэкенда
+    restart: always
+    ports:
+      - "8080:8080" # Стандартный порт Spring Boot
+    environment:
+      # Подключаем бэкенд к базе данных (обрати внимание, хост теперь db, а не localhost)
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/autoreview
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: zxc
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      
+      # GitHub OAuth
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_CLIENT_ID: Ov23liActyJteMJtbCmS
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_CLIENT_SECRET: c0aa2e589af4078548d66c6a3f410f028b5b5d09
+      
+      # Настройки CORS и редиректов для фронтенда на порту 3000
+      AUTOREVIEW_SECURITY_SESSION_COOKIE_SECURE: "false"
+      AUTOREVIEW_SECURITY_FRONTEND_ORIGIN: http://localhost:3000
+      AUTOREVIEW_SECURITY_LOGIN_SUCCESS_URL: http://localhost:3000/
+      AUTOREVIEW_SECURITY_LOGIN_FAILURE_URL: http://localhost:3000/
+    depends_on:
+      - db
+
+  frontend:
+    build:
+      context: ./web # Путь к папке, где лежит Dockerfile фронтенда
+    restart: always
+    ports:
+      - "3000:80" # Открываем сайт для нас на порту 3000
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
