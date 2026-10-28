@@ -154,9 +154,12 @@ export class SessionFactory {
   }
 
   /** Пользователь + действующая сессия — обычное предусловие для тестов /me и logout. */
-  async createActiveSession(overrides: Partial<TestUser> = {}): Promise<TestSession> {
+  async createActiveSession(
+    overrides: Partial<TestUser> = {},
+    options: SessionOptions = {},
+  ): Promise<TestSession> {
     const user = await this.createUser(overrides);
-    const token = await this.createSession(user);
+    const token = await this.createSession(user, options);
     return { user, token };
   }
 

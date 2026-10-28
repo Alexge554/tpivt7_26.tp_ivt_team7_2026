@@ -22,6 +22,10 @@ test.describe('Реальный вход через GitHub OAuth', () => {
   // Один настоящий вход на файл: последовательный режим, а не 4 параллельных логина
   test.describe.configure({ mode: 'serial' });
 
+  // Настоящий вход в GitHub занимает 20+ с, а фикстура githubSession логинится ещё до
+  // начала теста и не укладывалась в дефолтные 30 с под нагрузкой параллельных воркеров.
+  test.slow();
+
   test.skip(!hasGithubAuth(), githubAuthHint());
 
   test('API-OAUTH-REAL-01: вход выдаёт HttpOnly-сессию и уводит на LOGIN_SUCCESS_URL', async ({ githubSession }) => {
