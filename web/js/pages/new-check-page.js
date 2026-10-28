@@ -21,6 +21,12 @@ class NewCheckPage extends BasePage {
     this.fileList = this.$('file-list');
     this.fileCountLabel = this.$('file-count-label');
     this.totalRulesBadge = this.$('total-rules-badge');
+    this.categoriesList = this.$('categories-list');
+    this.settingsLoading = this.$('settings-loading');
+    this.settingsError = this.$('settings-error');
+    this.settingsRetryBtn = this.$('settings-retry-btn');
+    this.settingsNoneSelected = this.$('settings-none-selected');
+    this.settingsFooterButtons = this.root.querySelectorAll('#settings-card .card-footer-buttons button');
     this.llmEnableCheck = this.$('llm-enable-check');
     this.llmConsentCheck = this.$('llm-consent-check');
     this.llmConsentBox = this.$('llm-consent-box');
@@ -32,6 +38,7 @@ class NewCheckPage extends BasePage {
     this.bindLlmEvents();
     this.bindStartEvents();
     this.auth.subscribe(() => this.renderAuthState());
+    this.loadSettings();
   }
 
   // --- Файлы ---
@@ -108,55 +115,133 @@ class NewCheckPage extends BasePage {
     if (this.auth.isLoggedIn) this.startCheckBtn.disabled = false;
   }
 
-  // --- Правила (аккордеоны) ---
+  // --- Настройки проверки: категории анализа и правила ---
   bindRuleEvents() {
-    this.root.querySelectorAll('.accordion-toggle').forEach(toggle => {
-      toggle.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-toggle-all')) return;
-        toggle.closest('.accordion-item').classList.toggle('open');
-      });
+    this.settingsRetryBtn?.addEventListener('click', () => this.loadSettings());
+
+    // Категории рисуются из данных, поэтому события ловим на общем контейнере
+    this.categoriesList?.addEventListener('click', (e) => {
+      const toggle = e.target.closest('.accordion-toggle');
+      if (!toggle || e.target.closest('.category-check')) return;
+      toggle.closest('.accordion-item').classList.toggle('open');
     });
 
-    this.root.querySelectorAll('.btn-toggle-all').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.setGroupRules(btn.dataset.target, btn.dataset.action === 'on');
-      });
-    });
+    this.categoriesList?.addEventListener('change', (e) => {
+      const item = e.target.closest('.accordion-item');
+      if (!item) return;
 
-    this.root.querySelectorAll('.rules-list input[type="checkbox"]').forEach(cb => {
-      cb.addEventListener('change', (e) => {
-        this.updateGroupCount(e.target.closest('.rules-list'));
-        this.updateTotalBadge();
-      });
+      if (e.target.classList.contains('category-checkbox')) {
+        this.ruleCheckboxes(item).forEach(cb => cb.checked = e.target.checked);
+      }
+      this.updateCategoryState(item);
+      this.updateTotalBadge();
     });
   }
 
-  setGroupRules(listId, enabled) {
-    const list = this.$(listId);
-    if (!list) return;
+  async loadSettings() {
+    this.settingsLoading.classList.remove('hidden');
+    this.settingsError.classList.add('hidden');
+    this.totalRulesBadge.classList.add('hidden');
+    this.categoriesList.innerHTML = '';
+    this.setSettingsAvailable(false);
 
-    const checkboxes = list.querySelectorAll('input[type="checkbox"]');
-    checkboxes.forEach(cb => cb.checked = enabled);
+    try {
+      const settings = await Api.getCheckSettings();
+      if (!settings?.categories?.length) throw new Error('Список категорий пуст');
+      this.renderCategories(settings.categories);
+      this.setSettingsAvailable(true);
+    } catch (err) {
+      console.error('Не удалось загрузить настройки проверки:', err);
+      this.settingsError.classList.remove('hidden');
+    } finally {
+      this.settingsLoading.classList.add('hidden');
+    }
+  }
 
-    const countSpan = list.closest('.accordion-item').querySelector('.active-count');
-    if (countSpan) countSpan.textContent = enabled ? checkboxes.length : 0;
+  // Кнопки сохранения/экспорта настроек имеют смысл, только когда настройки загружены
+  setSettingsAvailable(available) {
+    this.settingsFooterButtons.forEach(btn => btn.disabled = !available);
+    if (!available) this.settingsNoneSelected.classList.add('hidden');
+  }
+
+  renderCategories(categories) {
+    categories.forEach(category => {
+      const rules = category.rules || [];
+      const item = document.createElement('div');
+      item.className = 'accordion-item';
+      item.dataset.category = category.id;
+
+      const rulesHtml = rules.length
+        ? rules.map(rule => this.ruleTemplate(rule)).join('')
+        : '<div class="settings-empty">Для этой категории пока нет доступных правил</div>';
+
+      item.innerHTML = `
+        <div class="accordion-toggle">
+          <span class="arrow">▶</span>
+          <label class="category-check">
+            <input type="checkbox" class="category-checkbox">
+            <strong>${Dom.escapeHtml(category.title)}</strong>
+          </label>
+          <span class="accordion-subtext"></span>
+        </div>
+        <div class="accordion-content">
+          <div class="rules-list">${rulesHtml}</div>
+        </div>
+      `;
+
+      this.categoriesList.appendChild(item);
+      this.updateCategoryState(item);
+    });
 
     this.updateTotalBadge();
   }
 
-  updateGroupCount(list) {
-    const countSpan = list.closest('.accordion-item').querySelector('.active-count');
-    const checkedInGroup = list.querySelectorAll('input[type="checkbox"]:checked').length;
-    if (countSpan) countSpan.textContent = checkedInGroup;
+  ruleTemplate(rule) {
+    const available = rule.available !== false;
+    return `
+      <div class="rule-item ${available ? '' : 'rule-unavailable'}">
+        <label>
+          <input type="checkbox" ${rule.enabled && available ? 'checked' : ''} ${available ? '' : 'disabled'}>
+          <span class="rule-code">${Dom.escapeHtml(rule.code)}</span>${Dom.escapeHtml(rule.title)}
+          ${available ? '' : '<span class="rule-unavailable-hint">недоступно</span>'}
+        </label>
+        <a href="#" class="text-btn">Подробнее</a>
+      </div>
+    `;
+  }
+
+  // Чекбоксы правил категории, которые пользователь может переключать
+  ruleCheckboxes(item) {
+    return item.querySelectorAll('.rules-list input[type="checkbox"]:not(:disabled)');
+  }
+
+  // Состояние категории: выбрана целиком, частично (indeterminate) или выключена
+  updateCategoryState(item) {
+    const checkboxes = this.ruleCheckboxes(item);
+    const checkedCount = item.querySelectorAll('.rules-list input[type="checkbox"]:checked').length;
+    const categoryCheckbox = item.querySelector('.category-checkbox');
+    const subtext = item.querySelector('.accordion-subtext');
+
+    categoryCheckbox.disabled = checkboxes.length === 0;
+    categoryCheckbox.checked = checkboxes.length > 0 && checkedCount === checkboxes.length;
+    categoryCheckbox.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
+
+    item.classList.toggle('category-off', checkedCount === 0);
+    subtext.textContent = checkboxes.length
+      ? `Включено ${checkedCount} из ${checkboxes.length}`
+      : 'Нет доступных правил';
   }
 
   updateTotalBadge() {
-    const all = this.root.querySelectorAll('.rules-list input[type="checkbox"]');
-    const checked = this.root.querySelectorAll('.rules-list input[type="checkbox"]:checked');
-    if (this.totalRulesBadge) {
-      this.totalRulesBadge.textContent = `Включено ${checked.length} из ${all.length} правил`;
-    }
+    const all = this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]:not(:disabled)');
+    const checked = this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]:checked');
+    const categoriesOn = this.categoriesList.querySelectorAll('.accordion-item:not(.category-off)').length;
+    const categoriesTotal = this.categoriesList.querySelectorAll('.accordion-item').length;
+
+    this.totalRulesBadge.textContent =
+      `Категорий: ${categoriesOn} из ${categoriesTotal} · правил: ${checked.length} из ${all.length}`;
+    this.totalRulesBadge.classList.remove('hidden');
+    this.settingsNoneSelected.classList.toggle('hidden', checked.length > 0);
   }
 
   // Коды отключённых правил — для плашки «Не проверялись» в отчёте

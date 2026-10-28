@@ -107,7 +107,72 @@ const Api = {
     }
   },
 
-  // 6. Получение замечаний отчёта
+  // 6. Настройки проверки: категории анализа и их правила.
+  // Пока имитация — заменить на GET /api/v1/rules, когда метод появится в core (см. core/docs/roadmap.md).
+  // Чтобы проверить обработку недоступных настроек, откройте страницу с параметром ?settings=error
+  async getCheckSettings() {
+    await new Promise(resolve => setTimeout(resolve, 400));
+
+    if (new URLSearchParams(window.location.search).get('settings') === 'error') {
+      throw new Error('Настройки проверки недоступны');
+    }
+
+    // available: false — правило пока нельзя включить (LLM-правила после MVP)
+    return {
+      categories: [
+        {
+          id: 'Security',
+          title: 'Безопасность',
+          rules: [
+            { code: 'SEC-001', title: 'Секреты в коде и токены в браузерном хранилище', enabled: true },
+            { code: 'SEC-002', title: 'Конкатенация данных в SQL-запросе', enabled: true },
+            { code: 'SEC-003', title: 'Отсутствие авторизации для изменяющей операции', enabled: false, available: false },
+            { code: 'SEC-004', title: 'XSS через небезопасный вывод HTML', enabled: true },
+            { code: 'SEC-005', title: 'Слабый алгоритм хеширования или шифрования', enabled: false },
+            { code: 'SEC-006', title: 'Командная инъекция', enabled: true },
+            { code: 'SEC-007', title: 'Выход за пределы каталога (path traversal)', enabled: true },
+            { code: 'SEC-008', title: 'Небезопасная десериализация (Java)', enabled: true },
+            { code: 'SEC-009', title: 'Выполнение строки как кода: eval и new Function', enabled: true },
+            { code: 'SEC-010', title: 'Небезопасная настройка CORS', enabled: true }
+          ]
+        },
+        {
+          id: 'Reliability',
+          title: 'Надёжность',
+          rules: [
+            { code: 'REL-001', title: 'Неперехваченные исключения в асинхронном коде', enabled: true },
+            { code: 'REL-002', title: 'Утечка дескрипторов файлов / потоков', enabled: false, available: false },
+            { code: 'REL-003', title: 'Игнорирование ошибок NullPointerException', enabled: true },
+            { code: 'REL-004', title: 'Подписки и эффекты без очистки', enabled: true },
+            { code: 'REL-005', title: 'Незакрытые соединения с БД', enabled: true },
+            { code: 'REL-006', title: 'Гонка состояний (Race Condition)', enabled: true },
+            { code: 'REL-007', title: 'Бесконечные повторные попытки (Retry loops)', enabled: true }
+          ]
+        },
+        {
+          id: 'Performance',
+          title: 'Производительность',
+          rules: [
+            { code: 'PERF-001', title: 'Запрос к базе данных внутри цикла (N+1)', enabled: true },
+            { code: 'PERF-002', title: 'Избыточное создание тяжелых объектов', enabled: true },
+            { code: 'PERF-003', title: 'Отсутствие индексации в частых запросах', enabled: true },
+            { code: 'PERF-004', title: 'Блокирующий I/O в основном потоке', enabled: true },
+            { code: 'PERF-005', title: 'Конкатенация строк в больших циклах', enabled: true },
+            { code: 'PERF-006', title: 'Утечка памяти в замыканиях', enabled: true }
+          ]
+        },
+        {
+          id: 'Maintainability',
+          title: 'Сопровождаемость',
+          rules: [
+            { code: 'MNT-001', title: 'Высокая цикломатическая сложность методов', enabled: true }
+          ]
+        }
+      ]
+    };
+  },
+
+  // 7. Получение замечаний отчёта
   async getReportIssues() {
     return [
       {
