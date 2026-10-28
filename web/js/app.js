@@ -114,14 +114,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  document.querySelectorAll('#view-new-check .rule-item .text-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      document.querySelectorAll('.page-view').forEach(el => el.classList.add('hidden'));
-      document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
-      if (navRulesBtn) navRulesBtn.classList.add('active');
-      if (viewRuleDetail) viewRuleDetail.classList.remove('hidden');
-    });
+  // Правила в настройках проверки рисуются после загрузки, поэтому слушаем клики на странице
+  viewNewCheck?.addEventListener('click', (e) => {
+    if (!e.target.closest('.rule-item .text-btn')) return;
+    e.preventDefault();
+    document.querySelectorAll('.page-view').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
+    if (navRulesBtn) navRulesBtn.classList.add('active');
+    if (viewRuleDetail) viewRuleDetail.classList.remove('hidden');
   });
 
   if (ruleBackBtn) {

@@ -139,104 +139,25 @@
         </div>
       </div>
 
-      <!-- Настройки проверки (Аккордеоны правил) -->
-      <div class="card">
+      <!-- Настройки проверки: категории анализа и правила (наполняется из JS) -->
+      <div class="card" id="settings-card">
         <div class="accordion-header-main">
           <h3>Настройки проверки</h3>
-          <span class="badge-count" id="total-rules-badge">Включено 23 из 24 правил</span>
+          <span class="badge-count hidden" id="total-rules-badge"></span>
         </div>
 
-        <!-- Группа 1: Безопасность -->
-        <div class="accordion-item">
-          <div class="accordion-toggle">
-            <span class="arrow">▶</span>
-            <strong>Безопасность</strong>
-            <span class="accordion-subtext">Включено <span class="active-count">9</span> из 10</span>
-            <div class="accordion-actions">
-              <button class="secondary-btn small btn-toggle-all" data-target="sec-rules-list" data-action="on">Включить все</button>
-              <button class="secondary-btn small btn-toggle-all" data-target="sec-rules-list" data-action="off">Выключить все</button>
-            </div>
-          </div>
-          <div class="accordion-content">
-            <div class="rules-list" id="sec-rules-list">
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-001</span>Секреты в коде и токены в браузерном хранилище</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-002</span>Конкатенация данных в SQL-запросе</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-003</span>Отсутствие авторизации для изменяющей операции</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-004</span>XSS через небезопасный вывод HTML</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox"><span class="rule-code">SEC-005</span>Слабый алгоритм хеширования или шифрования</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-006</span>Командная инъекция</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-007</span>Выход за пределы каталога (path traversal)</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-008</span>Небезопасная десериализация (Java)</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-009</span>Выполнение строки как кода: eval и new Function</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">SEC-010</span>Небезопасная настройка CORS</label><a href="#" class="text-btn">Подробнее</a></div>
-            </div>
-          </div>
+        <div class="settings-state" id="settings-loading">Загрузка настроек проверки…</div>
+
+        <div class="settings-state settings-error hidden" id="settings-error">
+          <span>⚠️ Настройки проверки сейчас недоступны. Попробуйте загрузить их ещё раз.</span>
+          <button class="secondary-btn small" id="settings-retry-btn">Повторить</button>
         </div>
 
-        <!-- Группа 2: Надёжность -->
-        <div class="accordion-item">
-          <div class="accordion-toggle">
-            <span class="arrow">▶</span>
-            <strong>Надёжность</strong>
-            <span class="accordion-subtext">Включено <span class="active-count">7</span> из 7</span>
-            <div class="accordion-actions">
-              <button class="secondary-btn small btn-toggle-all" data-target="rel-rules-list" data-action="on">Включить все</button>
-              <button class="secondary-btn small btn-toggle-all" data-target="rel-rules-list" data-action="off">Выключить все</button>
-            </div>
-          </div>
-          <div class="accordion-content">
-            <div class="rules-list" id="rel-rules-list">
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-001</span>Неперехваченные исключения в асинхронном коде</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-002</span>Утечка дескрипторов файлов / потоков</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-003</span>Игнорирование ошибок NullPointerException</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-004</span>Подписки и эффекты без очистки</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-005</span>Незакрытые соединения с БД</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-006</span>Гонка состояний (Race Condition)</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">REL-007</span>Бесконечные повторные попытки (Retry loops)</label><a href="#" class="text-btn">Подробнее</a></div>
-            </div>
-          </div>
+        <div class="settings-state settings-warning hidden" id="settings-none-selected">
+          Выберите хотя бы одну категорию или правило — без них проверку не запустить.
         </div>
 
-        <!-- Группа 3: Производительность -->
-        <div class="accordion-item">
-          <div class="accordion-toggle">
-            <span class="arrow">▶</span>
-            <strong>Производительность</strong>
-            <span class="accordion-subtext">Включено <span class="active-count">6</span> из 6</span>
-            <div class="accordion-actions">
-              <button class="secondary-btn small btn-toggle-all" data-target="perf-rules-list" data-action="on">Включить все</button>
-              <button class="secondary-btn small btn-toggle-all" data-target="perf-rules-list" data-action="off">Выключить все</button>
-            </div>
-          </div>
-          <div class="accordion-content">
-            <div class="rules-list" id="perf-rules-list">
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-001</span>Запрос к базе данных внутри цикла (N+1)</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-002</span>Избыточное создание тяжелых объектов</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-003</span>Отсутствие индексации в частых запросах</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-004</span>Блокирующий I/O в основном потоке</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-005</span>Конкатенация строк в больших циклах</label><a href="#" class="text-btn">Подробнее</a></div>
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">PERF-006</span>Утечка памяти в замыканиях</label><a href="#" class="text-btn">Подробнее</a></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Группа 4: Сопровождаемость -->
-        <div class="accordion-item">
-          <div class="accordion-toggle">
-            <span class="arrow">▶</span>
-            <strong>Сопровождаемость</strong>
-            <span class="accordion-subtext">Включено <span class="active-count">1</span> из 1</span>
-            <div class="accordion-actions">
-              <button class="secondary-btn small btn-toggle-all" data-target="mnt-rules-list" data-action="on">Включить все</button>
-              <button class="secondary-btn small btn-toggle-all" data-target="mnt-rules-list" data-action="off">Выключить все</button>
-            </div>
-          </div>
-          <div class="accordion-content">
-            <div class="rules-list" id="mnt-rules-list">
-              <div class="rule-item"><label><input type="checkbox" checked><span class="rule-code">MNT-001</span>Высокая цикломатическая сложность методов</label><a href="#" class="text-btn">Подробнее</a></div>
-            </div>
-          </div>
-        </div>
+        <div id="categories-list"></div>
 
         <!-- Исключения путей -->
         <div class="exclusions-grid">

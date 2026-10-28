@@ -161,13 +161,17 @@
   display: none;
 }
 
-.accordion-actions {
-  display: none;
+/* Чекбокс выбора категории целиком */
+.category-check {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  cursor: pointer;
 }
 
-.accordion-item.open .accordion-actions {
-  display: flex;
+/* Категория без выбранных правил */
+.accordion-item.category-off .category-check strong {
+  color: var(--text-muted);
 }
 
 .accordion-subtext {
@@ -213,6 +217,57 @@
   color: var(--text-muted);
   font-size: 0.82rem;
   margin-right: 4px;
+}
+
+/* Правило, которое пока нельзя включить */
+.rule-item.rule-unavailable label {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.rule-unavailable-hint {
+  font-size: 0.75rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: #f1f5f9;
+}
+
+/* Состояния панели настроек: загрузка, ошибка, предупреждение */
+.settings-state {
+  padding: 12px 16px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background-color: #f8fafc;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.settings-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-error,
+.settings-warning {
+  background-color: #fffbeb;
+  border-color: var(--medium-bg);
+  color: var(--medium);
+}
+
+/* Кнопки сохранения настроек, пока настройки не загружены */
+.card-footer-buttons .primary-outline-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background-color: transparent;
+}
+
+.settings-empty {
+  padding: 8px 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }
 
 /* Исключения путей */
