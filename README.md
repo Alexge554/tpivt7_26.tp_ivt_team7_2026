@@ -23,4 +23,14 @@ Backend на **Java 21, Spring Boot 3.5**, PostgreSQL 16 и Flyway: 13 сущн�
 | [deploy](deploy/README.md) | Планируемая инфраструктура запуска |
 | [docs](docs/README.md) | Требования, решения и проверка соответствия |
 
+## Docker Compose
+
+Для запуска скопируйте `.env.example` в `.env` (если `.env` уже существует, добавьте в него отсутствующие переменные) и задайте пароль PostgreSQL и данные GitHub OAuth App. Значения `COMPOSE_DB_PASSWORD`, `COMPOSE_GITHUB_CLIENT_ID` и `COMPOSE_GITHUB_CLIENT_SECRET` используются корневым `docker-compose.yml`. Файл `.env` не добавляется в Git.
+
+```powershell
+docker compose up --build
+```
+
+Для уже созданного тома PostgreSQL укажите существующий пароль: изменение `COMPOSE_DB_PASSWORD` само по себе не меняет пароль пользователя в сохранённой базе.
+
 Запуск и тестирование описаны в [core/README.md](core/README.md). Новые требования находятся в локальной папке `core/forAgent` (исключена из Git); реализованное поведение — в [документации backend](core/docs/api.md). Java остаётся версии 21 по решению владельца проекта.
