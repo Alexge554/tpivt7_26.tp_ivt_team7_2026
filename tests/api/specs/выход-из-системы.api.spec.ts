@@ -1,7 +1,7 @@
 import { config } from '../../shared/config';
 import { CSRF_COOKIE_NAME, SESSION_COOKIE_NAME } from '../support/константы';
 import {
-  AUTH_REQUIRED, expectSecurityError, findCookie, FORBIDDEN,
+  expectAuthenticated, expectGuest, expectSecurityError, findCookie, FORBIDDEN,
 } from '../support/проверки-ошибок';
 import { expect, test } from '../fixtures';
 
@@ -25,8 +25,8 @@ test.describe('Выход из системы (POST /api/v1/auth/logout)', () =>
     const res = await client.post('/auth/logout');
 
     expectSecurityError(res, FORBIDDEN);
-    const me = await client.get('/auth/me');
-    expect(me.status, 'после запрещённого выхода сессия должна остаться действующей').toBe(200);
+    const me = await client.get('/me');
+    expectAuthenticated(me, session.user);
   });
 
   test('С неверным CSRF-токеном сессия не отзывается (API-LOGOUT-03)', async ({ api, sessions }) => {
@@ -39,13 +39,13 @@ test.describe('Выход из системы (POST /api/v1/auth/logout)', () =>
     });
 
     expectSecurityError(res, FORBIDDEN);
-    expect((await client.get('/auth/me')).status).toBe(200);
+    expectAuthenticated(await client.get('/me'), session.user);
   });
 
   test('С CSRF-токеном сессия отзывается, cookie очищаются, ответ 204 (API-LOGOUT-04)', async ({ api, sessions }) => {
     const session = await sessions.createActiveSession();
     const client = await api.withSession(session.token);
-    expect((await client.get('/auth/me')).status, 'предусловие: сессия действует').toBe(200);
+    expectAuthenticated(await client.get('/me'), session.user);
 
     const csrf = await client.csrf();
     const res = await client.post('/auth/logout', {
@@ -73,7 +73,7 @@ test.describe('Выход из системы (POST /api/v1/auth/logout)', () =>
 
     // Отзыв проверяем с исходной cookie в чистом клиенте: cookie-jar первого клиента уже очищен
     const stale = await api.withSession(session.token);
-    expectSecurityError(await stale.get('/auth/me'), AUTH_REQUIRED);
+    expectGuest(await stale.get('/me'));
   });
 
   test('Повторный выход без сессии завершается успешно — 204 (API-LOGOUT-05)', async ({ api }) => {
@@ -107,8 +107,10 @@ test.describe('Выход из системы (POST /api/v1/auth/logout)', () =>
     expect(res.status).toBe(204);
 
     const other = await api.withSession(otherToken);
-    const me = await other.get('/auth/me');
-    expect(me.status, 'другая сессия того же пользователя продолжает действовать').toBe(200);
+    const me = await other.get('/me');
+    expectAuthenticated(me, user);
+    const stale = await api.withSession(currentToken);
+    expectGuest(await stale.get('/me'));
   });
 
   test('Выход с истёкшей сессией завершается успешно — 204 (API-LOGOUT-07)', async ({ api, sessions }) => {
@@ -149,6 +151,6 @@ test.describe('Выход из системы (POST /api/v1/auth/logout)', () =>
     const res = await client.get('/auth/logout');
 
     expect([404, 405], `фактический статус: ${res.status}`).toContain(res.status);
-    expect((await client.get('/auth/me')).status, 'сессия не должна отзываться GET-запросом').toBe(200);
+    expectAuthenticated(await client.get('/me'), session.user);
   });
 });

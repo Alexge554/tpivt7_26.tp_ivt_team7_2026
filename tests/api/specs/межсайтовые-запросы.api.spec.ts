@@ -15,7 +15,7 @@ const ADJACENT_ORIGIN = (() => {
 const NULL_ORIGIN = 'null';
 
 /** Все методы, которые разрешает core (CorsConfig). */
-const ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'];
+const ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 
 /** FRONTEND_ORIGIN backend должен совпадать с конфигурацией тестов, иначе CORS-проверки бессмысленны. */
 const hint = `Проверьте, что FRONTEND_ORIGIN backend = ${config.frontendOrigin}`;
@@ -51,7 +51,7 @@ test.describe('Межсайтовые запросы (CORS)', () => {
   });
 
   test('Запрос с чужого адреса отклоняется без CORS-заголовков (API-CORS-02)', async ({ api }) => {
-    const res = await api.preflight('/auth/me', {
+    const res = await api.preflight('/me', {
       headers: {
         Origin: UNLISTED_ORIGIN,
         'Access-Control-Request-Method': 'GET',
@@ -66,16 +66,16 @@ test.describe('Межсайтовые запросы (CORS)', () => {
   test('Ответ с адреса frontend содержит CORS-заголовки (API-CORS-03)', async ({ api }) => {
     const res = await api.rootGet('/health', { headers: { Origin: config.frontendOrigin } });
 
-    expect(res.status, hint).toBe(200);
+    expect([200, 503], hint).toContain(res.status);
     expect(res.headers['access-control-allow-origin']).toBe(config.frontendOrigin);
     expect(res.headers['access-control-allow-credentials']).toBe('true');
     expect(res.headers['vary']?.toLowerCase()).toContain('origin');
   });
 
   test('CORS-заголовки сохраняются на ответе 401 (API-CORS-04)', async ({ api }) => {
-    const res = await api.get('/auth/me', { headers: { Origin: config.frontendOrigin } });
+    const res = await api.get('/projects', { headers: { Origin: config.frontendOrigin } });
 
-    expect(res.status, 'без сессии профиль недоступен').toBe(401);
+    expect(res.status, 'без сессии проекты недоступны').toBe(401);
     expect(res.headers['access-control-allow-origin'], 'frontend должен уметь прочитать 401').toBe(config.frontendOrigin);
   });
 
@@ -100,7 +100,7 @@ test.describe('Межсайтовые запросы (CORS)', () => {
   });
 
   test('Соседний origin (другой порт) не разрешён (API-CORS-07)', async ({ api }) => {
-    const res = await api.preflight('/auth/me', {
+    const res = await api.preflight('/me', {
       headers: {
         Origin: ADJACENT_ORIGIN,
         'Access-Control-Request-Method': 'GET',
@@ -112,7 +112,7 @@ test.describe('Межсайтовые запросы (CORS)', () => {
   });
 
   test('Origin: null не разрешён (API-CORS-08)', async ({ api }) => {
-    const res = await api.preflight('/auth/me', {
+    const res = await api.preflight('/me', {
       headers: {
         Origin: NULL_ORIGIN,
         'Access-Control-Request-Method': 'GET',

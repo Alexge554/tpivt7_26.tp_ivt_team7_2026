@@ -5,7 +5,7 @@ import {
 import { expect, test } from '../fixtures';
 
 /** Маршруты, которые действительно есть в backend (core/docs/api.md). */
-const IMPLEMENTED = ['/health', '/api/v1/auth/me', '/api/v1/auth/csrf'];
+const IMPLEMENTED = ['/health', '/api/v1/me', '/api/v1/auth/csrf'];
 
 /**
  * Маршруты удалённых сценариев: регистрация и вход по логину/паролю не реализованы,
@@ -23,7 +23,7 @@ type OpenApiOperation = {
 interface OpenApiDocument {
   openapi?: string;
   paths?: Record<string, { get?: OpenApiOperation }>;
-  components?: { schemas?: Record<string, { properties?: Record<string, unknown> }> };
+  components?: { schemas?: Record<string, { properties?: Record<string, { $ref?: string }> }> };
 }
 
 /**
@@ -58,15 +58,18 @@ test.describe('Контракт API (GET /v3/api-docs)', () => {
 
     // Ищем схему через $ref ответа /me, а не по имени Java-класса: переименование DTO не сломает тест.
     // Медиа-ключ не фиксируем (*/* у springdoc, application/json у других версий) — ищем любой $ref.
-    const okResponse = doc.paths?.['/api/v1/auth/me']?.get?.responses?.['200'];
+    const okResponse = doc.paths?.['/api/v1/me']?.get?.responses?.['200'];
     const ref = Object.values(okResponse?.content ?? {})
       .map((entry) => entry.schema?.$ref)
       .find((value): value is string => typeof value === 'string' && value.length > 0);
     expect(ref, 'ответ /me должен ссылаться на схему профиля').toBeTruthy();
 
     const schemaName = (ref as string).split('/').pop() as string;
-    const profile = doc.components?.schemas?.[schemaName];
-    expect(profile, `схема ${schemaName} должна быть в OpenAPI`).toBeDefined();
+    const wrapper = doc.components?.schemas?.[schemaName];
+    const userRef = wrapper?.properties?.user?.$ref;
+    expect(userRef, 'обёртка /me должна содержать схему user').toBeTruthy();
+    const profile = doc.components?.schemas?.[(userRef as string).split('/').pop() as string];
+    expect(profile, 'схема профиля должна быть в OpenAPI').toBeDefined();
 
     const properties = Object.keys(profile?.properties ?? {});
     for (const field of ['id', 'login', 'name', 'avatar_url']) {
@@ -94,13 +97,10 @@ test.describe('Контракт API (GET /v3/api-docs)', () => {
     expectSecurityError(res, AUTH_REQUIRED);
   });
 
-  test('Маршрут из permitAll (/rules) остаётся публичным (API-CONTRACT-06)', async ({ api }) => {
-    // Граница прав: /rules сейчас в permitAll и без контроллера — ожидается 404, но не 401.
-    // Если permitAll случайно уберут, тест это поймает.
+  test('Каталог правил требует авторизации (API-CONTRACT-06)', async ({ api }) => {
     const res = await api.get('/rules');
 
-    expect([200, 404], `фактический статус: ${res.status}`).toContain(res.status);
-    expect(res.status, 'permitAll-маршрут не должен требовать вход').not.toBe(401);
+    expectSecurityError(res, AUTH_REQUIRED);
   });
 
   // Известный дефект: springdoc объявляет csrfToken аргументом контроллера как required query-параметр,

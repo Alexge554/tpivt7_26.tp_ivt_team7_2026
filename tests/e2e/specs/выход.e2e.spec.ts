@@ -4,11 +4,13 @@ import { config } from '../../shared/config';
 import { expect, test } from '../fixtures';
 
 /** Проверяет сессию на backend независимо от браузера: тот же токен, чистый cookie-jar. */
-async function expectSessionStatus(token: string, status: number): Promise<void> {
+async function expectSessionStatus(token: string, active: boolean): Promise<void> {
   const client = await ApiClient.create({ sessionToken: token });
   try {
-    const response = await client.get('/auth/me');
-    expect(response.status, `сессия ${token.slice(0, 8)}… на /auth/me`).toBe(status);
+    const response = await client.get('/me');
+    expect(response.status).toBe(200);
+    if (active) expect(response.data).toMatchObject({ user: expect.objectContaining({ id: expect.any(String) }) });
+    else expect(response.data).toEqual({ user: null });
   } finally {
     await client.dispose();
   }
@@ -34,11 +36,11 @@ test.describe('E2E: выход из системы', () => {
     ).toBeUndefined();
 
     // Интерфейс мог просто спрятать кнопки — проверяем, что сессия действительно отозвана
-    await expectSessionStatus(authenticated.token, 401);
+    await expectSessionStatus(authenticated.token, false);
 
     // Перезагрузка не должна возвращать пользователя
     const { me } = await app.reload('guest');
-    expect(me.status()).toBe(401);
+    expect(me.status()).toBe(200);
     await expect(app.guestView).toBeVisible();
   });
 
@@ -51,7 +53,7 @@ test.describe('E2E: выход из системы', () => {
     await app.open('authenticated');
     expect((await header.logout()).status()).toBe(204);
 
-    await expectSessionStatus(token, 401);
-    await expectSessionStatus(otherToken, 200);
+    await expectSessionStatus(token, false);
+    await expectSessionStatus(otherToken, true);
   });
 });
