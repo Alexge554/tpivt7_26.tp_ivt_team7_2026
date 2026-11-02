@@ -3,7 +3,7 @@ import { setSessionCookie } from '../support/окружение';
 import { expect, test } from '../fixtures';
 
 /**
- * Проверка стартовой сессии: frontend вызывает GET /auth/me, backend проверяет
+ * Проверка стартовой сессии: frontend вызывает GET /me, backend проверяет
  * cookie, а интерфейс показывает либо рабочую область, либо экран входа.
  * Сессии создаются напрямую в БД с теми же правилами, что у backend.
  */
@@ -36,7 +36,7 @@ test.describe('E2E: проверка сессии', () => {
 
     const { me } = await app.open('guest');
 
-    expect(me.status(), 'истёкшая сессия должна давать 401').toBe(401);
+    expect(me.status()).toBe(200);
     await expect(app.guestView).toBeVisible();
     await expect(app.newCheckView).toBeHidden();
     await expect(header.userWrapper).toBeHidden();
@@ -48,7 +48,7 @@ test.describe('E2E: проверка сессии', () => {
 
     const { me } = await app.open('guest');
 
-    expect(me.status(), 'отозванная сессия должна давать 401').toBe(401);
+    expect(me.status()).toBe(200);
     await expect(app.guestView).toBeVisible();
     await expect(header.userWrapper).toBeHidden();
   });
@@ -58,7 +58,7 @@ test.describe('E2E: проверка сессии', () => {
 
     const { me } = await app.open('guest');
 
-    expect(me.status(), 'токена нет в БД — backend должен вернуть 401').toBe(401);
+    expect(me.status()).toBe(200);
     await expect(app.guestView).toBeVisible();
     await expect(header.userWrapper).toBeHidden();
   });

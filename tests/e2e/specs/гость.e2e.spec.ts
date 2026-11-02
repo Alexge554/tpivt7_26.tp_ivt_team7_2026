@@ -3,32 +3,32 @@ import { expect, test } from '../fixtures';
 import { expectGithubRedirect } from '../support/oauth';
 
 /**
- * Гость: backend отвечает 401, интерфейс показывает экран входа,
+ * Гость: backend возвращает 200 с user: null, интерфейс показывает экран входа,
  * а любые попытки начать работу уводят в GitHub OAuth.
  */
 test.describe('E2E: гость', () => {
-  test('E2E-GUEST-01: без сессии показан экран входа, /auth/me отвечает 401', async ({
+  test('E2E-GUEST-01: без сессии показан экран входа, /me возвращает user: null', async ({
     app, header, page,
   }) => {
     const { me } = await app.open('guest');
 
-    expect(me.status(), 'без cookie сессии backend должен вернуть 401').toBe(401);
+    expect(me.status(), 'публичный профиль гостя возвращает 200').toBe(200);
     expect(me.headers()['access-control-allow-origin']).toBe(new URL(config.baseUrl).origin);
 
     // Тело cross-origin fetch-ответа Playwright дочитать не может (запрос уже прочитан
-    // страницей), поэтому контракт ошибки проверяем из самой страницы — это заодно
+    // страницей), поэтому гостевой контракт проверяем из самой страницы — это заодно
     // доказывает, что CORS с credentials действительно работает.
     const contract = await page.evaluate(async (apiUrl) => {
-      const response = await fetch(`${apiUrl}/auth/me`, {
+      const response = await fetch(`${apiUrl}/me`, {
         credentials: 'include',
         headers: { Accept: 'application/json' },
       });
-      const body = await response.json() as { error?: { code?: string } };
-      return { status: response.status, code: body.error?.code };
+      const body = await response.json() as { user: unknown };
+      return { status: response.status, user: body.user };
     }, config.apiUrl);
 
-    expect(contract.status).toBe(401);
-    expect(contract.code).toBe('auth_required');
+    expect(contract.status).toBe(200);
+    expect(contract.user).toBeNull();
 
     await expect(app.guestView).toBeVisible();
     await expect(app.newCheckView).toBeHidden();
