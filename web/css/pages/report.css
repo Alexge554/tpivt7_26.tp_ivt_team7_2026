@@ -13,6 +13,10 @@
   gap: 10px;
 }
 
+.stats-panel {
+  padding: 16px;
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -21,20 +25,23 @@
 }
 
 .stat-card {
-  background-color: var(--card-bg);
+  background-color: #fff;
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
   padding: 12px;
   text-align: center;
-  border-top: 4px solid var(--border-color);
 }
 
-.stat-card.total { border-top-color: var(--primary); }
-.stat-card.critical { border-top-color: var(--critical); }
-.stat-card.high { border-top-color: var(--high); }
-.stat-card.medium { border-top-color: var(--medium); }
-.stat-card.low { border-top-color: var(--low); }
-.stat-card.info { border-top-color: var(--text-muted); }
+.stat-card.total {
+  background-color: var(--primary-light);
+  border-color: #cde6df;
+}
+
+.stat-card.critical .stat-num { color: var(--critical); }
+.stat-card.high .stat-num { color: var(--high); }
+.stat-card.medium .stat-num { color: var(--medium); }
+.stat-card.low .stat-num { color: var(--low); }
+.stat-card.info .stat-num { color: var(--text-muted); }
 
 .stat-num {
   font-size: 1.4rem;
@@ -84,10 +91,28 @@
 .filter-checkboxes-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 20px;
   font-size: 0.85rem;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-color);
+}
+
+.table-click-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.issue-message-cell {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.report-table tr.issue-row.selected {
+  background-color: #f0fdf4;
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 
 .report-table {
@@ -107,6 +132,19 @@
   background-color: #f8fafc;
   color: var(--text-muted);
   font-weight: 600;
+}
+
+.report-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.report-table th.sortable:hover {
+  color: var(--primary);
+}
+
+.report-table th.sort-active {
+  color: var(--primary);
 }
 
 .report-table tr:hover {

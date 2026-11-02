@@ -16,13 +16,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Страницы (Page Objects)
   const newCheckPage = new NewCheckPage(auth, fakeModal);
   const analysisPage = new AnalysisPage(router);
-  const detailPage = new DetailPage(router);
+  const detailPage = new DetailPage();
   const reportPage = new ReportPage(router, detailPage);
 
   router.register('newCheck', newCheckPage);
   router.register('analysis', analysisPage);
   router.register('report', reportPage);
-  router.register('detail', detailPage);
 
   // Сценарий: Новая проверка → Анализ → Отчёт → Замечание
   newCheckPage.onStartCheck = () => {
@@ -66,8 +65,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('user-dropdown-wrapper')?.classList.add('hidden');
       document.getElementById('projects-dropdown-wrapper')?.classList.add('hidden');
     } else {
-      if (viewNewCheck) viewNewCheck.classList.remove('hidden');
-      if (navNewCheckBtn) navNewCheckBtn.classList.add('active');
+      const onFlowPage = router.current === 'analysis' || router.current === 'report';
+      if (onFlowPage) {
+        router.show(router.current);
+      } else if (viewNewCheck) {
+        viewNewCheck.classList.remove('hidden');
+      }
+      if (navNewCheckBtn && !onFlowPage) navNewCheckBtn.classList.add('active');
       if (guestLoginBtn) guestLoginBtn.style.display = 'none';
       document.getElementById('user-dropdown-wrapper')?.classList.remove('hidden');
       document.getElementById('projects-dropdown-wrapper')?.classList.remove('hidden');
@@ -114,15 +118,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  // Правила в настройках проверки рисуются после загрузки, поэтому слушаем клики на странице
-  viewNewCheck?.addEventListener('click', (e) => {
-    if (!e.target.closest('.rule-item .text-btn')) return;
-    e.preventDefault();
+  // «Подробнее» у правил: настройки проверки рисуются после загрузки,
+  // поэтому слушаем клики на всей странице, а не на отдельных ссылках
+  const openRuleDetail = (e) => {
+    e?.preventDefault();
     document.querySelectorAll('.page-view').forEach(el => el.classList.add('hidden'));
     document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
     if (navRulesBtn) navRulesBtn.classList.add('active');
     if (viewRuleDetail) viewRuleDetail.classList.remove('hidden');
+  };
+
+  viewNewCheck?.addEventListener('click', (e) => {
+    if (!e.target.closest('.rule-item .text-btn')) return;
+    openRuleDetail(e);
   });
+  detailPage.onRuleLink = openRuleDetail;
 
   if (ruleBackBtn) {
     ruleBackBtn.addEventListener('click', (e) => {

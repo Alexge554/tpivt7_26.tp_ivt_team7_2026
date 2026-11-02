@@ -1,7 +1,57 @@
 # Web
 
-Планируемый веб-интерфейс на React, TypeScript и Vite; реализации пока нет. MVP: обязательный вход через GitHub, выбор своего проекта и PR, выбор 22 статических правил, прогресс и JSON-отчёт с боковой панелью замечания. LLM — после MVP, загрузки файлов/ZIP нет.
+Веб-интерфейс авторевьюера кода.
 
-[Требования и состояние проекта](../docs/README.md) · [Работающее API backend](../core/docs/api.md)
+Назначение:
+- Загрузка файлов и ZIP-архивов.
+- Настройка проверок.
+- Отображение прогресса анализа.
+- Просмотр отчётов и замечаний.
 
-Backend-метод выбора PR уже готов: [список, поиск и инструкция интеграции](../core/docs/pull-requests.md). Сам выпадающий список ещё предстоит реализовать в интерфейсе.
+## Запуск
+
+Откройте `index.html` в браузере. Сборка не нужна. Перед открытием распакуйте архив: файлы подключаются по относительным путям.
+
+## Структура
+
+Код разбит по паттерну **Page Object**. Каждый экран — отдельный класс, который знает свои элементы (локаторы) и умеет выполнять свои действия. Страницы не обращаются к элементам друг друга, а связываются через `app.js`.
+
+```
+index.html
+js/
+  core/
+    dom.js              — помощники: Dom.byId, Dom.escapeHtml
+    base-page.js        — BasePage: корневой элемент, $(id), show(), hide()
+    router.js           — Router: регистрирует страницы и показывает одну из них
+  services/
+    api.js              — Api: имитация бэкенда (замечания отчёта, скачивание файла)
+    auth-store.js       — AuthStore: состояние входа и подписка на его изменения
+  components/
+    auth-modal.js       — AuthModal: окно входа, регистрации и сброса пароля
+    header.js           — Header: шапка, меню, профиль, мобильное меню
+  pages/
+    new-check-page.js   — NewCheckPage: проект, файлы, правила, LLM, запуск
+    analysis-page.js    — AnalysisPage: шаги и прогресс анализа
+    report-page.js      — ReportPage: плашка, фильтры, таблица замечаний
+    detail-page.js      — DetailPage: код, объяснение, diff, «пред./след.»
+  app.js                — точка входа: создаёт объекты и связывает сценарий
+css/
+  base.css              — переменные, сброс, body
+  layout.css            — контейнер, заголовки, баннеры, карточки, ссылка «назад»
+  components/           — header, badges, controls (кнопки и поля), auth-modal
+  pages/                — new-check, analysis, report, detail
+  utilities.css         — .hidden, desktop/mobile-only, адаптивность (подключается последним)
+```
+
+## Сценарий
+
+`NewCheckPage` → `onStartCheck` → `AnalysisPage.start()` → `onComplete` → `ReportPage.load()` → клик по строке → `DetailPage.open()`.
+
+Гость при попытке загрузить файлы или запустить проверку видит `AuthModal`.
+
+## Как добавить страницу
+
+1. Добавьте `<section class="page-view hidden" id="view-...">` в `index.html`.
+2. Создайте `js/pages/...-page.js` с классом `extends BasePage` и `super('view-...')`.
+3. Подключите скрипт в `index.html` перед `app.js` и зарегистрируйте страницу: `router.register('имя', page)`.
+4. Стили страницы положите в `css/pages/...css`.
