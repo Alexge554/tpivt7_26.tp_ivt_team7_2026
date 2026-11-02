@@ -23,6 +23,17 @@
   position: relative;
 }
 
+.stepper-container::before {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: 6%;
+  right: 6%;
+  height: 2px;
+  background: #e2e8f0;
+  z-index: 1;
+}
+
 .step {
   display: flex;
   flex-direction: column;

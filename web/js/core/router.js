@@ -2,6 +2,7 @@
 class Router {
   constructor() {
     this.pages = {};
+    this.current = null;
   }
 
   register(name, page) {
@@ -11,6 +12,7 @@ class Router {
   show(name) {
     Object.values(this.pages).forEach(page => page.hide());
     this.pages[name]?.show();
+    this.current = name;
     window.scrollTo(0, 0);
   }
 }

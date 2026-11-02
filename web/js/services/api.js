@@ -1,7 +1,7 @@
 // Конфигурация подключения к Spring Boot бэкенду (core)
 const BACKEND_CONFIG = {
   BASE_URL: 'http://localhost:8080',
-  ME_ENDPOINTS: ['/api/v1/auth/me', '/api/auth/me', '/auth/me', '/me', '/api/me'],
+  ME_ENDPOINTS: ['/api/v1/me', '/api/v1/auth/me', '/api/auth/me', '/auth/me', '/me', '/api/me'],
   CSRF_ENDPOINTS: ['/api/v1/auth/csrf', '/csrf', '/api/csrf', '/api/auth/csrf'],
   LOGOUT_ENDPOINTS: ['/api/v1/auth/logout', '/logout', '/api/auth/logout', '/auth/logout'],
   HEALTH_ENDPOINT: '/health',
@@ -52,7 +52,7 @@ const Api = {
     return null;
   },
 
-  // 3. Получение профиля текущего пользователя (AuthController -> CurrentUserResponse)
+  // 3. Получение профиля текущего пользователя (GET /api/v1/me -> { user: ... })
   async getCurrentUser() {
     for (const path of BACKEND_CONFIG.ME_ENDPOINTS) {
       try {
@@ -62,7 +62,12 @@ const Api = {
           headers: { 'Accept': 'application/json' }
         });
         if (response.ok) {
-          return await response.json();
+          const data = await response.json();
+          // Бэкенд отдаёт профиль в обёртке { user: ... }; user = null у гостя
+          if (data && Object.prototype.hasOwnProperty.call(data, 'user')) {
+            return data.user;
+          }
+          return data;
         }
         if (response.status === 401 || response.status === 403) {
           return null;
@@ -185,7 +190,7 @@ const Api = {
         category: 'Безопасность',
         llmVerified: true,
         llmConfidence: 92,
-        message: 'Значение из запроса вставляется в SQL напрямую: возможна SQL-инъекция. Ввод 1 OR 1=1 вернёт всех пользователей.',
+        message: 'Значение из запроса вставляется в SQL напрямую: возможна SQL-инъекция.',
         howFix: 'Использовать PreparedStatement с параметром ? вместо конкатенации строки.',
         lines: [
           { num: 37, text: 'public User findById(String id) throws SQLException {', isError: false },
@@ -220,7 +225,7 @@ const Api = {
         category: 'Безопасность',
         llmVerified: true,
         llmConfidence: 88,
-        message: 'JWT-секрет записан прямо в исходный код строковой константой.',
+        message: 'JWT-секрет записан в коде строкой.',
         howFix: 'Вынесите секретные ключи в переменные окружения (Environment Variables) или секретный менеджер.',
         lines: [
           { num: 11, text: '@Configuration', isError: false },
@@ -248,7 +253,7 @@ const Api = {
         category: 'Безопасность',
         llmVerified: true,
         llmConfidence: 95,
-        message: 'Текст комментария рендерится через dangerouslySetInnerHTML без предварительной очистки.',
+        message: 'Текст комментария выводится как HTML без очистки.',
         howFix: 'Используйте библиотеку DOMPurify для очистки HTML перед выводом.',
         lines: [
           { num: 24, text: 'export const CommentView = ({ comment }: Props) => {', isError: false },
@@ -276,7 +281,7 @@ const Api = {
         category: 'Производительность',
         llmVerified: true,
         llmConfidence: 91,
-        message: 'Проблема N+1: отправляется отдельный запрос SQL на каждой итерации цикла.',
+        message: 'Для каждого заказа выполняется отдельный запрос к БД.',
         howFix: 'Используйте пакетную выборку (batch query или оператор IN) до входа в цикл.',
         lines: [
           { num: 85, text: 'for (Long orderId : orderIds) {', isError: false },
@@ -304,7 +309,7 @@ const Api = {
         category: 'Надёжность',
         llmVerified: true,
         llmConfidence: 85,
-        message: 'Подписка на RxJS Observable не отменяется при уничтожении компонента.',
+        message: 'Подписка на interval не отменяется при уничтожении компонента.',
         howFix: 'Сохраняйте Subscription и отписывайтесь в ngOnDestroy или используйте takeUntilDestroyed().',
         lines: [
           { num: 33, text: 'ngOnInit() {', isError: false },
@@ -329,7 +334,7 @@ const Api = {
         category: 'Сопровождаемость',
         llmVerified: true,
         llmConfidence: 78,
-        message: 'Сложность метода calculatePrice достигла 13 при допустимом пороге 10.',
+        message: 'Сложность метода calculate — 13 при пороге 10.',
         howFix: 'Разбейте метод на несколько вспомогательных функций.',
         lines: [
           { num: 118, text: 'public double calculatePrice(Order order, User user) {', isError: false },

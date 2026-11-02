@@ -78,6 +78,12 @@
   border-color: var(--primary);
 }
 
+.custom-select:disabled {
+  background-color: #f9fafb;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 .field-group {
   display: flex;
   flex-direction: column;
