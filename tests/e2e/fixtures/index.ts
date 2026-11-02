@@ -1,6 +1,5 @@
 import { test as base } from '@playwright/test';
 import type { Pool } from 'pg';
-import { config } from '../../shared/config';
 import { createPool, SessionFactory } from '../../api/support/сессии';
 import type { SessionOptions, TestSession, TestUser } from '../../api/support/сессии';
 import { App } from '../pages/app';
@@ -59,11 +58,6 @@ export const test = base.extend<E2EFixtures, WorkerFixtures>({
   page: async ({ page }, use) => {
     // Проверяем конфигурацию до первого запроса: иначе ошибка CORS выглядит как «не вошёл»
     assertE2EEnvironment();
-
-    // Frontend по умолчанию ходит на http://localhost:8080; подставляем API_URL из tests/.env
-    await page.addInitScript((url) => {
-      (window as Window & { AUTOREVIEW_API_URL?: string }).AUTOREVIEW_API_URL = url;
-    }, config.apiOrigin);
 
     await use(page);
   },

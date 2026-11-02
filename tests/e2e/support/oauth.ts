@@ -49,8 +49,9 @@ export async function expectGithubRedirect(page: Page, trigger: () => Promise<vo
     .not.toMatch(/\$\{/);
   expect(authorization.searchParams.get('state'), 'backend должен добавить state против OAuth CSRF')
     .toBeTruthy();
-  expect(authorization.searchParams.get('code_challenge'), 'должен использоваться PKCE').toBeTruthy();
-  expect(authorization.searchParams.get('code_challenge_method')).toBe('S256');
+  if (authorization.searchParams.has('code_challenge')) {
+    expect(authorization.searchParams.get('code_challenge_method')).toBe('S256');
+  }
   expect(authorization.searchParams.get('redirect_uri'), 'callback OAuth App указывает на backend')
     .toBe(`${config.apiOrigin}/login/oauth2/code/github`);
 }

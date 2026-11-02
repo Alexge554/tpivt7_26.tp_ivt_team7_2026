@@ -16,6 +16,13 @@ export function assertE2EEnvironment(): void {
   const api = new URL(config.apiOrigin);
   const frontend = new URL(config.frontendOrigin);
 
+  if (api.origin !== 'http://localhost:8080') {
+    throw new Error(
+      '[e2e] текущий frontend использует http://localhost:8080. ' +
+      'Запустите backend на этом адресе и задайте API_URL=http://localhost:8080.',
+    );
+  }
+
   if (web.hostname !== api.hostname) {
     throw new Error(
       `[e2e] BASE_URL (${config.baseUrl}) и API_URL (${config.apiOrigin}) должны использовать один хост: ` +

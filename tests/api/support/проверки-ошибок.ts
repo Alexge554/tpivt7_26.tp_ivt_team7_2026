@@ -49,3 +49,19 @@ export function expectNoStore(res: ApiResponse): void {
 export function findCookie(res: ApiResponse, name: string): SetCookie | undefined {
   return res.setCookies.find((cookie) => cookie.name === name);
 }
+
+/** Публичный /me возвращает гостевой профиль без ошибки авторизации. */
+export function expectGuest(res: ApiResponse): void {
+  expect(res.status).toBe(200);
+  expect(expectJsonObject(res)).toEqual({ user: null });
+  expectNoStore(res);
+}
+
+/** HTTP 200 сам по себе не подтверждает вход: у гостя статус такой же. */
+export function expectAuthenticated(res: ApiResponse, user?: { id: string; login: string }): void {
+  expect(res.status).toBe(200);
+  expect(expectJsonObject(res)).toMatchObject({
+    user: { id: user?.id ?? expect.any(String), login: user?.login ?? expect.any(String) },
+  });
+  expectNoStore(res);
+}

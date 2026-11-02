@@ -93,8 +93,9 @@ test.describe('E2E: отчёт', () => {
     await expect(detail.whatWrong).toContainText('SQL');
     await expect(detail.code).toContainText('executeQuery');
     await expect(detail.badges).toContainText('CRITICAL');
-    await expect(detail.diff.locator('.diff-line.removed')).toHaveCount(2);
-    await expect(detail.diff.locator('.diff-line.added')).toHaveCount(3);
+    await expect(detail.howFix).toContainText('PreparedStatement');
+    await expect(detail.code.locator('.error-line')).toHaveCount(1);
+    await expect(app.reportView).toBeVisible();
 
     await expect(detail.prevButton).toBeDisabled();
     await expect(detail.nextButton).toBeEnabled();
@@ -114,14 +115,12 @@ test.describe('E2E: отчёт', () => {
     await expect(detail.title).toContainText('REL-004');
 
     await detail.backToReport.click();
+    await expect(app.detailView).toBeHidden();
     await expect(app.reportView).toBeVisible();
     await expect(report.rows).toHaveCount(6);
   });
 
-  // Ниже — известные дефекты frontend. Тесты описывают ожидаемое поведение и сейчас
-  // падают, поэтому помечены test.fail (в list-репорте — «x», а не зелёный passed).
-  // После исправления снимите test.fail. Список — в tests/README.md.
-  test.fail('E2E-REPORT-07: фильтр по категории оставляет замечания выбранной категории', async ({
+  test('E2E-REPORT-07: фильтр по категории оставляет замечания выбранной категории', async ({
     reportReady, report,
   }) => {
     await report.filterByCategory('Надёжность');
@@ -130,17 +129,19 @@ test.describe('E2E: отчёт', () => {
     await expect(report.rows.first()).toContainText('REL-004');
   });
 
-  test.fail('E2E-REPORT-08: в фильтре по правилу есть правила из отчёта', async ({
+  test('E2E-REPORT-08: фильтр по правилу показывает замечания выбранного правила', async ({
     reportReady, report,
   }) => {
-    // Сейчас в select только «Все»: список правил не заполняется
     await expect(report.ruleFilter.locator('option[value="SEC-002"]')).toHaveCount(1, { timeout: 3_000 });
+    await report.ruleFilter.selectOption('SEC-002');
+    await expect(report.rows).toHaveCount(1);
+    await expect(report.rows.first()).toContainText('SEC-002');
   });
 
   test.fail('E2E-REPORT-09: «Скачать SARIF» отдаёт файл отчёта', async ({
     reportReady, report, page,
   }) => {
-    // Сейчас у кнопки нет обработчика: скачивание не начинается
+    // SARIF пока не реализован: в текущем интерфейсе нет кнопки экспорта.
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 5_000 }),
       report.exportSarifButton.click(),

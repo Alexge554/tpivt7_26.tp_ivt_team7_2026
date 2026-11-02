@@ -1,6 +1,6 @@
 import { Locator, Page } from '@playwright/test';
 
-/** Экран «Замечание»: код, объяснение, diff и переход к соседним замечаниям. */
+/** Боковая панель замечания: код, объяснение и переход к соседним замечаниям. */
 export class DetailPage {
   readonly page: Page;
   readonly title: Locator;
@@ -8,7 +8,6 @@ export class DetailPage {
   readonly whatWrong: Locator;
   readonly howFix: Locator;
   readonly code: Locator;
-  readonly diff: Locator;
   readonly badges: Locator;
   readonly prevButton: Locator;
   readonly nextButton: Locator;
@@ -16,15 +15,14 @@ export class DetailPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.title = page.locator('#detail-title');
-    this.filePath = page.locator('#detail-file-path');
-    this.whatWrong = page.locator('#detail-what-wrong');
-    this.howFix = page.locator('#detail-how-fix');
-    this.code = page.locator('#detail-code-snippet');
-    this.diff = page.locator('#detail-diff-viewer');
-    this.badges = page.locator('#detail-badges');
-    this.prevButton = page.locator('#prev-issue-btn');
-    this.nextButton = page.locator('#next-issue-btn');
-    this.backToReport = page.locator('#detail-back-to-report');
+    this.title = page.locator('#sidebar-title');
+    this.filePath = page.locator('#sidebar-file-path');
+    this.whatWrong = page.locator('#sidebar-what-wrong');
+    this.howFix = page.locator('#sidebar-how-fix');
+    this.code = page.locator('#sidebar-code');
+    this.badges = page.locator('#sidebar-badges');
+    this.prevButton = page.locator('#sidebar-prev');
+    this.nextButton = page.locator('#sidebar-next');
+    this.backToReport = page.locator('#sidebar-close');
   }
 }

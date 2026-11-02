@@ -38,7 +38,7 @@ test.describe('E2E: правила', () => {
   }) => {
     const rule = app.newCheckView.locator('.rule-item').filter({ hasText: 'SEC-002' });
 
-    await newCheck.openGroup('sec-rules-list');
+    await newCheck.openGroup('Security');
     await rule.locator('.text-btn').click();
 
     await expect(app.ruleDetailView).toBeVisible();
