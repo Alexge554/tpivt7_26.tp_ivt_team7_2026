@@ -20,7 +20,7 @@ Backend на **Java 21, Spring Boot 3.5**, PostgreSQL 16 и Flyway: 13 сущн�
 | [web](web/README.md) | Планируемый интерфейс React/TypeScript/Vite |
 | [type-service](type-service/README.md) | Планируемый сервис типов TypeScript |
 | [dataset](dataset/README.md) | Планируемый набор данных оценки качества |
-| [deploy](deploy/README.md) | Планируемая инфраструктура запуска |
+| [deploy](deploy/README.md) | CD: GHCR, Docker Compose для стенда, cloud-init для Cloud.ru |
 | [docs](docs/README.md) | Требования, решения и проверка соответствия |
 
 ## Docker Compose
@@ -32,5 +32,7 @@ docker compose up --build
 ```
 
 Для уже созданного тома PostgreSQL укажите существующий пароль: изменение `COMPOSE_DB_PASSWORD` само по себе не меняет пароль пользователя в сохранённой базе.
+
+Для облачного стенда используется отдельный [Compose и инструкция CD](deploy/README.md): после успешного CI в `master` образы публикуются в GHCR, а ВМ Cloud.ru получает обновления каждые две минуты.
 
 Запуск и тестирование описаны в [core/README.md](core/README.md). Новые требования находятся в локальной папке `core/forAgent` (исключена из Git); реализованное поведение — в [документации backend](core/docs/api.md). Java остаётся версии 21 по решению владельца проекта.

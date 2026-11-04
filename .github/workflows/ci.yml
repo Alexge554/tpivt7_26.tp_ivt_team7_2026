@@ -86,3 +86,87 @@ jobs:
         run: find web/js -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
       - name: Build frontend image
         run: docker build -t autoreview-web:ci web
+
+  publish:
+    name: Publish images to GHCR
+    needs: [backend, test-types, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-master
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that this is still the latest branch commit
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          echo "publish=$([[ "$head" == "$GITHUB_SHA" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        if: steps.current.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build both images before publishing
+        if: steps.current.outputs.publish == 'true'
+        run: |
+          image_prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for service in backend frontend; do
+            context=core
+            if [ "$service" = frontend ]; then context=web; fi
+            docker build "$context" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              -t "$image_prefix-$service:$GITHUB_SHA" \
+              -t "$image_prefix-$service:latest"
+          done
+      - name: Smoke test deployment images
+        if: steps.current.outputs.publish == 'true'
+        env:
+          COMPOSE_DB_PASSWORD: ci_smoke_password
+          COMPOSE_GITHUB_CLIENT_ID: ci-client
+          COMPOSE_GITHUB_CLIENT_SECRET: ci-secret
+          PUBLIC_URL: http://localhost
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          export IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
+          compose=(docker compose --project-name autoreview-ci --env-file /dev/null -f deploy/compose.yml)
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              "${compose[@]}" logs --no-color --tail=150 || true
+            fi
+            "${compose[@]}" down --volumes || true
+            exit "$status"
+          }
+          trap cleanup EXIT
+          "${compose[@]}" up -d --no-build --wait --wait-timeout 240
+          curl --fail --silent --show-error http://localhost/ > /dev/null
+          curl --fail --silent --show-error http://localhost/api/v1/config > /dev/null
+          curl --fail --silent --show-error http://localhost/api/v1/me > /dev/null
+          curl --fail --silent --show-error http://localhost/js/config.js | grep -F "window.AUTOREVIEW_API_BASE_URL = '';"
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' http://localhost/oauth2/authorization/github)
+          test "$code" = 302
+      - name: Push commit tags and latest
+        if: steps.current.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo 'The branch changed during the build; a newer CI run will publish its images.'
+            exit 0
+          fi
+          image_prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for service in backend frontend; do
+            docker push "$image_prefix-$service:$GITHUB_SHA"
+          done
+          for service in backend frontend; do
+            docker push "$image_prefix-$service:latest"
+          done
