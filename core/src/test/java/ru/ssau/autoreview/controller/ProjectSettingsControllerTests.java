@@ -92,6 +92,9 @@ class ProjectSettingsControllerTests {
     @MockitoBean
     private GithubPullRequestClient pullRequestClient;
 
+    @MockitoBean
+    private ru.ssau.autoreview.repository.RuleRepository ruleRepository;
+
     private User currentUser;
 
     @BeforeEach
