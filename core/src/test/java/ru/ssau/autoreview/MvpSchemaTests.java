@@ -5,18 +5,31 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.web.servlet.MockMvc;
+import jakarta.servlet.http.Cookie;
+import ru.ssau.autoreview.service.RuleCatalogueService;
+import ru.ssau.autoreview.service.UserSessionService;
+import ru.ssau.autoreview.dto.rules.RuleItem;
+import ru.ssau.autoreview.entity.enums.CheckType;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Tag("postgres")
 @Transactional
 class MvpSchemaTests {
     @Autowired JdbcTemplate jdbc;
+    @Autowired RuleCatalogueService ruleCatalogue;
+    @Autowired UserSessionService sessions;
+    @Autowired MockMvc mvc;
 
     private UUID project() {
         UUID owner = UUID.randomUUID();
@@ -69,5 +82,37 @@ class MvpSchemaTests {
         assertEquals(22, jdbc.queryForObject("select count(*) from rules where check_type='static'", Integer.class));
         assertEquals(2, jdbc.queryForObject("select count(*) from rules where check_type='llm'", Integer.class));
         assertEquals(2, jdbc.queryForObject("select count(*) from rules where check_type='llm' and id in ('SEC-003','REL-002')", Integer.class));
+    }
+
+    @Test
+    void catalogueReadsAllSeededRulesInOrderWithActualAvailability() throws Exception {
+        var catalogue = ruleCatalogue.list();
+        assertEquals(24, catalogue.total());
+        assertEquals(24, catalogue.items().size());
+        assertEquals(22, catalogue.items().stream()
+                .filter(rule -> rule.checkType() == CheckType.STATIC).count());
+        assertEquals(java.util.Set.of("SEC-003", "REL-002"), catalogue.items().stream()
+                .filter(rule -> rule.checkType() == CheckType.LLM)
+                .map(RuleItem::id).collect(java.util.stream.Collectors.toSet()));
+        var ids = catalogue.items().stream().map(RuleItem::id).toList();
+        assertEquals(ids.stream().sorted().toList(), ids);
+        for (var rule : catalogue.items()) {
+            assertFalse(rule.available(), rule.id());
+            assertFalse(rule.title().isBlank());
+            assertNotNull(rule.category());
+            assertNotNull(rule.defaultSeverity());
+            assertFalse(rule.platforms().isEmpty());
+            assertEquals(jdbc.queryForObject("select enabled_by_default from rules where id=?",
+                    Boolean.class, rule.id()), rule.enabledByDefault());
+        }
+        UUID owner = jdbc.queryForObject("select owner_id from projects where id=?", UUID.class, project());
+        var session = sessions.create(owner);
+        mvc.perform(get("/api/v1/rules").cookie(new Cookie("autoreview_session", session.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(24))
+                .andExpect(jsonPath("$.items.length()").value(24))
+                .andExpect(jsonPath("$.items[?(@.check_type == 'static')]", org.hamcrest.Matchers.hasSize(22)))
+                .andExpect(jsonPath("$.items[?(@.check_type == 'llm')]", org.hamcrest.Matchers.hasSize(2)))
+                .andExpect(jsonPath("$.items[*].available", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(false))));
     }
 }
