@@ -14,6 +14,8 @@
   <link rel="stylesheet" href="css/components/badges.css">
   <link rel="stylesheet" href="css/pages/detail.css">
   <link rel="stylesheet" href="css/components/controls.css">
+  <!-- Шрифты макета «06 Страница правила» (используются только на странице правила) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/pages/rule-details.css">
   <link rel="stylesheet" href="css/utilities.css">
   <style>
@@ -460,134 +462,32 @@
       </div>
       
       <div class="card">
-        <div class="rules-list" id="catalog-rules-list">
-          <!-- Единственное правило в списке, ведущее на детали -->
-          <div class="rule-item" style="padding: 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-light);">
-            <div style="display: flex; align-items: center; gap: 12px;">
-              <span class="badge badge-high" style="background:#fee2e2; color:#b91c1c; padding:2px 6px; border-radius:4px; font-size:12px;">HIGH</span>
-              <strong><span class="rule-code" style="color:var(--text-muted); margin-right:8px;">SEC-002</span>Конкатенация данных в SQL-запросе</strong>
-            </div>
-            <button class="text-btn view-rule-btn" data-rule="sec-002" style="color:var(--primary-green); background:none; border:none; cursor:pointer;">Подробнее</button>
-          </div>
-        </div>
+        <!-- Строки правил рисует RulesCatalogPage по данным Api.getRules() -->
+        <div class="rules-list" id="catalog-rules-list"></div>
       </div>
     </section>
 
-    <!-- ДЕТАЛИ ПРАВИЛА SEC-002 -->
+    <!-- СТРАНИЦА ПРАВИЛА (#/rules/:ruleId) — содержимое рисует RuleDetailPage -->
     <section class="page-view hidden" id="view-rule-detail">
       <div class="rule-detail-container">
-        
-        <!-- Навигация -->
+        <!-- Навигация: «← Каталог правил» и соседние правила -->
         <div class="rule-nav-bar">
-          <a href="#" class="back-link" id="rule-detail-back-btn" style="color: var(--primary-green); text-decoration: none;">&larr; Каталог правил</a>
+          <a href="#/rules" class="rule-back-link" id="rule-detail-back-btn">&larr; Каталог правил</a>
           <div class="rule-pagination">
-            <button class="secondary-btn small">&larr; SEC-001</button>
-            <button class="secondary-btn small">SEC-003 &rarr;</button>
+            <a class="rule-nav-btn hidden" id="rule-prev-btn" href="#/rules"></a>
+            <a class="rule-nav-btn hidden" id="rule-next-btn" href="#/rules"></a>
           </div>
         </div>
 
-        <!-- Заголовок правила -->
-        <div class="card rule-main-card">
-          <div class="rule-tags">
-            <span class="badge badge-high">HIGH</span>
-            <span class="badge">Безопасность</span>
-            <span class="badge">Этап 1</span>
-            <span class="badge">Java</span>
-            <span class="badge">TS-бэкенд</span>
-            <span class="badge">CWE-89</span>
-          </div>
-          <h1 class="rule-title">SEC-002 Конкатенация данных в SQL-запросе</h1>
-          <p class="rule-description">Серьёзность по умолчанию HIGH; CRITICAL, если данные приходят из HTTP-запроса. Правило можно выключить в настройках проверки.</p>
-        </div>
+        <!-- Карточки правила: заголовок, «Что проверяем», «Примеры», условия, рекомендация -->
+        <div class="rule-detail-content" id="rule-detail-content"></div>
 
-        <!-- Что проверяем -->
-        <div class="card rule-info-card">
-          <h3>Что проверяем</h3>
-          <p>SQL-строка собирается через конкатенацию, интерполяцию или форматирование с подстановкой значения переменной и передаётся на выполнение.</p>
-        </div>
-
-        <!-- Примеры -->
-        <div class="card rule-info-card">
-          <h3>Примеры</h3>
-          
-          <!-- Java -->
-          <div class="example-group">
-            <div class="example-lang">Java (JDBC)</div>
-            <div class="example-grid">
-              <div class="example-box bad">
-                <div class="example-header"><span>&#10005;</span> Плохо</div>
-                <pre><code>String sql = "SELECT * FROM users WHERE email = '" + email + "'";
-ResultSet rs = statement.executeQuery(sql);</code></pre>
-              </div>
-              <div class="example-box good">
-                <div class="example-header"><span>&#10003;</span> Хорошо</div>
-                <pre><code>PreparedStatement ps = conn.prepareStatement(
-  "SELECT * FROM users WHERE email = ?"
-);
-ps.setString(1, email);
-ResultSet rs = ps.executeQuery();</code></pre>
-              </div>
-            </div>
-          </div>
-
-          <!-- TypeScript -->
-          <div class="example-group">
-            <div class="example-lang">TypeScript (node-postgres)</div>
-            <div class="example-grid">
-              <div class="example-box bad">
-                <div class="example-header"><span>&#10005;</span> Плохо</div>
-                <pre><code>const { rows } = await pool.query(
-  `SELECT * FROM users WHERE email = '${email}'`
-);</code></pre>
-              </div>
-              <div class="example-box good">
-                <div class="example-header"><span>&#10003;</span> Хорошо</div>
-                <pre><code>const { rows } = await pool.query(
-  "SELECT * FROM users WHERE email = $1", [email]
-);</code></pre>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Зачем нужна эта проверка -->
-        <div class="card rule-info-card">
-          <h3>Зачем нужна эта проверка</h3>
-          <p>Подставленное значение становится частью SQL-команды. Ввод <code class="inline-code">' OR '1'='1</code> возвращает всех пользователей, а <code class="inline-code">'; DROP TABLE users; --</code> может уничтожить данные. Компилятор видит обычную строку и не знает, что в неё попало значение из запроса пользователя.</p>
-        </div>
-
-        <!-- Условия срабатывания -->
-        <div class="card rule-info-card">
-          <h3>Условия срабатывания</h3>
-          <ul class="rule-list">
-            <li>Найден вызов, выполняющий SQL. Java: <code class="inline-code">Statement.execute*</code>, <code class="inline-code">createQuery</code>, <code class="inline-code">createNativeQuery</code>, <code class="inline-code">JdbcTemplate.query*</code>. TypeScript (node-postgres): <code class="inline-code">pool.query</code>, <code class="inline-code">client.query</code>.</li>
-            <li>Аргумент — строка, собранная через <code class="inline-code">+</code>, <code class="inline-code">String.format</code>, <code class="inline-code">.formatted()</code>, <code class="inline-code">StringBuilder.append</code>, шаблонный литерал с <code class="inline-code">${}</code> либо переменная с такой строкой в этом же методе.</li>
-            <li>В строке есть хотя бы одна нелитеральная часть: переменная, параметр или вызов метода.</li>
-            <li>Серьёзность повышается до CRITICAL, если нелитеральная часть прослеживается до данных запроса (<code class="inline-code">@RequestParam</code>, <code class="inline-code">req.query</code>, <code class="inline-code">req.body</code>).</li>
-          </ul>
-        </div>
-
-        <!-- Когда не срабатывает -->
-        <div class="card rule-info-card">
-          <h3>Когда не срабатывает</h3>
-          <ul class="rule-list">
-            <li>Все части строки — константы (<code class="inline-code">static final</code>, литералы).</li>
-            <li>Динамическая часть — имя таблицы или столбца из белого списка (enum, фиксированный набор). Это решает LLM.</li>
-          </ul>
-        </div>
-
-        <!-- Роль LLM -->
-        <div class="card rule-info-card">
-          <h3>Роль LLM</h3>
-          <p>Получает метод целиком, определяет, откуда берётся подставляемое значение (ввод пользователя, константа, белый список) и действительно ли оно попадает в SQL. Возвращает вердикт и уверенность.</p>
-        </div>
-
-        <!-- Рекомендация -->
-        <div class="card rule-recommendation-card">
-          <h3>Рекомендация</h3>
-          <p>Использовать параметризованные запросы: PreparedStatement с плейсхолдером <code class="inline-code">?</code> в Java, плейсхолдеры <code class="inline-code">$1</code>, <code class="inline-code">$2</code> с массивом значений в node-postgres.</p>
-        </div>
-
+        <!-- Неизвестный ID в адресе -->
+        <section class="rule-card rule-not-found hidden" id="rule-not-found">
+          <h1 class="rule-not-found-title">Правило не найдено</h1>
+          <p class="rule-description" id="rule-not-found-text"></p>
+          <a href="#/rules" class="rule-back-link">Перейти в каталог правил</a>
+        </section>
       </div>
     </section>
 
@@ -659,6 +559,9 @@ ResultSet rs = ps.executeQuery();</code></pre>
   <script src="js/core/dom.js"></script>
   <script src="js/core/base-page.js"></script>
   <script src="js/core/router.js"></script>
+  <script src="js/core/rule-route.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/services/rules-catalog.js"></script>
   <script src="js/services/api.js"></script>
   <script src="js/services/auth-store.js"></script>
   <script src="js/components/header.js"></script>
@@ -666,6 +569,8 @@ ResultSet rs = ps.executeQuery();</code></pre>
   <script src="js/pages/analysis-page.js"></script>
   <script src="js/pages/report-page.js"></script>
   <script src="js/pages/detail-page.js"></script>
+  <script src="js/pages/rules-catalog-page.js"></script>
+  <script src="js/pages/rule-detail-page.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

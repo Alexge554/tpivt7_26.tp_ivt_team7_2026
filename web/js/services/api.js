@@ -1,6 +1,6 @@
 // Конфигурация подключения к Spring Boot бэкенду (core)
 const BACKEND_CONFIG = {
-  BASE_URL: 'http://localhost:8080',
+  BASE_URL: window.AUTOREVIEW_API_BASE_URL ?? 'http://localhost:8080',
   ME_ENDPOINTS: ['/api/v1/me', '/api/v1/auth/me', '/api/auth/me', '/auth/me', '/me', '/api/me'],
   CSRF_ENDPOINTS: ['/api/v1/auth/csrf', '/csrf', '/api/csrf', '/api/auth/csrf'],
   LOGOUT_ENDPOINTS: ['/api/v1/auth/logout', '/logout', '/api/auth/logout', '/auth/logout'],
@@ -175,6 +175,18 @@ const Api = {
         }
       ]
     };
+  },
+
+  // 6а. Каталог правил и страница правила.
+  // Пока имитация по данным RulesCatalog (rules-catalog.js) — заменить на GET /api/v1/rules
+  // и GET /api/v1/rules/{rule_id}, когда методы появятся в core (см. core/docs/roadmap.md).
+  async getRules() {
+    return { items: RulesCatalog, total: RulesCatalog.length };
+  },
+
+  // null — правила с таким ID нет (на бэкенде это будет 404)
+  async getRule(ruleId) {
+    return RulesCatalog.find(rule => rule.id === ruleId) ?? null;
   },
 
   // 7. Получение замечаний отчёта

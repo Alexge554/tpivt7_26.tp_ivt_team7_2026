@@ -1,0 +1,73 @@
+name: autoreview
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: autoreview
+      POSTGRES_USER: autoreview
+      POSTGRES_PASSWORD: ${COMPOSE_DB_PASSWORD:?Set COMPOSE_DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U autoreview -d autoreview']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ${IMAGE_PREFIX:-ghcr.io/alexge554/tpivt7_26.tp_ivt_team7_2026}-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/autoreview
+      SPRING_DATASOURCE_USERNAME: autoreview
+      SPRING_DATASOURCE_PASSWORD: ${COMPOSE_DB_PASSWORD:?Set COMPOSE_DB_PASSWORD in .env}
+      GITHUB_CLIENT_ID: ${COMPOSE_GITHUB_CLIENT_ID:?Set COMPOSE_GITHUB_CLIENT_ID in .env}
+      GITHUB_CLIENT_SECRET: ${COMPOSE_GITHUB_CLIENT_SECRET:?Set COMPOSE_GITHUB_CLIENT_SECRET in .env}
+      FRONTEND_ORIGIN: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+      LOGIN_SUCCESS_URL: ${PUBLIC_URL}/
+      LOGIN_FAILURE_URL: ${PUBLIC_URL}/?login=error
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60.0
+    mem_limit: 1g
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # /health also checks the queue/type service, which are not deployed yet.
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:8080/api/v1/config || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+
+  frontend:
+    image: ${IMAGE_PREFIX:-ghcr.io/alexge554/tpivt7_26.tp_ivt_team7_2026}-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - '80:80'
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./web-config.js:/usr/share/nginx/html/js/config.js:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1/api/v1/config || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
