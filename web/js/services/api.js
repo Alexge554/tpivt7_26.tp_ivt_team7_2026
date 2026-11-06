@@ -177,6 +177,18 @@ const Api = {
     };
   },
 
+  // 6а. Каталог правил и страница правила.
+  // Пока имитация по данным RulesCatalog (rules-catalog.js) — заменить на GET /api/v1/rules
+  // и GET /api/v1/rules/{rule_id}, когда методы появятся в core (см. core/docs/roadmap.md).
+  async getRules() {
+    return { items: RulesCatalog, total: RulesCatalog.length };
+  },
+
+  // null — правила с таким ID нет (на бэкенде это будет 404)
+  async getRule(ruleId) {
+    return RulesCatalog.find(rule => rule.id === ruleId) ?? null;
+  },
+
   // 7. Получение замечаний отчёта
   async getReportIssues() {
     return [
