@@ -88,20 +88,20 @@ jobs:
         run: docker build -t autoreview-web:ci web
 
   publish:
-    name: Publish images to GHCR
+    name: Deployment smoke and publish images
     needs: [backend, test-types, frontend]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
       packages: write
     concurrency:
-      group: publish-master
+      group: deployment-${{ github.ref }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - name: Check that this is still the latest branch commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         id: current
         env:
           GH_TOKEN: ${{ github.token }}
@@ -114,7 +114,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Build both images before publishing
-        if: steps.current.outputs.publish == 'true'
         run: |
           image_prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
           for service in backend frontend; do
@@ -127,7 +126,6 @@ jobs:
               -t "$image_prefix-$service:latest"
           done
       - name: Smoke test deployment images
-        if: steps.current.outputs.publish == 'true'
         env:
           COMPOSE_DB_PASSWORD: ci_smoke_password
           COMPOSE_GITHUB_CLIENT_ID: ci-client
@@ -146,6 +144,7 @@ jobs:
             exit "$status"
           }
           trap cleanup EXIT
+          mkdir -p deploy/acme deploy/letsencrypt/live/autoreview
           "${compose[@]}" up -d --no-build --wait --wait-timeout 240
           curl --fail --silent --show-error http://localhost/ > /dev/null
           curl --fail --silent --show-error http://localhost/api/v1/config > /dev/null
@@ -153,6 +152,22 @@ jobs:
           curl --fail --silent --show-error http://localhost/js/config.js | grep -F "window.AUTOREVIEW_API_BASE_URL = '';"
           code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' http://localhost/oauth2/authorization/github)
           test "$code" = 302
+          # Test TLS with a local certificate; CI never requests public certificates.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
+            -keyout deploy/letsencrypt/live/autoreview/privkey.pem \
+            -out deploy/letsencrypt/live/autoreview/fullchain.pem 2>/dev/null
+          cat deploy/nginx.https.conf > deploy/nginx.conf
+          export PUBLIC_URL=https://127.0.0.1 SESSION_COOKIE_SECURE=true
+          "${compose[@]}" up -d --no-build --force-recreate --wait --wait-timeout 240 backend frontend
+          curl --fail --silent --show-error \
+            --cacert deploy/letsencrypt/live/autoreview/fullchain.pem \
+            https://127.0.0.1/api/v1/config > /dev/null
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' http://127.0.0.1/)
+          test "$code" = 308
+          mkdir -p deploy/acme/.well-known/acme-challenge
+          echo acme-smoke > deploy/acme/.well-known/acme-challenge/smoke
+          curl --fail --silent --show-error http://127.0.0.1/.well-known/acme-challenge/smoke | grep -Fx acme-smoke
       - name: Push commit tags and latest
         if: steps.current.outputs.publish == 'true'
         env:
