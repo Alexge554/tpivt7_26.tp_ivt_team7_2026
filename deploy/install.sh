@@ -11,10 +11,20 @@ target=/opt/autoreview
 docker info > /dev/null
 docker compose version
 install -d -m 0700 "$target"
-for file in compose.yml nginx.conf web-config.js .env.example; do
+exec 9>"$target/.deploy.lock"
+flock -w 300 9
+for file in compose.yml nginx.https.conf web-config.js .env.example; do
   install -m 0644 "$source_dir/$file" "$target/$file"
 done
-install -m 0755 "$source_dir/pull.sh" "$target/pull.sh"
+nginx_template=nginx.conf
+if [[ -f "$target/.https-enabled" ]]; then nginx_template=nginx.https.conf; fi
+cat "$source_dir/$nginx_template" > "$target/nginx.conf"
+chmod 0644 "$target/nginx.conf"
+install -d -m 0755 "$target/acme"
+install -d -m 0700 "$target/letsencrypt"
+for script in pull.sh enable-https.sh renew-certificate.sh; do
+  install -m 0755 "$source_dir/$script" "$target/$script"
+done
 if [[ ! -f "$target/.env" ]]; then
   install -m 0600 "$source_dir/.env.example" "$target/.env"
 fi

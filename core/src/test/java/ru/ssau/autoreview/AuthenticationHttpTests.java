@@ -69,6 +69,7 @@ class AuthenticationHttpTests {
     @MockitoBean private UserRepository users;
     @MockitoBean private UserSessionRepository sessions;
     @MockitoBean private ru.ssau.autoreview.github.GithubPullRequestClient pullRequests;
+    @MockitoBean private ru.ssau.autoreview.repository.RuleRepository rules;
 
     private User user;
 
@@ -366,6 +367,112 @@ class AuthenticationHttpTests {
         mvc.perform(get("/api/v1/projects/" + USER_ID + "/pull-requests").param("q", "a".repeat(201)).cookie(sessionCookie()))
                 .andExpect(status().isUnprocessableEntity());
         verifyNoInteractions(pullRequests);
+    }
+
+    @Test
+    void ruleCataloguePreservesMetadataAndSeparatesDefaultsFromAvailability() throws Exception {
+        activeSession();
+        var staticRule = org.springframework.beans.BeanUtils.instantiateClass(ru.ssau.autoreview.entity.Rule.class);
+        staticRule.setId("SEC-001");
+        staticRule.setTitle("Секреты в коде");
+        staticRule.setCategory(ru.ssau.autoreview.entity.enums.RuleCategory.Security);
+        staticRule.setPlatforms(new ru.ssau.autoreview.entity.enums.Platform[]{
+                ru.ssau.autoreview.entity.enums.Platform.java, ru.ssau.autoreview.entity.enums.Platform.react});
+        staticRule.setDefaultSeverity(ru.ssau.autoreview.entity.enums.Severity.HIGH);
+        staticRule.setEnabledByDefault(true);
+        var llmRule = org.springframework.beans.BeanUtils.instantiateClass(ru.ssau.autoreview.entity.Rule.class);
+        llmRule.setId("SEC-003");
+        llmRule.setTitle("LLM rule");
+        llmRule.setCategory(ru.ssau.autoreview.entity.enums.RuleCategory.Security);
+        llmRule.setPlatforms(new ru.ssau.autoreview.entity.enums.Platform[]{ru.ssau.autoreview.entity.enums.Platform.java});
+        llmRule.setDefaultSeverity(ru.ssau.autoreview.entity.enums.Severity.CRITICAL);
+        llmRule.setCheckType(ru.ssau.autoreview.entity.enums.CheckType.LLM);
+        llmRule.setEnabledByDefault(false);
+        when(rules.findAll(org.springframework.data.domain.Sort.by("id"))).thenReturn(List.of(staticRule, llmRule));
+
+        var result = mvc.perform(get("/api/v1/rules").cookie(sessionCookie())
+                        .param("page", "1").param("page_size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].id").value("SEC-001"))
+                .andExpect(jsonPath("$.items[0].title").value("Секреты в коде"))
+                .andExpect(jsonPath("$.items[0].category").value("Security"))
+                .andExpect(jsonPath("$.items[0].check_type").value("static"))
+                .andExpect(jsonPath("$.items[0].platforms[0]").value("java"))
+                .andExpect(jsonPath("$.items[0].platforms[1]").value("react"))
+                .andExpect(jsonPath("$.items[0].default_severity").value("HIGH"))
+                .andExpect(jsonPath("$.items[0].enabled_by_default").value(true))
+                .andExpect(jsonPath("$.items[0].available").value(false))
+                .andExpect(jsonPath("$.items[1].check_type").value("llm"))
+                .andExpect(jsonPath("$.items[1].enabled_by_default").value(false))
+                .andExpect(jsonPath("$.items[1].available").value(false))
+                .andReturn();
+        var body = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+        assertEquals(2, body.size());
+        for (var item : body.get("items")) assertEquals(8, item.size());
+        verify(rules).findAll(org.springframework.data.domain.Sort.by("id"));
+    }
+
+    @Test
+    void emptyRuleCatalogueReturnsEmptyArrayAndZeroTotal() throws Exception {
+        activeSession();
+        when(rules.findAll(org.springframework.data.domain.Sort.by("id"))).thenReturn(List.of());
+        mvc.perform(get("/api/v1/rules").cookie(sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void invalidSessionsCannotReadRuleCatalogue() throws Exception {
+        var hash = tokens.hashToken(TOKEN);
+        for (var session : List.of(
+                new UserSession(UUID.randomUUID(), user, hash, Instant.EPOCH, Instant.EPOCH, null),
+                new UserSession(UUID.randomUUID(), user, hash, Instant.EPOCH,
+                        Instant.now().plusSeconds(3600), Instant.now()))) {
+            when(sessions.findByTokenHash(hash)).thenReturn(Optional.of(session));
+            mvc.perform(get("/api/v1/rules").cookie(sessionCookie()))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error.code").value("auth_required"));
+        }
+        when(sessions.findByTokenHash(hash)).thenReturn(Optional.empty());
+        mvc.perform(get("/api/v1/rules").cookie(sessionCookie()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("auth_required"));
+        mvc.perform(get("/api/v1/rules").cookie(new Cookie("autoreview_session", "invalid")))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(rules);
+    }
+
+    @Test
+    void ruleCatalogueDatabaseFailureUsesCommonApiErrorWithoutLeakingDetails() throws Exception {
+        activeSession();
+        when(rules.findAll(org.springframework.data.domain.Sort.by("id")))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("private database details"));
+        mvc.perform(get("/api/v1/rules").cookie(sessionCookie()))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error.code").value("internal_error"))
+                .andExpect(jsonPath("$.error.message").value("Внутренняя ошибка сервера"))
+                .andExpect(jsonPath("$.error.details").isEmpty());
+    }
+
+    @Test
+    void ruleCatalogueOpenApiDocumentsFieldsSessionAndErrors() throws Exception {
+        var result = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn();
+        var doc = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
+        var operation = doc.at("/paths/~1api~1v1~1rules/get");
+        assertFalse(operation.isMissingNode());
+        for (String code : List.of("200", "401", "500")) assertTrue(operation.path("responses").has(code));
+        assertTrue(operation.path("security").get(0).has("sessionCookie"));
+        assertEquals("cookie", doc.at("/components/securitySchemes/sessionCookie/in").asText());
+        assertEquals("autoreview_session", doc.at("/components/securitySchemes/sessionCookie/name").asText());
+        var properties = doc.at("/components/schemas/RuleItem/properties");
+        for (String field : List.of("id", "title", "category", "check_type", "platforms",
+                "default_severity", "enabled_by_default", "available")) assertTrue(properties.has(field), field);
+        assertEquals("boolean", properties.path("available").path("type").asText());
+        assertEquals(jsonMapper.readTree("[\"static\",\"llm\"]"), properties.path("check_type").path("enum"));
     }
 
     private void activeSession() {
