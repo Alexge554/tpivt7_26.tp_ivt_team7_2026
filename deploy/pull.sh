@@ -30,6 +30,8 @@ while IFS= read -r image; do
   revision=$current
 done <<< "$images"
 "${compose[@]}" up -d --no-build --wait --wait-timeout 240
-curl --fail --silent --show-error --max-time 15 http://127.0.0.1/api/v1/config > /dev/null
+"${compose[@]}" exec -T frontend nginx -t
+"${compose[@]}" exec -T frontend nginx -s reload
+curl --noproxy '*' --fail --silent --show-error --max-time 15 http://127.0.0.1/healthz > /dev/null
 # Keep tagged versions available for rollback; remove only dangling build layers.
 docker image prune -f
