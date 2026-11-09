@@ -17,6 +17,7 @@
   <!-- Шрифты макета «06 Страница правила» (используются только на странице правила) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/pages/rule-details.css">
+  <link rel="stylesheet" href="css/pages/rules-catalog.css">
   <link rel="stylesheet" href="css/utilities.css">
   <style>
     /* --- Новые бейджи по макету --- */
@@ -446,7 +447,7 @@
           <h1>Вход в Авторевьюер</h1>
           <p class="subtitle">Войдите через GitHub, чтобы проверять Pull Request, сохранять<br>проекты и историю проверок.</p>
           <button class="github-login-btn" id="main-github-login-btn">
-            <svg viewBox="0 0 24 24" width="20" height="20" style="margin-right: 10px;"><path fill="currentColor" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" style="margin-right: 10px;"><path fill="currentColor" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
             Войти через GitHub
           </button>
           <p class="disclaimer">Другие способы входа не поддерживаются. Доступ к репозиториям<br>берётся из вашей учётной записи GitHub.</p>
@@ -456,14 +457,100 @@
 
 <!-- СТРАНИЦА: КАТАЛОГ ПРАВИЛ -->
     <section class="page-view hidden" id="view-rules-catalog">
-      <div class="page-header">
+      <div class="page-header catalog-header">
         <h1>Каталог правил</h1>
-        <p class="subtitle">Полный список правил проверок безопасности, надёжности и производительности.</p>
+        <p class="subtitle">Правила, по которым авторевьюер проверяет код на Java и TypeScript. Откройте правило, чтобы узнать, какую проблему оно выявляет, посмотреть примеры и рекомендацию по исправлению.</p>
+        <div class="catalog-legend">
+          <span class="catalog-legend-item"><span class="catalog-type catalog-type--static">Код</span> статическая проверка, выполняется в MVP — <span id="catalog-static-count">9</span></span>
+          <span class="catalog-legend-item"><span class="catalog-type catalog-type--llm">LLM · После MVP</span> проверка с помощью LLM, в MVP не выполняется — <span id="catalog-llm-count">1</span></span>
+        </div>
       </div>
-      
-      <div class="card">
-        <!-- Строки правил рисует RulesCatalogPage по данным Api.getRules() -->
-        <div class="rules-list" id="catalog-rules-list"></div>
+
+      <!-- Фильтры и поиск -->
+      <div class="catalog-filters-card" id="catalog-filters-card">
+        <div class="catalog-filters">
+          <div class="catalog-filter catalog-filter--search">
+            <label for="catalog-search">Поиск</label>
+            <div class="catalog-search">
+              <svg class="catalog-search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5"></circle>
+                <path d="m12.7 12.7 3.8 3.8" stroke-linecap="round"></path>
+              </svg>
+              <input type="search" id="catalog-search" placeholder="Поиск по ID или названию" autocomplete="off" spellcheck="false">
+              <button type="button" class="catalog-search-clear hidden" id="catalog-search-clear" aria-label="Очистить поиск">&times;</button>
+            </div>
+          </div>
+          <div class="catalog-filter">
+            <label for="catalog-category">Категория</label>
+            <select class="catalog-select" id="catalog-category">
+              <option value="all">Все категории</option>
+            </select>
+          </div>
+          <div class="catalog-filter">
+            <label for="catalog-type">Тип проверки</label>
+            <select class="catalog-select" id="catalog-type">
+              <option value="all">Все типы</option>
+              <option value="static">Код</option>
+              <option value="llm">LLM · После MVP</option>
+            </select>
+          </div>
+          <div class="catalog-filter">
+            <label for="catalog-platform">Платформа</label>
+            <select class="catalog-select" id="catalog-platform">
+              <option value="all">Все платформы</option>
+              <option value="java">Java</option>
+              <option value="ts_backend">TS-бэкенд</option>
+              <option value="react">React</option>
+              <option value="angular">Angular</option>
+            </select>
+          </div>
+          <button type="button" class="catalog-reset hidden" id="catalog-reset">Сбросить фильтры</button>
+        </div>
+        <div class="catalog-count" id="catalog-count">Показано 10 из 10 правил</div>
+      </div>
+
+      <!-- Ошибка загрузки GET /rules -->
+      <div class="catalog-error hidden" id="catalog-error" role="alert">
+        <div class="catalog-error-text">
+          <strong>Не удалось загрузить список правил</strong>
+          <p>Проверьте соединение и попробуйте ещё раз. Если ошибка повторяется, сообщите администратору.</p>
+        </div>
+        <button type="button" class="secondary-btn" id="catalog-retry">Повторить</button>
+      </div>
+
+      <!-- Ничего не найдено -->
+      <div class="catalog-empty hidden" id="catalog-empty">
+        <svg class="catalog-empty-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="21" cy="21" r="12"></circle>
+          <path d="m30 30 9 9" stroke-linecap="round"></path>
+        </svg>
+        <h2>Правил не найдено</h2>
+        <p id="catalog-empty-text">По запросу ничего не найдено. Проверьте ID или название правила либо сбросьте фильтры.</p>
+        <button type="button" class="secondary-btn" id="catalog-empty-reset">Сбросить фильтры</button>
+      </div>
+
+      <!-- Список правил -->
+      <div class="catalog-table-card hidden" id="catalog-table-card">
+        <table class="catalog-table">
+          <colgroup>
+            <col style="width: 104px">
+            <col>
+            <col style="width: 150px">
+            <col style="width: 314px">
+            <col style="width: 236px">
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">Название</th>
+              <th scope="col">Тип проверки</th>
+              <th scope="col">Платформы</th>
+              <th scope="col">Серьёзность</th>
+            </tr>
+          </thead>
+          <tbody id="catalog-rules-body"></tbody>
+        </table>
+        <div class="catalog-table-footer hidden" id="catalog-table-footer">Загружаем правила…</div>
       </div>
     </section>
 
@@ -484,9 +571,17 @@
 
         <!-- Неизвестный ID в адресе -->
         <section class="rule-card rule-not-found hidden" id="rule-not-found">
-          <h1 class="rule-not-found-title">Правило не найдено</h1>
-          <p class="rule-description" id="rule-not-found-text"></p>
-          <a href="#/rules" class="rule-back-link">Перейти в каталог правил</a>
+          <svg class="rule-not-found-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <path d="M11 4h17l9 9v31H11V4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path>
+            <path d="M28 4v9h9" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path>
+            <path d="M18 21h12M18 27h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+            <circle cx="35" cy="35" r="8" fill="#fff" stroke="#B3261E" stroke-width="2"></circle>
+            <path d="M35 31v4.5" stroke="#B3261E" stroke-width="2" stroke-linecap="round"></path>
+            <circle cx="35" cy="38.5" r="1.1" fill="#B3261E"></circle>
+          </svg>
+          <h1 class="rule-not-found-title" id="rule-not-found-title">Правило не найдено</h1>
+          <p class="rule-description rule-not-found-text" id="rule-not-found-text"></p>
+          <a href="#/rules" class="rule-not-found-btn">Перейти в каталог правил</a>
         </section>
       </div>
     </section>
