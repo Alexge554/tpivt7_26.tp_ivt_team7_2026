@@ -1,22 +1,32 @@
-// Page Object: «Страница правила» — описание, примеры «Плохо / Хорошо», условия, исключения, рекомендация.
+// Page Object: «Страница правила» — шапка с метаданными, примеры «Плохо / Хорошо», условия, исключения, рекомендация.
 // Вёрстка по макету «06 Страница правила»; тексты — из спецификации проверок (RulesCatalog).
 class RuleDetailPage extends BasePage {
   constructor() {
     super('view-rule-detail');
     this.content = this.$('rule-detail-content');
     this.notFound = this.$('rule-not-found');
+    this.notFoundTitle = this.$('rule-not-found-title');
     this.notFoundText = this.$('rule-not-found-text');
     this.prevBtn = this.$('rule-prev-btn');
     this.nextBtn = this.$('rule-next-btn');
   }
 
-  static PLATFORMS = { java: 'Java', ts_backend: 'TS-бэкенд', react: 'React', angular: 'Angular' };
+  // Длинные названия платформ — как в шапке макета
+  static PLATFORMS = {
+    java: 'Java (Spring)',
+    ts_backend: 'TS-бэкенд (Express)',
+    react: 'React',
+    angular: 'Angular'
+  };
+
   static CATEGORIES = {
     Security: 'Безопасность',
     Reliability: 'Надёжность',
     Performance: 'Производительность',
     Maintainability: 'Сопровождаемость'
   };
+
+  static LLM_BANNER = 'Вывод о проблеме делает языковая модель по контексту, который собирает анализатор; LLM появится после MVP. В отчёте правило попадает в строку «не проверялись», в блоке «Что проверить» показано неактивным.';
 
   async open(ruleId) {
     const [rule, { items }] = await Promise.all([Api.getRule(ruleId), Api.getRules()]);
@@ -44,7 +54,8 @@ class RuleDetailPage extends BasePage {
     this.content.classList.add('hidden');
     this.prevBtn?.classList.add('hidden');
     this.nextBtn?.classList.add('hidden');
-    this.notFoundText.textContent = `Правила «${ruleId}» нет в каталоге.`;
+    this.notFoundTitle.textContent = `Правило ${ruleId} не найдено`;
+    this.notFoundText.textContent = 'Возможно, в адресе ошибка или правило переименовано. Найдите нужное правило в каталоге по ID или названию.';
     this.notFound.classList.remove('hidden');
   }
 
@@ -65,30 +76,66 @@ class RuleDetailPage extends BasePage {
     ].join('');
   }
 
+  // Шапка: ID и название, плашка LLM-правила, строка метаданных
   headerCard(rule) {
-    const severity = Dom.escapeHtml(rule.default_severity);
+    const severity = rule.default_severity.toUpperCase();
     const isLlm = rule.check_type === 'llm';
-    const pills = [
-      `Этап ${rule.stage}`,
-      ...rule.platforms.map(p => RuleDetailPage.PLATFORMS[p] ?? p),
-      ...rule.cwe
-    ].map(text => `<span class="rule-pill">${Dom.escapeHtml(text)}</span>`).join('');
-    const availability = isLlm
-      ? 'В MVP не выполняется: для него нужна языковая модель.'
-      : 'Правило можно выключить в настройках проверки.';
+    const category = RuleDetailPage.CATEGORIES[rule.category] ?? rule.category;
+    const platforms = rule.platforms
+      .map(platform => RuleDetailPage.PLATFORMS[platform] ?? platform)
+      .join(', ');
+    const severityNote = this.severityDetail(rule.severity_note);
+    const cwe = rule.cwe.length
+      ? rule.cwe.map(item => this.cweLink(item)).join(', ')
+      : '<span class="rule-meta-empty">—</span>';
 
     return `
       <section class="rule-card rule-main-card">
-        <div class="rule-tags">
-          <span class="rule-severity rule-severity-${severity.toLowerCase()}">${severity}</span>
-          <span class="rule-category">${Dom.escapeHtml(RuleDetailPage.CATEGORIES[rule.category] ?? rule.category)}</span>
-          <span class="rule-pill ${isLlm ? 'rule-pill-llm' : 'rule-pill-static'}">${isLlm ? 'LLM · После MVP' : 'Статическая проверка'}</span>
-          ${pills}
+        <h1 class="rule-title">
+          <span class="rule-title-id">${Dom.escapeHtml(rule.id)}</span>
+          <span class="rule-title-text">${Dom.escapeHtml(rule.title)}</span>
+        </h1>
+        ${isLlm ? `<div class="rule-llm-banner"><strong>В MVP это правило не выполняется.</strong> ${Dom.escapeHtml(RuleDetailPage.LLM_BANNER)}</div>` : ''}
+        <div class="rule-meta">
+          ${this.metaItem('Категория', Dom.escapeHtml(category))}
+          ${this.metaItem('Тип проверки', `<span class="rule-type-badge rule-type-badge--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM · После MVP' : 'Код'}</span>`)}
+          ${this.metaItem('Платформы', Dom.escapeHtml(platforms))}
+          ${this.metaItem('Серьёзность', `
+            <div class="rule-severity-line">
+              <span class="rule-severity rule-severity-${severity.toLowerCase()}">${Dom.escapeHtml(severity)}</span>
+              ${severityNote ? `<span class="rule-severity-note">${Dom.escapeHtml(severityNote)}</span>` : ''}
+            </div>
+          `)}
+          ${this.metaItem('CWE', `<span class="rule-cwe-list">${cwe}</span>`)}
         </div>
-        <h1 class="rule-title"><span class="rule-title-id">${Dom.escapeHtml(rule.id)}</span> ${Dom.escapeHtml(rule.title)}</h1>
-        <div class="rule-description">${Dom.escapeHtml(`${rule.severity_note} ${availability}`)}</div>
       </section>
     `;
+  }
+
+  metaItem(label, value) {
+    return `
+      <div class="rule-meta-item">
+        <span class="rule-meta-label">${Dom.escapeHtml(label)}</span>
+        <div class="rule-meta-value">${value}</div>
+      </div>
+    `;
+  }
+
+  // «Серьёзность по умолчанию HIGH; MEDIUM, если...» → «MEDIUM, если...»
+  severityDetail(note) {
+    if (!note) return '';
+    if (/^Серьёзность(?: по умолчанию)?\s+(CRITICAL|HIGH|MEDIUM|LOW|INFO)\.?$/.test(note)) return '';
+
+    const match = /^Серьёзность(?: по умолчанию)?\s+(CRITICAL|HIGH|MEDIUM|LOW|INFO)[;.]\s*(.+)$/.exec(note);
+    const detail = match ? match[2] : note.replace(/^Серьёзность\s+/, '');
+    return detail.replace(/\.$/, '').trim();
+  }
+
+  cweLink(item) {
+    const number = /(\d+)/.exec(item)?.[1];
+    const text = Dom.escapeHtml(item);
+    if (!number) return `<span>${text}</span>`;
+    return `<a class="rule-cwe-link" href="https://cwe.mitre.org/data/definitions/${number}.html" target="_blank" rel="noopener noreferrer">${text}</a>`;
   }
 
   card(title, body, extraClass = '') {
@@ -101,10 +148,11 @@ class RuleDetailPage extends BasePage {
   }
 
   paragraphs(items) {
-    return items.filter(Boolean).map(text => `<p>${this.inline(text)}</p>`).join('');
+    return (items || []).filter(Boolean).map(text => `<p>${this.inline(text)}</p>`).join('');
   }
 
   list(items) {
+    if (!items?.length) return '';
     return `<ul class="rule-list">${items.map(text => `<li>${this.inline(text)}</li>`).join('')}</ul>`;
   }
 

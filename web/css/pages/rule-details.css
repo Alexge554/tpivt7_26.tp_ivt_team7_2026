@@ -19,6 +19,7 @@
   padding: 12px 24px; font-weight: 600; cursor: pointer; margin-bottom: 24px; width: 100%;
 }
 .github-login-btn:hover { background-color: #000000; }
+.github-login-btn svg { flex: 0 0 auto; }
 .guest-login-card .disclaimer { font-size: 13px; color: #9ca3af; }
 
 /* Общая ссылка «назад»: этот блок действует и на других страницах (анализ, отчёт) — не менять */
@@ -30,36 +31,12 @@
 }
 .back-link:hover { text-decoration: underline; }
 
-/* ===== Каталог правил (#/rules) ===== */
-.catalog-rule-row {
-  padding: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--border-color);
-}
-.catalog-rule-row:last-child { border-bottom: none; }
-.catalog-rule-main {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.catalog-rule-code {
-  color: var(--text-muted);
-  margin-right: 8px;
-}
-.catalog-rule-row .view-rule-btn {
-  text-decoration: none;
-  white-space: nowrap;
-}
-
 /* ===== Страница правила (#/rules/:ruleId) — по макету «06 Страница правила» ===== */
 #view-rule-detail {
   --rule-text: #16201E;
   --rule-muted: #4A5654;
   --rule-border: #D5DDDB;
+  --rule-border-light: #E6EBEA;
   --rule-accent: #1E5E56;
   --rule-accent-hover: #174A44;
   --rule-pill-bg: #EEF1F0;
@@ -83,7 +60,7 @@
 .rule-detail-container {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
   padding: 8px 0 40px;
   color: var(--rule-text);
   font-size: 15px;
@@ -92,7 +69,7 @@
 .rule-detail-content {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
 /* Навигация */
@@ -110,6 +87,7 @@
   align-items: center;
   color: var(--rule-accent);
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 #view-rule-detail .rule-back-link:hover { color: var(--rule-accent-hover); }
 
@@ -118,11 +96,11 @@
   gap: 8px;
 }
 .rule-nav-btn {
-  min-height: 40px;
-  padding: 0 18px;
+  min-height: 36px;
+  padding: 0 14px;
   border-radius: 6px;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 13px;
   background: transparent;
   color: var(--rule-text);
   border: 1px solid var(--rule-border);
@@ -136,8 +114,8 @@
 .rule-card {
   background: #FFFFFF;
   border: 1px solid var(--rule-border);
-  border-radius: 10px;
-  padding: 24px 28px;
+  border-radius: 8px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -146,18 +124,85 @@
   margin: 0;
   font-size: 18px;
   font-weight: 700;
+  line-height: 1.3;
 }
-.rule-card p { margin: 0; }
+.rule-card p { margin: 0; line-height: 1.55; }
 
 .rule-main-card {
-  padding: 28px;
+  padding: 24px;
   gap: 16px;
 }
-.rule-tags {
+
+/* Заголовок правила */
+#view-rule-detail .rule-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--rule-text);
+}
+.rule-title-id {
+  color: var(--rule-muted);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.rule-title-text { font-weight: 700; }
+
+/* Плашка LLM-правила «После MVP» */
+.rule-llm-banner {
+  padding: 10px 14px;
+  border: 1px solid #EBD58A;
+  border-radius: 6px;
+  background: #FFF8E1;
+  color: var(--rule-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.rule-llm-banner strong { font-weight: 700; }
+
+/* Метаданные правила */
+.rule-meta {
+  display: grid;
+  grid-template-columns: 140px 132px 292px minmax(0, 1fr) 140px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule-border-light);
+  margin-top: 2px;
+}
+.rule-meta-item {
+  min-width: 0;
+  padding-right: 16px;
+}
+.rule-meta-item:last-child { padding-right: 0; }
+.rule-meta-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--rule-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.rule-meta-value {
+  color: var(--rule-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.rule-type-badge {
+  vertical-align: middle;
+}
+
+.rule-severity-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 10px;
 }
 .rule-severity {
   display: inline-block;
@@ -167,6 +212,7 @@
   font-weight: 600;
   letter-spacing: 0.03em;
   color: #FFFFFF;
+  white-space: nowrap;
 }
 /* Цвета серьёзности — UI-kit */
 .rule-severity-critical { background: #8B1A1A; }
@@ -175,45 +221,25 @@
 .rule-severity-low { background: #1A5FB4; }
 .rule-severity-info { background: #5F6368; }
 
-.rule-category {
-  font-size: 14px;
+.rule-severity-note {
+  flex: 1 1 150px;
+  max-width: 330px;
   color: var(--rule-muted);
-}
-.rule-pill {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--rule-text);
-  background: var(--rule-pill-bg);
-  white-space: nowrap;
-}
-/* Тип проверки: «Статическая проверка» / «LLM · После MVP» */
-.rule-pill-static {
-  background: #DCEFEB;
-  color: var(--rule-accent);
-}
-.rule-pill-llm {
-  background: var(--rule-pill-bg);
-  color: var(--rule-muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
-#view-rule-detail .rule-title,
-#view-rule-detail .rule-not-found-title {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--rule-text);
+.rule-cwe-list {
+  line-height: 1.5;
 }
-.rule-title-id {
-  font-weight: 500;
-  color: var(--rule-muted);
-}
-#view-rule-detail .rule-description {
+.rule-cwe-link {
+  color: var(--rule-accent);
   font-size: 14px;
-  color: var(--rule-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
+.rule-cwe-link:hover { color: var(--rule-accent-hover); }
+.rule-meta-empty { color: var(--rule-muted); }
 
 /* Списки условий и исключений */
 .rule-list {
@@ -239,6 +265,7 @@ code.rule-inline-code {
   flex-direction: column;
   gap: 12px;
 }
+.example-group + .example-group { margin-top: 8px; }
 .example-lang {
   font-weight: 600;
   font-size: 14px;
@@ -278,7 +305,8 @@ code.rule-inline-code {
   overflow-x: auto;
   background: #F7F9F8;
   border-top: 1px solid var(--rule-border);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--rule-text);
 }
 .example-code .code-string { color: #7A4B00; }
@@ -306,7 +334,7 @@ code.rule-inline-code {
   text-align: left;
   vertical-align: top;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--rule-border);
+  border-bottom: 1px solid var(--rule-border-light);
 }
 .rule-table th {
   font-weight: 600;
@@ -322,11 +350,61 @@ code.rule-inline-code {
 
 /* Правило не найдено */
 .rule-not-found {
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
+  padding: 36px 24px 32px;
+  gap: 8px;
 }
+.rule-not-found-icon {
+  color: #B9C4C1;
+  margin-bottom: 2px;
+}
+#view-rule-detail .rule-not-found-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--rule-text);
+}
+#view-rule-detail .rule-description {
+  font-size: 14px;
+  color: var(--rule-muted);
+}
+.rule-not-found-text {
+  max-width: 480px;
+  margin: 0 auto;
+  line-height: 1.5;
+}
+.rule-not-found-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 8px 18px;
+  border-radius: 4px;
+  background: var(--rule-accent);
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rule-not-found-btn:hover { background: var(--rule-accent-hover); }
 
-/* Узкий экран: примеры друг под другом */
+/* Узкий экран */
+@media (max-width: 1000px) {
+  .rule-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+  .rule-meta-item { padding-right: 20px; }
+}
 @media (max-width: 768px) {
   .example-grid { grid-template-columns: 1fr; }
   .rule-card { padding: 20px; }
+  #view-rule-detail .rule-title,
+  .rule-title-id { font-size: 23px; }
+}
+@media (max-width: 560px) {
+  .rule-meta { grid-template-columns: 1fr; }
 }
