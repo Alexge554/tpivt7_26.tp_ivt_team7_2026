@@ -62,6 +62,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
 
     if (!store.isLoggedIn) {
+      document.body.classList.remove('rules-route');
       if (viewGuestLogin) viewGuestLogin.classList.remove('hidden');
       if (guestLoginBtn) guestLoginBtn.style.display = 'block';
       document.getElementById('user-dropdown-wrapper')?.classList.add('hidden');
@@ -120,12 +121,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!isRulesPage(router.current) && !rulesReturnTo) {
       rulesReturnTo = { page: router.current };
     }
+    document.body.classList.add('rules-route');
     detailPage.close();
     setNavActive(navRulesBtn);
 
     if (route.page === 'catalog') {
-      await rulesCatalogPage.load();
+      // Сначала показываем страницу: так виден скелетон, пока идёт загрузка GET /rules
       router.show('rulesCatalog');
+      await rulesCatalogPage.load();
     } else {
       await ruleDetailPage.open(route.ruleId);
       router.show('ruleDetail');
@@ -134,6 +137,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Адрес больше не относится к правилам («Назад» в браузере) — возвращаем исходную страницу
   const leaveRules = () => {
+    document.body.classList.remove('rules-route');
     const target = rulesReturnTo;
     rulesReturnTo = null;
 
@@ -171,6 +175,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // «Новая проверка» и логотип показывает Header; здесь только убираем адрес правила,
   // чтобы перезагрузка не вернула на правило, а «Назад» — вернула
   const clearRulesAddress = () => {
+    document.body.classList.remove('rules-route');
     if (!auth.isLoggedIn || !RuleRoute.parse()) return;
     rulesReturnTo = null;
     history.pushState(null, '', window.location.pathname + window.location.search);
