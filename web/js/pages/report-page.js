@@ -202,8 +202,8 @@ class ReportPage extends BasePage {
   renderHeader(analysis, project) {
     const parts = [];
     if (project) parts.push(`Проект ${project.name}`);
-    if (analysis.finished_at) parts.push(this.formatDateTime(analysis.finished_at));
-    parts.push(`анализ занял ${this.formatDuration(analysis.summary.duration_sec)}`);
+    if (analysis.finished_at) parts.push(Format.dateTime(analysis.finished_at));
+    parts.push(`анализ занял ${Format.duration(analysis.summary.duration_sec)}`);
     this.meta.textContent = parts.join(' · ');
   }
 
@@ -228,7 +228,7 @@ class ReportPage extends BasePage {
     const skippedLink = skipped
       ? ' · <a href="#" id="show-skipped-btn" aria-expanded="false" aria-controls="report-skipped-list">показать пропущенные</a>'
       : '';
-    this.summaryLine.innerHTML = `${categories}<span>Проверено ${analyzed} ${this.plural(analyzed, 'файл', 'файла', 'файлов')}, пропущено ${skipped}${skippedLink}</span>`;
+    this.summaryLine.innerHTML = `${categories}<span>Проверено ${analyzed} ${Format.plural(analyzed, 'файл', 'файла', 'файлов')}, пропущено ${skipped}${skippedLink}</span>`;
 
     this.skippedList.innerHTML = summary.files_skipped.map(item => `
       <li><span class="report-skipped-file">${Dom.escapeHtml(item.file)}</span> — ${Dom.escapeHtml(ReportPage.SKIP_REASONS[item.reason] ?? item.reason)}</li>
@@ -403,7 +403,7 @@ class ReportPage extends BasePage {
     this.pagePrev.disabled = this.filters.page <= 1;
     this.pageNext.disabled = this.filters.page >= pages;
 
-    this.countLabel.textContent = `Показано ${page.items.length} из ${all.total} ${this.plural(all.total, 'замечания', 'замечаний', 'замечаний')}`;
+    this.countLabel.textContent = `Показано ${page.items.length} из ${all.total} ${Format.plural(all.total, 'замечания', 'замечаний', 'замечаний')}`;
   }
 
   rowTemplate(item) {
@@ -467,31 +467,5 @@ class ReportPage extends BasePage {
   async downloadJson() {
     const report = await Api.getReportJson(this.analysisId);
     if (report) Api.downloadFile('report.json', JSON.stringify(report, null, 2));
-  }
-
-  // ---------- Форматирование ----------
-  formatDateTime(iso) {
-    const date = new Date(iso);
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  }
-
-  formatDuration(seconds) {
-    const total = Math.max(0, Math.round(seconds ?? 0));
-    const h = Math.floor(total / 3600);
-    const m = Math.floor((total % 3600) / 60);
-    const s = total % 60;
-    if (h) return `${h} ч ${m} мин`;
-    if (m) return `${m} мин ${s} с`;
-    return `${s} с`;
-  }
-
-  // plural(118, 'файл', 'файла', 'файлов') → «файлов»
-  plural(count, one, few, many) {
-    const mod10 = count % 10;
-    const mod100 = count % 100;
-    if (mod10 === 1 && mod100 !== 11) return one;
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-    return many;
   }
 }

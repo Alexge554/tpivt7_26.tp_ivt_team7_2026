@@ -1,16 +1,25 @@
-// Моковые данные отчёта в формате «3. API»: POST /analyses, GET /analyses/{id}, GET /analyses/{id}/findings,
-// GET /findings/{id}, GET /analyses/{id}/report.json, GET /projects/{id}.
-// Пока этих методов нет в core, их имитирует Api (api.js) поверх этого файла. Данные — как на макете «03 Отчёт».
+// Моковые данные анализа и отчёта в формате «3. API»: POST /analyses, GET /analyses/{id},
+// POST /analyses/{id}/cancel, GET /analyses/{id}/findings, GET /findings/{id}, GET /analyses/{id}/report.json,
+// GET /projects/{id}. Пока этих методов нет в core, их имитирует Api (api.js) поверх этого файла.
+// Данные отчёта — как на макете «03 Отчёт». Запуск из веба проходит этапы за ~8 секунд
+// (в очереди → получение кода → разбор → правила → отчёт) и завершается отчётом.
 //
 // Демонстрация состояний без бэкенда (параметр в адресе до #):
 //   ?report=empty      — анализ без замечаний («Замечаний не найдено»)
 //   ?report=not-found  — анализ не найден или удалён
 //   ?report=large      — 120 замечаний: постраничный вывод, длинные пути, отметки, подавленные
+//   ?analysis=failed   — запуск завершается ошибкой на этапе «Правила»
 const ReportMock = (() => {
+  // Готовый анализ с макета: открывается по ссылке #/analyses/<ANALYSIS_ID> без запуска
   const ANALYSIS_ID = '7b0c3c2e-5a8f-4d1e-9a51-1f2e3d4c5b6a';
   const MIN_CONFIDENCE = 0.6;
   const LLM_RULES = ['SEC-003', 'REL-002'];
-  const DISABLED_KEY = 'autoreview.mock.rulesDisabled';
+  const FILES_TOTAL = 120;
+
+  // Запуски из веба (id → данные запуска) — в sessionStorage, чтобы анализ «продолжался» после перезагрузки
+  const LAUNCHES_KEY = 'autoreview.mock.analyses';
+  // Ход имитации: секунды от запуска, когда начинается этап
+  const TIMELINE = { ingest: 1, parse: 2.5, rules: 4, report: 7.5, completed: 8 };
 
   const PROJECT = {
     id: 'c1d2e3f4-0000-4000-8000-000000000001',
@@ -222,17 +231,43 @@ const ReportMock = (() => {
     return dataset().filter(f => f.confidence >= MIN_CONFIDENCE);
   }
 
-  function readDisabledRules() {
+  function readLaunches() {
     try {
-      const saved = JSON.parse(window.sessionStorage.getItem(DISABLED_KEY));
-      if (Array.isArray(saved)) return saved;
+      return JSON.parse(window.sessionStorage.getItem(LAUNCHES_KEY)) ?? {};
     } catch (e) {
-      // Хранилище недоступно — значение по умолчанию, как на макете
+      return {};
     }
-    return ['SEC-005'];
   }
 
-  function summary() {
+  function saveLaunches(launches) {
+    try {
+      window.sessionStorage.setItem(LAUNCHES_KEY, JSON.stringify(launches));
+    } catch (e) {
+      // Без хранилища запуск живёт до перезагрузки страницы
+    }
+  }
+
+  const memoryLaunches = {};
+  const launchById = (id) => readLaunches()[id] ?? memoryLaunches[id] ?? null;
+
+  function newId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+  }
+
+  // Правила, выключенные в запуске (settings.rules.<ID>.enabled = false); правила с LLM в MVP и так не выполняются
+  function disabledRules(settings) {
+    const rules = settings?.rules ?? {};
+    return Object.keys(rules).filter(id => rules[id]?.enabled === false && !LLM_RULES.includes(id));
+  }
+
+  const iso = (ms) => new Date(ms).toISOString();
+
+  function pullRequest(number) {
+    return { url: `https://github.com/${PROJECT.repo_full_name}/pull/${number}`, number, head_sha: '9f3c2a1' };
+  }
+
+  function summary(rulesDisabled, durationSec) {
     const visible = reportedFindings().filter(f => !f.suppressed);
     const by_severity = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 };
     const by_category = { Security: 0, Reliability: 0, Performance: 0, Maintainability: 0 };
@@ -246,10 +281,64 @@ const ReportMock = (() => {
       findings_total: visible.length,
       by_severity,
       by_category,
-      rules_disabled: readDisabledRules().filter(id => !LLM_RULES.includes(id)),
+      rules_disabled: rulesDisabled,
       rules_not_run_llm: LLM_RULES,
-      duration_sec: 98
+      duration_sec: durationSec
     };
+  }
+
+  // Анализ, запущенный из веба: статус и прогресс зависят от времени с запуска
+  function launchedAnalysis(id, launch) {
+    const elapsed = (Date.now() - launch.created_at) / 1000;
+    const base = {
+      id,
+      project_id: launch.project_id,
+      source: 'web',
+      check_types: ['static'],
+      created_at: iso(launch.created_at),
+      pull_request: pullRequest(launch.pull_request_number),
+      settings: launch.settings,
+      started_at: elapsed >= TIMELINE.ingest ? iso(launch.created_at + TIMELINE.ingest * 1000) : null,
+      finished_at: null,
+      progress: null,
+      summary: null
+    };
+
+    if (launch.cancelled_at) {
+      return { ...base, status: 'cancelled', finished_at: iso(launch.cancelled_at) };
+    }
+    const failAt = TIMELINE.rules + 1.5;
+    if (launch.fail && elapsed >= failAt) {
+      return {
+        ...base,
+        status: 'failed',
+        finished_at: iso(launch.created_at + failAt * 1000),
+        error: { code: 'analysis_failed', message: 'Анализ не выполнен. Попробуйте запустить снова' }
+      };
+    }
+    if (elapsed >= TIMELINE.completed) {
+      return {
+        ...base,
+        status: 'completed',
+        progress: { stage: 'report', files_total: FILES_TOTAL, files_done: FILES_TOTAL },
+        finished_at: iso(launch.created_at + TIMELINE.completed * 1000),
+        summary: summary(disabledRules(launch.settings), TIMELINE.completed - TIMELINE.ingest)
+      };
+    }
+    if (elapsed < TIMELINE.ingest) return { ...base, status: 'queued' };
+
+    let stage = 'ingest';
+    let filesDone = 0;
+    if (elapsed >= TIMELINE.report) {
+      stage = 'report';
+      filesDone = FILES_TOTAL;
+    } else if (elapsed >= TIMELINE.rules) {
+      stage = 'rules';
+      filesDone = Math.round(FILES_TOTAL * (elapsed - TIMELINE.rules) / (TIMELINE.report - TIMELINE.rules));
+    } else if (elapsed >= TIMELINE.parse) {
+      stage = 'parse';
+    }
+    return { ...base, status: 'running', progress: { stage, files_total: FILES_TOTAL, files_done: filesDone } };
   }
 
   // Служебное поле демо-набора не входит в ответ API
@@ -261,38 +350,60 @@ const ReportMock = (() => {
   return {
     ANALYSIS_ID,
 
-    // POST /analyses: запоминаем выключенные правила запуска (settings.rules.<ID>.enabled = false)
+    // POST /analyses → 202 { id, status: 'queued', created_at, pull_request }
     start(body) {
-      const rules = body?.settings?.rules ?? {};
-      const disabled = Object.keys(rules).filter(id => rules[id]?.enabled === false);
-      try {
-        window.sessionStorage.setItem(DISABLED_KEY, JSON.stringify(disabled));
-      } catch (e) {
-        // Без хранилища отчёт покажет значение по умолчанию
-      }
-      return { id: ANALYSIS_ID, status: 'queued', created_at: new Date().toISOString() };
+      const id = newId();
+      const launch = {
+        created_at: Date.now(),
+        project_id: body?.project_id ?? PROJECT.id,
+        pull_request_number: body?.pull_request_number ?? 128,
+        settings: body?.settings ?? {},
+        fail: new URLSearchParams(window.location.search).get('analysis') === 'failed',
+        cancelled_at: null
+      };
+      memoryLaunches[id] = launch;
+      saveLaunches({ ...readLaunches(), [id]: launch });
+      return { id, status: 'queued', created_at: iso(launch.created_at), pull_request: pullRequest(launch.pull_request_number) };
     },
 
     // GET /analyses/{id}; null — 404 (анализ не найден или удалён по сроку)
     getAnalysis(id) {
-      if (id !== ANALYSIS_ID || preview() === 'not-found') return null;
-      return {
-        id: ANALYSIS_ID,
-        project_id: PROJECT.id,
-        source: 'web',
-        status: 'completed',
-        check_types: ['static'],
-        progress: { stage: 'report', files_total: 120, files_done: 120 },
-        started_at: '2026-10-05T10:30:02Z',
-        finished_at: '2026-10-05T10:31:40Z',
-        summary: summary()
-      };
+      if (preview() === 'not-found') return null;
+      if (id === ANALYSIS_ID) {
+        const settings = { rules: { 'SEC-005': { enabled: false } } };
+        return {
+          id: ANALYSIS_ID,
+          project_id: PROJECT.id,
+          source: 'web',
+          status: 'completed',
+          check_types: ['static'],
+          created_at: '2026-10-05T10:30:00Z',
+          pull_request: pullRequest(128),
+          settings,
+          progress: { stage: 'report', files_total: FILES_TOTAL, files_done: FILES_TOTAL },
+          started_at: '2026-10-05T10:30:02Z',
+          finished_at: '2026-10-05T10:31:40Z',
+          summary: summary(disabledRules(settings), 98)
+        };
+      }
+      const launch = launchById(id);
+      return launch ? launchedAnalysis(id, launch) : null;
+    },
+
+    // POST /analyses/{id}/cancel: отменить можно, пока анализ в очереди или выполняется
+    cancel(id) {
+      const analysis = this.getAnalysis(id);
+      if (!analysis || !['queued', 'running'].includes(analysis.status)) return analysis;
+      const launch = { ...launchById(id), cancelled_at: Date.now() };
+      memoryLaunches[id] = launch;
+      saveLaunches({ ...readLaunches(), [id]: launch });
+      return this.getAnalysis(id);
     },
 
     // GET /analyses/{id}/findings: severity (несколько), category, rule_id, file, include_suppressed,
     // sort (severity | file), page, page_size
     getFindings(id, params = {}) {
-      if (!this.getAnalysis(id)) return null;
+      if (this.getAnalysis(id)?.status !== 'completed') return null;
       const severities = params.severity ?? [];
       const file = (params.file ?? '').toLowerCase();
       const list = reportedFindings().filter(f =>
@@ -327,7 +438,8 @@ const ReportMock = (() => {
     getReport(id) {
       const analysis = this.getAnalysis(id);
       if (!analysis) return null;
-      return { ...analysis, findings: this.getFindings(id, { include_suppressed: true, page_size: Infinity }).items };
+      const findings = this.getFindings(id, { include_suppressed: true, page_size: Infinity });
+      return { ...analysis, findings: findings ? findings.items : [] };
     },
 
     getProject(id) {

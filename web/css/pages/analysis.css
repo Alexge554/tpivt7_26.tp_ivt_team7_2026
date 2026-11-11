@@ -1,120 +1,161 @@
-/* Страница «Анализ»: шаги и прогресс */
+/* Страница «Анализ» (#/analyses/:id, пока анализ идёт) — макет «02 Анализ» без шкалы шагов и полосы прогресса */
 
-/* --- ЭКРАН 2: АНАЛИЗ --- */
-.analysis-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
+#view-analysis {
+  --analysis-text: #16201E;
+  --analysis-muted: #4A5654;
+  --analysis-border: #D5DDDB;
+  --analysis-accent: #1E5E56;
+  --analysis-accent-hover: #174A44;
+  --analysis-danger: #B3261E;
+  --analysis-sans: 'IBM Plex Sans', 'Segoe UI', 'Helvetica Neue', sans-serif;
 }
 
-.status-title {
-  font-size: 1.1rem;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* В base.css шрифт задан через «*», поэтому переопределяем его у всех элементов страницы */
+#view-analysis,
+#view-analysis * {
+  font-family: var(--analysis-sans);
 }
 
-.stepper-container {
-  display: flex;
-  justify-content: space-between;
-  margin: 24px 0;
-  position: relative;
-}
-
-.stepper-container::before {
-  content: '';
-  position: absolute;
-  top: 16px;
-  left: 6%;
-  right: 6%;
-  height: 2px;
-  background: #e2e8f0;
-  z-index: 1;
-}
-
-.step {
+#view-analysis .analysis-page {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  gap: 24px;
+  padding: 8px 0 40px;
+  color: var(--analysis-text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Шапка */
+#view-analysis .analysis-head {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  z-index: 2;
-  flex: 1;
+}
+#view-analysis .analysis-back-link {
+  font-size: 14px;
+  color: var(--analysis-accent);
+  align-self: flex-start;
+}
+#view-analysis .analysis-back-link:hover { color: var(--analysis-accent-hover); }
+#view-analysis .analysis-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+#view-analysis .analysis-subtitle {
+  margin: 0;
+  color: var(--analysis-muted);
+  font-size: 15px;
 }
 
-.step-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background-color: #e2e8f0;
-  color: var(--text-muted);
+/* Панель «Идёт анализ» */
+#view-analysis .analysis-card {
+  background: #FFFFFF;
+  border: 1px solid var(--analysis-border);
+  border-radius: 10px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+#view-analysis .analysis-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+#view-analysis .analysis-status {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 0.85rem;
+  gap: 12px;
+}
+#view-analysis .analysis-status-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+#view-analysis .analysis-spinner {
+  flex: none;
+  animation: analysis-spin 1s linear infinite;
+}
+@keyframes analysis-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #view-analysis .analysis-spinner { animation-duration: 3s; }
 }
 
-.step.completed .step-icon {
-  background-color: var(--primary);
-  color: #fff;
-}
-
-.step.active .step-icon {
-  background-color: #fff;
-  border: 2px solid var(--primary);
-  color: var(--primary);
-}
-
-.step-label {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.progress-section {
-  margin-top: 20px;
-}
-
-.progress-header {
+/* Текущий этап и счётчик файлов (без полосы прогресса) */
+#view-analysis .analysis-stage {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  font-size: 0.85rem;
-  margin-bottom: 6px;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+#view-analysis .analysis-stage-title { font-weight: 600; }
+#view-analysis .analysis-stage-count { color: var(--analysis-muted); }
+
+#view-analysis .analysis-notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #F4F6F5;
+  color: var(--analysis-muted);
+  font-size: 14px;
 }
 
-.progress-bar-bg {
-  height: 8px;
-  background-color: #e2e8f0;
-  border-radius: 4px;
-  overflow: hidden;
+/* Кнопки: вторичная, основная, опасное действие (UI-kit) */
+#view-analysis .analysis-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--analysis-text);
+  border: 1px solid var(--analysis-border);
 }
+#view-analysis .analysis-btn:disabled { opacity: 0.6; cursor: wait; }
+#view-analysis .analysis-btn-primary {
+  background: var(--analysis-accent);
+  border-color: var(--analysis-accent);
+  color: #FFFFFF;
+}
+#view-analysis .analysis-btn-primary:hover { background: var(--analysis-accent-hover); }
+#view-analysis .analysis-btn-danger {
+  background: #FFFFFF;
+  color: var(--analysis-danger);
+  border-color: var(--analysis-danger);
+}
+#view-analysis .analysis-btn-danger:hover { background: #FDF1F0; }
 
-.progress-bar-fill {
-  height: 100%;
-  background-color: var(--primary);
-  transition: width 0.3s ease;
+/* Окно подтверждения отмены */
+#view-analysis .analysis-dialog {
+  /* base.css сбрасывает margin у всех элементов — возвращаем центрирование окна */
+  margin: auto;
+  border: 1px solid var(--analysis-border);
+  border-radius: 10px;
+  padding: 24px;
+  width: min(440px, calc(100vw - 32px));
+  color: var(--analysis-text);
+  box-shadow: 0 12px 32px rgba(22, 32, 30, 0.18);
 }
-
-.info-notice-box {
-  background-color: #f8fafc;
-  border: 1px solid var(--border-color);
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  margin-top: 16px;
+#view-analysis .analysis-dialog::backdrop { background: rgba(22, 32, 30, 0.4); }
+#view-analysis .analysis-dialog-title {
+  margin: 0 0 20px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
 }
-
-.loading-spinner {
-  display: inline-block;
-  width: 20px;
-  height: 20px;
-  border: 2px solid #e2e8f0;
-  border-top-color: #1c4438;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  vertical-align: middle;
-  margin-right: 8px;
+#view-analysis .analysis-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
 }
-@keyframes spin { to { transform: rotate(360deg); } }

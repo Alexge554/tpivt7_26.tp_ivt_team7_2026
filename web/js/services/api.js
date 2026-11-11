@@ -189,8 +189,8 @@ const Api = {
     return RulesCatalog.find(rule => rule.id === ruleId) ?? null;
   },
 
-  // 7. Отчёт об анализе — формат «3. API». Пока имитация (ReportMock, report-mock.js) — заменить на
-  // POST /api/v1/analyses, GET /api/v1/analyses/{id}, GET /api/v1/analyses/{id}/findings,
+  // 7. Анализ и отчёт — формат «3. API». Пока имитация (ReportMock, report-mock.js) — заменить на
+  // POST /api/v1/analyses, GET /api/v1/analyses/{id}, POST /api/v1/analyses/{id}/cancel, GET /api/v1/analyses/{id}/findings,
   // GET /api/v1/findings/{id}, GET /api/v1/analyses/{id}/report.json и GET /api/v1/projects/{id},
   // когда методы появятся в core. null — ответ 404.
   async startAnalysis(body) {
@@ -199,6 +199,11 @@ const Api = {
 
   async getAnalysis(analysisId) {
     return ReportMock.getAnalysis(analysisId);
+  },
+
+  // POST /analyses/{id}/cancel — возвращает анализ с новым статусом
+  async cancelAnalysis(analysisId) {
+    return ReportMock.cancel(analysisId);
   },
 
   // params: severity (массив), category, rule_id, file, include_suppressed, sort, page, page_size
