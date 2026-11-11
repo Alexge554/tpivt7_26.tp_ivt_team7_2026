@@ -189,181 +189,44 @@ const Api = {
     return RulesCatalog.find(rule => rule.id === ruleId) ?? null;
   },
 
-  // 7. Получение замечаний отчёта
-  async getReportIssues() {
-    return [
-      {
-        id: 1,
-        severity: 'CRITICAL',
-        rule: 'SEC-002',
-        ruleTitle: 'Конкатенация данных в SQL-запросе',
-        file: 'src/main/java/app/UserRepository.java',
-        line: 42,
-        category: 'Безопасность',
-        llmVerified: true,
-        llmConfidence: 92,
-        message: 'Значение из запроса вставляется в SQL напрямую: возможна SQL-инъекция.',
-        howFix: 'Использовать PreparedStatement с параметром ? вместо конкатенации строки.',
-        lines: [
-          { num: 37, text: 'public User findById(String id) throws SQLException {', isError: false },
-          { num: 38, text: '    try (Connection conn = dataSource.getConnection();', isError: false },
-          { num: 39, text: '         Statement statement = conn.createStatement()) {', isError: false },
-          { num: 40, text: '        ', isError: false },
-          { num: 41, text: '        // id приходит из параметра запроса /users/{id}', isError: false },
-          { num: 42, text: '        statement.executeQuery("SELECT * FROM users WHERE id = " + id);', isError: true },
-          { num: 43, text: '        if (!rs.next()) {', isError: false },
-          { num: 44, text: '            throw new NotFoundException("User " + id);', isError: false },
-          { num: 45, text: '        }', isError: false },
-          { num: 46, text: '        return mapUser(rs);', isError: false },
-          { num: 47, text: '    }', isError: false }
-        ],
-        diffRemoved: [
-          'Statement statement = conn.createStatement();',
-          'statement.executeQuery("SELECT * FROM users WHERE id = " + id);'
-        ],
-        diffAdded: [
-          'PreparedStatement ps = conn.prepareStatement("SELECT * FROM users WHERE id = ?");',
-          'ps.setString(1, id);',
-          'ResultSet rs = ps.executeQuery();'
-        ]
-      },
-      {
-        id: 2,
-        severity: 'HIGH',
-        rule: 'SEC-001',
-        ruleTitle: 'Секреты в коде и токены в браузерном хранилище',
-        file: 'src/main/java/app/JwtConfig.java',
-        line: 14,
-        category: 'Безопасность',
-        llmVerified: true,
-        llmConfidence: 88,
-        message: 'JWT-секрет записан в коде строкой.',
-        howFix: 'Вынесите секретные ключи в переменные окружения (Environment Variables) или секретный менеджер.',
-        lines: [
-          { num: 11, text: '@Configuration', isError: false },
-          { num: 12, text: 'public class JwtConfig {', isError: false },
-          { num: 13, text: '    // Хранение секрета в открытом виде небезопасно', isError: false },
-          { num: 14, text: '    private static final String SECRET = "super_secret_jwt_key_12345";', isError: true },
-          { num: 15, text: '    public String getSecret() { return SECRET; }', isError: false },
-          { num: 16, text: '}', isError: false }
-        ],
-        diffRemoved: [
-          'private static final String SECRET = "super_secret_jwt_key_12345";'
-        ],
-        diffAdded: [
-          '@Value("${jwt.secret}")',
-          'private String secret;'
-        ]
-      },
-      {
-        id: 3,
-        severity: 'HIGH',
-        rule: 'SEC-004',
-        ruleTitle: 'XSS через небезопасный вывод HTML',
-        file: 'src/main/components/CommentView.tsx',
-        line: 27,
-        category: 'Безопасность',
-        llmVerified: true,
-        llmConfidence: 95,
-        message: 'Текст комментария выводится как HTML без очистки.',
-        howFix: 'Используйте библиотеку DOMPurify для очистки HTML перед выводом.',
-        lines: [
-          { num: 24, text: 'export const CommentView = ({ comment }: Props) => {', isError: false },
-          { num: 25, text: '  return (', isError: false },
-          { num: 26, text: '    <div class="comment-box">', isError: false },
-          { num: 27, text: '      <div dangerouslySetInnerHTML={{ __html: comment.text }} />', isError: true },
-          { num: 28, text: '    </div>', isError: false },
-          { num: 29, text: '  );', isError: false },
-          { num: 30, text: '};', isError: false }
-        ],
-        diffRemoved: [
-          '<div dangerouslySetInnerHTML={{ __html: comment.text }} />'
-        ],
-        diffAdded: [
-          '<div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(comment.text) }} />'
-        ]
-      },
-      {
-        id: 4,
-        severity: 'MEDIUM',
-        rule: 'PERF-001',
-        ruleTitle: 'Запрос к базе данных внутри цикла',
-        file: 'src/main/java/app/OrderService.java',
-        line: 88,
-        category: 'Производительность',
-        llmVerified: true,
-        llmConfidence: 91,
-        message: 'Для каждого заказа выполняется отдельный запрос к БД.',
-        howFix: 'Используйте пакетную выборку (batch query или оператор IN) до входа в цикл.',
-        lines: [
-          { num: 85, text: 'for (Long orderId : orderIds) {', isError: false },
-          { num: 86, text: '    // N+1 вызовов базы данных', isError: false },
-          { num: 87, text: '    Order order = orderRepository.findById(orderId);', isError: true },
-          { num: 88, text: '    processOrder(order);', isError: false },
-          { num: 89, text: '}', isError: false }
-        ],
-        diffRemoved: [
-          'for (Long orderId : orderIds) {',
-          '    Order order = orderRepository.findById(orderId);'
-        ],
-        diffAdded: [
-          'List<Order> orders = orderRepository.findAllByIdIn(orderIds);',
-          'for (Order order : orders) {'
-        ]
-      },
-      {
-        id: 5,
-        severity: 'MEDIUM',
-        rule: 'REL-004',
-        ruleTitle: 'Подписки и эффекты без очистки',
-        file: 'src/main/components/orders.component.ts',
-        line: 35,
-        category: 'Надёжность',
-        llmVerified: true,
-        llmConfidence: 85,
-        message: 'Подписка на interval не отменяется при уничтожении компонента.',
-        howFix: 'Сохраняйте Subscription и отписывайтесь в ngOnDestroy или используйте takeUntilDestroyed().',
-        lines: [
-          { num: 33, text: 'ngOnInit() {', isError: false },
-          { num: 34, text: '  // Подписка остается активной вечно', isError: false },
-          { num: 35, text: '  interval(1000).subscribe(val => this.updateData(val));', isError: true },
-          { num: 36, text: '}', isError: false }
-        ],
-        diffRemoved: [
-          'interval(1000).subscribe(val => this.updateData(val));'
-        ],
-        diffAdded: [
-          'interval(1000).pipe(takeUntilDestroyed()).subscribe(val => this.updateData(val));'
-        ]
-      },
-      {
-        id: 6,
-        severity: 'LOW',
-        rule: 'MNT-001',
-        ruleTitle: 'Высокая цикломатическая сложность',
-        file: 'src/main/java/app/PricingService.java',
-        line: 120,
-        category: 'Сопровождаемость',
-        llmVerified: true,
-        llmConfidence: 78,
-        message: 'Сложность метода calculate — 13 при пороге 10.',
-        howFix: 'Разбейте метод на несколько вспомогательных функций.',
-        lines: [
-          { num: 118, text: 'public double calculatePrice(Order order, User user) {', isError: false },
-          { num: 119, text: '    // Слишком много вложенных условий if/else', isError: false },
-          { num: 120, text: '    if (user.isVip()) { if (order.isBulk()) { ... } }', isError: true },
-          { num: 121, text: '    return finalPrice;', isError: false },
-          { num: 122, text: '}', isError: false }
-        ],
-        diffRemoved: [
-          'if (user.isVip()) { if (order.isBulk()) { ... } }'
-        ],
-        diffAdded: [
-          'DiscountStrategy strategy = discountFactory.getStrategy(user, order);',
-          'return strategy.apply(order.getBasePrice());'
-        ]
-      }
-    ];
+  // 7. Анализ и отчёт — формат «3. API». Пока имитация (ReportMock, report-mock.js) — заменить на
+  // POST /api/v1/analyses, GET /api/v1/analyses/{id}, POST /api/v1/analyses/{id}/cancel, GET /api/v1/analyses/{id}/findings,
+  // GET /api/v1/findings/{id}, GET /api/v1/analyses/{id}/report.json и GET /api/v1/projects/{id},
+  // когда методы появятся в core. null — ответ 404.
+  async startAnalysis(body) {
+    return ReportMock.start(body);
+  },
+
+  async getAnalysis(analysisId) {
+    return ReportMock.getAnalysis(analysisId);
+  },
+
+  // POST /analyses/{id}/cancel — возвращает анализ с новым статусом
+  async cancelAnalysis(analysisId) {
+    return ReportMock.cancel(analysisId);
+  },
+
+  // params: severity (массив), category, rule_id, file, include_suppressed, sort, page, page_size
+  async getFindings(analysisId, params) {
+    return ReportMock.getFindings(analysisId, params);
+  },
+
+  async getFinding(findingId) {
+    return ReportMock.getFinding(findingId);
+  },
+
+  async getReportJson(analysisId) {
+    return ReportMock.getReport(analysisId);
+  },
+
+  async getProject(projectId) {
+    return ReportMock.getProject(projectId);
+  },
+
+  // Названия правил для отчёта: из каталога (GET /rules) с запасным списком спецификации
+  async getRuleTitles() {
+    const { items } = await this.getRules();
+    return { ...ReportMock.ruleTitles(), ...Object.fromEntries(items.map(rule => [rule.id, rule.title])) };
   },
 
   downloadFile(filename, text) {

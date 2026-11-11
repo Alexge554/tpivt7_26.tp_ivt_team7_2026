@@ -263,180 +263,155 @@
       </div>
     </section>
 
-    <!-- СТРАНИЦА 2: АНАЛИЗ (Экран ожидания) -->
+    <!-- СТРАНИЦА 2: АНАЛИЗ (#/analyses/:id, пока анализ идёт) — макет «02 Анализ» без шкалы шагов и полосы прогресса;
+         состояния рисует AnalysisPage -->
     <section class="page-view hidden" id="view-analysis">
-      <div class="back-link" id="cancel-to-new-check">← Новая проверка</div>
-      
-      <div class="page-header">
-        <h1>Анализ</h1>
-        <p class="subtitle" id="analysis-subtitle">Проект shop-backend · PR #128 · статические проверки, 23 правила · запущен 05.10.2026 14:30</p>
+      <div class="analysis-page">
+        <div class="analysis-head">
+          <a href="#" class="analysis-back-link" id="cancel-to-new-check">← Новая проверка</a>
+          <h1 class="analysis-title">Анализ</h1>
+          <p class="analysis-subtitle" id="analysis-subtitle"></p>
+        </div>
+
+        <!-- Панель «Идёт анализ» -->
+        <section class="analysis-card" aria-live="polite">
+          <div class="analysis-card-header">
+            <div class="analysis-status">
+              <svg class="analysis-spinner" id="analysis-spinner" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="#DCEFEB" stroke-width="3"></circle><path d="M12 3a9 9 0 019 9" stroke="#1E5E56" stroke-width="3" stroke-linecap="round"></path></svg>
+              <span class="analysis-status-title" id="analysis-status-title">Идёт анализ</span>
+            </div>
+            <button type="button" class="analysis-btn analysis-btn-danger" id="cancel-analysis-btn">Отменить анализ</button>
+            <button type="button" class="analysis-btn analysis-btn-primary hidden" id="analysis-new-check-btn">Новая проверка</button>
+            <button type="button" class="analysis-btn analysis-btn-primary hidden" id="analysis-restart-btn">Запустить снова</button>
+          </div>
+
+          <!-- Текущий этап и счётчик файлов -->
+          <div class="analysis-stage" id="analysis-stage">
+            <span class="analysis-stage-title" id="current-stage-title"></span>
+            <span class="analysis-stage-count" id="progress-files-count"></span>
+          </div>
+
+          <p class="analysis-notice" id="analysis-notice">Страница обновляется сама. Её можно закрыть и открыть позже по ссылке — анализ продолжится.</p>
+        </section>
       </div>
 
-      <div class="card">
-        <div class="analysis-card-header">
-          <div class="status-title">
-            <span class="loading-spinner"></span> Идёт анализ
-          </div>
-          <button class="danger-outline-btn" id="cancel-analysis-btn">Отменить анализ</button>
+      <!-- Подтверждение отмены -->
+      <dialog class="analysis-dialog" id="cancel-analysis-dialog" aria-labelledby="cancel-analysis-dialog-title">
+        <p class="analysis-dialog-title" id="cancel-analysis-dialog-title">Отменить анализ? Результаты не сохранятся</p>
+        <div class="analysis-dialog-actions">
+          <button type="button" class="analysis-btn" id="cancel-analysis-dismiss">Не отменять</button>
+          <button type="button" class="analysis-btn analysis-btn-danger" id="cancel-analysis-confirm">Отменить анализ</button>
         </div>
-
-        <div class="stepper-container">
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">В очереди</div>
-          </div>
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">Получение кода</div>
-          </div>
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">Разбор</div>
-          </div>
-          <div class="step active" id="step-rules">
-            <div class="step-icon">◎</div>
-            <div class="step-label">Правила</div>
-          </div>
-          <div class="step" id="step-report">
-            <div class="step-icon">5</div>
-            <div class="step-label">Отчёт</div>
-          </div>
-        </div>
-
-        <div class="progress-section">
-          <div class="progress-header">
-            <strong id="current-stage-title">Этап «Правила»</strong>
-            <span id="progress-files-count">Обработано 87 из 120 файлов</span>
-          </div>
-          <div class="progress-bar-bg">
-            <div class="progress-bar-fill" id="progress-fill" style="width: 72%;"></div>
-          </div>
-        </div>
-
-        <div class="info-notice-box">
-          Страница обновляется сама. Её можно закрыть и открыть позже по ссылке — анализ продолжится.
-        </div>
-      </div>
+      </dialog>
     </section>
 
-    <!-- СТРАНИЦА 3: ОТЧЁТ (Результаты) -->
+    <!-- СТРАНИЦА 3: ОТЧЁТ (#/analyses/:id) — макет «03 Отчёт»; данные и состояния рисует ReportPage -->
     <section class="page-view hidden" id="view-report">
-      <div class="back-link" id="report-back-btn">← Новая проверка</div>
-
-      <div class="page-header-row">
-        <div>
-          <h1>Отчёт</h1>
-          <p class="subtitle" id="report-meta-info">Проект shop-backend · 05.10.2026 14:31 · анализ занял 1 мин 38 с</p>
-        </div>
-        <div class="header-buttons">
-          <button class="secondary-btn" id="export-json-btn">Скачать JSON</button>
-        </div>
-      </div>
-
-      <div class="card stats-panel">
-        <div class="stats-grid">
-          <div class="stat-card total">
-            <div class="stat-num" id="stat-total">6</div>
-            <div class="stat-label">Всего замечаний</div>
+      <div class="report-page">
+        <div class="report-head">
+          <div class="report-head-main">
+            <a href="#" class="report-back-link" id="report-back-btn">← Новая проверка</a>
+            <h1 class="report-title">Отчёт</h1>
+            <p class="report-meta" id="report-meta-info"></p>
           </div>
-          <div class="stat-card critical">
-            <div class="stat-num">1</div>
-            <div class="stat-label">CRITICAL</div>
-          </div>
-          <div class="stat-card high">
-            <div class="stat-num">2</div>
-            <div class="stat-label">HIGH</div>
-          </div>
-          <div class="stat-card medium">
-            <div class="stat-num">2</div>
-            <div class="stat-label">MEDIUM</div>
-          </div>
-          <div class="stat-card low">
-            <div class="stat-num">1</div>
-            <div class="stat-label">LOW</div>
-          </div>
-          <div class="stat-card info">
-            <div class="stat-num">0</div>
-            <div class="stat-label">INFO</div>
+          <div class="report-head-actions" id="report-head-actions">
+            <button type="button" class="report-btn" id="export-json-btn">Скачать JSON</button>
           </div>
         </div>
 
-        <div class="summary-details">
-          <span>Безопасность: 3</span>
-          <span>Надёжность: 1</span>
-          <span>Производительность: 1</span>
-          <span>Сопровождаемость: 1</span>
-          <span class="muted">Проверено 118 файлов, пропущено 2 · <a href="#" class="link-more-green" id="show-skipped-btn">показать пропущенные</a></span>
+        <div class="report-content" id="report-content">
+          <!-- Сводка: всего, счётчики серьёзности (клик фильтрует список), категории, файлы, «Не проверялись» -->
+          <section class="report-card" id="report-summary-card">
+            <div class="stats-grid report-stats" id="report-stats"></div>
+            <div class="report-summary-line" id="report-summary-line"></div>
+            <ul class="report-skipped-list hidden" id="report-skipped-list"></ul>
+            <div class="report-warning hidden" role="note" id="report-warning-banner"></div>
+          </section>
+
+          <!-- Состояние «замечаний нет» -->
+          <section class="report-card report-empty hidden" id="report-no-findings">
+            <p class="report-empty-title">Замечаний не найдено</p>
+          </section>
+
+          <!-- Фильтры и список замечаний -->
+          <section class="report-card" id="report-findings-card">
+            <div class="report-filters">
+              <div class="report-filter report-filter-severity">
+                <span class="report-filter-label" id="filter-severity-label">Серьёзность</span>
+                <div class="report-multiselect">
+                  <button type="button" class="report-select report-multiselect-trigger" id="filter-severity"
+                          aria-haspopup="listbox" aria-expanded="false" aria-labelledby="filter-severity-label filter-severity">Все</button>
+                  <div class="report-multiselect-menu hidden" id="filter-severity-menu" role="listbox" aria-multiselectable="true" aria-labelledby="filter-severity-label"></div>
+                </div>
+              </div>
+              <label class="report-filter">Категория
+                <select class="report-select" id="filter-category">
+                  <option value="all">Все</option>
+                  <option value="Security">Безопасность</option>
+                  <option value="Reliability">Надёжность</option>
+                  <option value="Performance">Производительность</option>
+                  <option value="Maintainability">Сопровождаемость</option>
+                </select>
+              </label>
+              <label class="report-filter">Правило
+                <select class="report-select" id="filter-rule">
+                  <option value="all">Все</option>
+                </select>
+              </label>
+              <label class="report-filter report-filter-wide">Файл
+                <input type="search" class="report-input" id="filter-path-input" placeholder="Часть пути, например OrderService">
+              </label>
+              <label class="report-filter">Сортировка
+                <select class="report-select" id="filter-sort">
+                  <option value="severity">По серьёзности</option>
+                  <option value="file">По файлу</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="report-filter-row">
+              <label class="report-checkbox"><input type="checkbox" id="filter-suppressed"> <span>Показать подавленные</span></label>
+              <button type="button" class="report-btn report-btn-small" id="reset-filters-btn">Сбросить фильтры</button>
+            </div>
+
+            <p class="report-hint">Строка замечания целиком кликабельна: щелчок по строке, тексту замечания или «Открыть» открывает карточку замечания в боковой панели справа (отчёт остаётся под ней). ID правила ведёт на страницу правила.</p>
+
+            <div class="report-table-wrapper" id="report-table-wrapper">
+              <table class="report-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Серьёзность</th>
+                    <th scope="col">Правило</th>
+                    <th scope="col">Файл и строка</th>
+                    <th scope="col">Замечание</th>
+                    <th scope="col"><span class="visually-hidden">Действие</span></th>
+                  </tr>
+                </thead>
+                <tbody id="report-table-body"></tbody>
+              </table>
+            </div>
+
+            <!-- Состояние «по фильтрам ничего не найдено» -->
+            <div class="report-filter-empty hidden" id="report-filter-empty">
+              <p>Нет замечаний по выбранным фильтрам</p>
+              <button type="button" class="report-btn report-btn-small" id="report-filter-empty-reset">Сбросить фильтры</button>
+            </div>
+
+            <!-- Постраничный вывод: по 50 замечаний -->
+            <div class="report-pager hidden" id="report-pager">
+              <button type="button" class="report-btn report-btn-small" id="report-page-prev">← Предыдущие</button>
+              <span class="report-pager-text" id="report-page-text"></span>
+              <button type="button" class="report-btn report-btn-small" id="report-page-next">Следующие →</button>
+            </div>
+
+            <p class="report-count" id="showing-count-label"></p>
+          </section>
         </div>
 
-        <div class="warning-banner hidden" id="report-warning-banner"></div>
-      </div>
-
-      <div class="card filter-card">
-        <div class="filters-grid">
-          <div class="filter-group">
-            <label>Серьёзность</label>
-            <select class="custom-select" id="filter-severity">
-              <option value="all">Все</option>
-              <option value="CRITICAL">CRITICAL</option>
-              <option value="HIGH">HIGH</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="LOW">LOW</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label>Категория</label>
-            <select class="custom-select" id="filter-category">
-              <option value="all">Все</option>
-              <option value="Безопасность">Безопасность</option>
-              <option value="Надёжность">Надёжность</option>
-              <option value="Производительность">Производительность</option>
-              <option value="Сопровождаемость">Сопровождаемость</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label>Правило</label>
-            <select class="custom-select" id="filter-rule">
-              <option value="all">Все</option>
-            </select>
-          </div>
-          <div class="filter-group wide">
-            <label>Файл</label>
-            <input type="text" id="filter-path-input" placeholder="Часть пути, например OrderService">
-          </div>
-          <div class="filter-group">
-            <label>Сортировка</label>
-            <select class="custom-select" id="filter-sort">
-              <option value="severity">По серьёзности</option>
-              <option value="file">По файлу</option>
-              <option value="rule">По правилу</option>
-              <option value="message">По замечанию</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="filter-checkboxes-row">
-          <label><input type="checkbox" id="filter-suppressed"> Показать подавленные</label>
-          <button class="text-btn" id="reset-filters-btn">Сбросить фильтры</button>
-        </div>
-
-        <p class="table-click-hint">Строка замечания целиком кликабельна: щелчок по строке, тексту замечания или «Открыть» открывает карточку замечания в боковой панели справа.</p>
-
-        <div class="table-wrapper">
-          <table class="report-table">
-            <thead>
-              <tr>
-                <th class="sortable" data-sort="severity" scope="col">Серьёзность</th>
-                <th class="sortable" data-sort="rule" scope="col">Правило</th>
-                <th class="sortable" data-sort="file" scope="col">Файл и строка</th>
-                <th class="sortable" data-sort="message" scope="col">Замечание</th>
-              </tr>
-            </thead>
-            <tbody id="report-table-body">
-            </tbody>
-          </table>
-        </div>
-        <div class="table-footer-count" id="showing-count-label">Показано 6 из 6 замечаний</div>
+        <!-- Состояние «анализ не найден или удалён» -->
+        <section class="report-card report-empty hidden" id="report-not-found">
+          <p class="report-empty-title">Анализ не найден или удалён: результаты хранятся 90 дней</p>
+        </section>
       </div>
     </section>
 
@@ -655,8 +630,11 @@
   <script src="js/core/base-page.js"></script>
   <script src="js/core/router.js"></script>
   <script src="js/core/rule-route.js"></script>
+  <script src="js/core/report-route.js"></script>
+  <script src="js/core/format.js"></script>
   <script src="js/config.js"></script>
   <script src="js/services/rules-catalog.js"></script>
+  <script src="js/services/report-mock.js"></script>
   <script src="js/services/api.js"></script>
   <script src="js/services/auth-store.js"></script>
   <script src="js/components/header.js"></script>
