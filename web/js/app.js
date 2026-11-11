@@ -28,30 +28,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   router.register('rulesCatalog', rulesCatalogPage);
   router.register('ruleDetail', ruleDetailPage);
 
-  // Сценарий: Новая проверка → Анализ → Отчёт (#/analyses/:id) → Замечание
-  let currentAnalysisId = null;
+  // Сценарий: Новая проверка → Анализ и Отчёт (один адрес #/analyses/:id) → Замечание.
+  // POST /analyses → 202 { id }; дальше страница анализа сама опрашивает статус (см. раздел 3а)
+  const startAnalysis = async (body) => {
+    const started = await Api.startAnalysis(body);
+    window.location.hash = ReportRoute.href(started.id);
+  };
 
-  newCheckPage.onStartCheck = async () => {
-    router.show('analysis');
-    analysisPage.start();
-    // POST /analyses: в settings.rules передаются только выключенные правила («3. API»)
+  newCheckPage.onStartCheck = () => {
+    // В settings.rules передаются только выключенные правила («3. API»)
     const disabled = newCheckPage.getDisabledRuleCodes();
-    const started = await Api.startAnalysis({
+    return startAnalysis({
       settings: { rules: Object.fromEntries(disabled.map(id => [id, { enabled: false }])) }
     });
-    currentAnalysisId = started.id;
-    reportPage.invalidate();
   };
 
-  analysisPage.onComplete = () => {
-    if (!currentAnalysisId) return;
-    const href = ReportRoute.href(currentAnalysisId);
-    if (window.location.hash === href) {
-      showReportRoute(ReportRoute.parse());
-    } else {
-      window.location.hash = href;
-    }
-  };
+  // «Запустить снова» после ошибки: тот же проект, Pull Request и правила
+  analysisPage.onRestart = (body) => startAnalysis(body);
 
   // --- Элементы экранов Гостя и Правил ---
   const viewGuestLogin = document.getElementById('view-guest-login');
@@ -90,7 +83,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (rulesRoute) {
         showRulesRoute(rulesRoute);
       } else if (reportRoute) {
-        showReportRoute(reportRoute);
+        showAnalysisRoute(reportRoute);
       } else if (onFlowPage) {
         router.show(router.current);
       } else if (viewNewCheck) {
@@ -220,19 +213,48 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.location.hash = RuleRoute.href(issue.rule);
   };
 
-  // 3а. Отчёт (#/analyses/:id?фильтры). Фильтры хранит адрес, поэтому ссылкой можно поделиться,
-  // а «Назад» в браузере возвращает отчёт с теми же фильтрами (в том числе со страницы правила)
+  // 3а. Анализ и отчёт — один адрес #/analyses/:id («Описание страниц», экраны 2–3): пока статус queued
+  // или running, показывается панель «Идёт анализ»; после completed та же страница показывает отчёт.
+  // Фильтры отчёта хранит адрес, поэтому ссылкой можно поделиться, а «Назад» возвращает те же фильтры
   const projectsNavBtn = document.getElementById('projects-dropdown-btn');
+  const isAnalysisPage = (name) => name === 'analysis' || name === 'report';
 
-  const showReportRoute = async (route) => {
-    document.body.classList.remove('rules-route');
-    // Анализ в проекте — активен пункт «Проекты» («Меню и навигация»)
-    setNavActive(projectsNavBtn);
+  const showReport = async (route) => {
     router.show('report');
     await reportPage.open(route);
   };
 
-  const leaveReport = () => {
+  const showAnalysisRoute = async (route) => {
+    document.body.classList.remove('rules-route');
+    // Анализ в проекте — активен пункт «Проекты» («Меню и навигация»)
+    setNavActive(projectsNavBtn);
+
+    const analysis = await Api.getAnalysis(route.analysisId);
+    // Пока ждали ответ, пользователь мог уйти на другой адрес
+    if (ReportRoute.parse()?.analysisId !== route.analysisId) return;
+
+    if (analysis && (analysis.status !== 'completed')) {
+      router.show('analysis');
+      await analysisPage.open(analysis);
+      return;
+    }
+    // completed — отчёт; анализа нет — отчёт покажет «Анализ не найден или удалён»
+    await showReport(route);
+  };
+
+  // Анализ завершился — на том же адресе без перезагрузки показываем отчёт
+  analysisPage.onComplete = (analysis) => {
+    const route = ReportRoute.parse();
+    if (route?.analysisId !== analysis.id) return;
+    reportPage.invalidate();
+    showReport(route);
+  };
+  analysisPage.onNotFound = () => {
+    const route = ReportRoute.parse();
+    if (route) showReport(route);
+  };
+
+  const leaveAnalysis = () => {
     detailPage.close();
     setNavActive(navNewCheckBtn);
     router.show('newCheck');
@@ -242,18 +264,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!auth.isLoggedIn) return;
     const route = ReportRoute.parse();
     if (route) {
-      showReportRoute(route);
-    } else if (router.current === 'report' && !RuleRoute.parse()) {
-      // «Назад» в браузере с отчёта
-      leaveReport();
+      showAnalysisRoute(route);
+    } else if (isAnalysisPage(router.current) && !RuleRoute.parse()) {
+      // «Назад» в браузере с анализа или отчёта
+      leaveAnalysis();
     }
   });
 
-  // «← Новая проверка» на отчёте: адрес отчёта убираем, «Назад» вернёт отчёт
-  reportPage.onBack = () => {
+  // «← Новая проверка» на анализе и отчёте: адрес убираем, «Назад» вернёт на него.
+  // Анализ при этом продолжается — страницу можно открыть позже по ссылке
+  const backToNewCheck = () => {
     history.pushState(null, '', window.location.pathname + window.location.search);
-    leaveReport();
+    leaveAnalysis();
   };
+  reportPage.onBack = backToNewCheck;
+  analysisPage.onBack = backToNewCheck;
 
   // 4. Выход из аккаунта (отзыв сессии на бэкенде + возврат на страницу гостя)
   const logoutBtn = document.getElementById('logout-btn');

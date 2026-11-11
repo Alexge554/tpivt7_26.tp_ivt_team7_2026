@@ -263,60 +263,46 @@
       </div>
     </section>
 
-    <!-- СТРАНИЦА 2: АНАЛИЗ (Экран ожидания) -->
+    <!-- СТРАНИЦА 2: АНАЛИЗ (#/analyses/:id, пока анализ идёт) — макет «02 Анализ» без шкалы шагов и полосы прогресса;
+         состояния рисует AnalysisPage -->
     <section class="page-view hidden" id="view-analysis">
-      <div class="back-link" id="cancel-to-new-check">← Новая проверка</div>
-      
-      <div class="page-header">
-        <h1>Анализ</h1>
-        <p class="subtitle" id="analysis-subtitle">Проект shop-backend · PR #128 · статические проверки, 23 правила · запущен 05.10.2026 14:30</p>
+      <div class="analysis-page">
+        <div class="analysis-head">
+          <a href="#" class="analysis-back-link" id="cancel-to-new-check">← Новая проверка</a>
+          <h1 class="analysis-title">Анализ</h1>
+          <p class="analysis-subtitle" id="analysis-subtitle"></p>
+        </div>
+
+        <!-- Панель «Идёт анализ» -->
+        <section class="analysis-card" aria-live="polite">
+          <div class="analysis-card-header">
+            <div class="analysis-status">
+              <svg class="analysis-spinner" id="analysis-spinner" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="#DCEFEB" stroke-width="3"></circle><path d="M12 3a9 9 0 019 9" stroke="#1E5E56" stroke-width="3" stroke-linecap="round"></path></svg>
+              <span class="analysis-status-title" id="analysis-status-title">Идёт анализ</span>
+            </div>
+            <button type="button" class="analysis-btn analysis-btn-danger" id="cancel-analysis-btn">Отменить анализ</button>
+            <button type="button" class="analysis-btn analysis-btn-primary hidden" id="analysis-new-check-btn">Новая проверка</button>
+            <button type="button" class="analysis-btn analysis-btn-primary hidden" id="analysis-restart-btn">Запустить снова</button>
+          </div>
+
+          <!-- Текущий этап и счётчик файлов -->
+          <div class="analysis-stage" id="analysis-stage">
+            <span class="analysis-stage-title" id="current-stage-title"></span>
+            <span class="analysis-stage-count" id="progress-files-count"></span>
+          </div>
+
+          <p class="analysis-notice" id="analysis-notice">Страница обновляется сама. Её можно закрыть и открыть позже по ссылке — анализ продолжится.</p>
+        </section>
       </div>
 
-      <div class="card">
-        <div class="analysis-card-header">
-          <div class="status-title">
-            <span class="loading-spinner"></span> Идёт анализ
-          </div>
-          <button class="danger-outline-btn" id="cancel-analysis-btn">Отменить анализ</button>
+      <!-- Подтверждение отмены -->
+      <dialog class="analysis-dialog" id="cancel-analysis-dialog" aria-labelledby="cancel-analysis-dialog-title">
+        <p class="analysis-dialog-title" id="cancel-analysis-dialog-title">Отменить анализ? Результаты не сохранятся</p>
+        <div class="analysis-dialog-actions">
+          <button type="button" class="analysis-btn" id="cancel-analysis-dismiss">Не отменять</button>
+          <button type="button" class="analysis-btn analysis-btn-danger" id="cancel-analysis-confirm">Отменить анализ</button>
         </div>
-
-        <div class="stepper-container">
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">В очереди</div>
-          </div>
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">Получение кода</div>
-          </div>
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">Разбор</div>
-          </div>
-          <div class="step active" id="step-rules">
-            <div class="step-icon">◎</div>
-            <div class="step-label">Правила</div>
-          </div>
-          <div class="step" id="step-report">
-            <div class="step-icon">5</div>
-            <div class="step-label">Отчёт</div>
-          </div>
-        </div>
-
-        <div class="progress-section">
-          <div class="progress-header">
-            <strong id="current-stage-title">Этап «Правила»</strong>
-            <span id="progress-files-count">Обработано 87 из 120 файлов</span>
-          </div>
-          <div class="progress-bar-bg">
-            <div class="progress-bar-fill" id="progress-fill" style="width: 72%;"></div>
-          </div>
-        </div>
-
-        <div class="info-notice-box">
-          Страница обновляется сама. Её можно закрыть и открыть позже по ссылке — анализ продолжится.
-        </div>
-      </div>
+      </dialog>
     </section>
 
     <!-- СТРАНИЦА 3: ОТЧЁТ (#/analyses/:id) — макет «03 Отчёт»; данные и состояния рисует ReportPage -->
@@ -645,6 +631,7 @@
   <script src="js/core/router.js"></script>
   <script src="js/core/rule-route.js"></script>
   <script src="js/core/report-route.js"></script>
+  <script src="js/core/format.js"></script>
   <script src="js/config.js"></script>
   <script src="js/services/rules-catalog.js"></script>
   <script src="js/services/report-mock.js"></script>
