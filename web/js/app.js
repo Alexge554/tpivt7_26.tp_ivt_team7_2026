@@ -28,15 +28,29 @@ document.addEventListener('DOMContentLoaded', async () => {
   router.register('rulesCatalog', rulesCatalogPage);
   router.register('ruleDetail', ruleDetailPage);
 
-  // Сценарий: Новая проверка → Анализ → Отчёт → Замечание
-  newCheckPage.onStartCheck = () => {
+  // Сценарий: Новая проверка → Анализ → Отчёт (#/analyses/:id) → Замечание
+  let currentAnalysisId = null;
+
+  newCheckPage.onStartCheck = async () => {
     router.show('analysis');
     analysisPage.start();
+    // POST /analyses: в settings.rules передаются только выключенные правила («3. API»)
+    const disabled = newCheckPage.getDisabledRuleCodes();
+    const started = await Api.startAnalysis({
+      settings: { rules: Object.fromEntries(disabled.map(id => [id, { enabled: false }])) }
+    });
+    currentAnalysisId = started.id;
+    reportPage.invalidate();
   };
 
   analysisPage.onComplete = () => {
-    reportPage.load(newCheckPage.getDisabledRuleCodes());
-    router.show('report');
+    if (!currentAnalysisId) return;
+    const href = ReportRoute.href(currentAnalysisId);
+    if (window.location.hash === href) {
+      showReportRoute(ReportRoute.parse());
+    } else {
+      window.location.hash = href;
+    }
   };
 
   // --- Элементы экранов Гостя и Правил ---
@@ -71,14 +85,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       const onFlowPage = router.current === 'analysis' || router.current === 'report';
       // Адрес #/rules или #/rules/:ruleId (например, правило открыто в новой вкладке)
       const rulesRoute = RuleRoute.parse();
+      // Адрес отчёта #/analyses/:id (ссылка на отчёт, перезагрузка страницы)
+      const reportRoute = ReportRoute.parse();
       if (rulesRoute) {
         showRulesRoute(rulesRoute);
+      } else if (reportRoute) {
+        showReportRoute(reportRoute);
       } else if (onFlowPage) {
         router.show(router.current);
       } else if (viewNewCheck) {
         viewNewCheck.classList.remove('hidden');
       }
-      if (navNewCheckBtn && !onFlowPage && !rulesRoute) navNewCheckBtn.classList.add('active');
+      if (navNewCheckBtn && !onFlowPage && !rulesRoute && !reportRoute) navNewCheckBtn.classList.add('active');
       if (guestLoginBtn) guestLoginBtn.style.display = 'none';
       document.getElementById('user-dropdown-wrapper')?.classList.remove('hidden');
       document.getElementById('projects-dropdown-wrapper')?.classList.remove('hidden');
@@ -172,11 +190,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // «Новая проверка» и логотип показывает Header; здесь только убираем адрес правила,
-  // чтобы перезагрузка не вернула на правило, а «Назад» — вернула
+  // «Новая проверка» и логотип показывает Header; здесь только убираем адрес правила или отчёта,
+  // чтобы перезагрузка не вернула на них, а «Назад» — вернула
   const clearRulesAddress = () => {
     document.body.classList.remove('rules-route');
-    if (!auth.isLoggedIn || !RuleRoute.parse()) return;
+    if (!auth.isLoggedIn || (!RuleRoute.parse() && !ReportRoute.parse())) return;
     rulesReturnTo = null;
     history.pushState(null, '', window.location.pathname + window.location.search);
     setNavActive(navNewCheckBtn);
@@ -200,6 +218,41 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!issue) return;
     rulesReturnTo = { page: router.current, issueIndex: detailPage.currentIndex };
     window.location.hash = RuleRoute.href(issue.rule);
+  };
+
+  // 3а. Отчёт (#/analyses/:id?фильтры). Фильтры хранит адрес, поэтому ссылкой можно поделиться,
+  // а «Назад» в браузере возвращает отчёт с теми же фильтрами (в том числе со страницы правила)
+  const projectsNavBtn = document.getElementById('projects-dropdown-btn');
+
+  const showReportRoute = async (route) => {
+    document.body.classList.remove('rules-route');
+    // Анализ в проекте — активен пункт «Проекты» («Меню и навигация»)
+    setNavActive(projectsNavBtn);
+    router.show('report');
+    await reportPage.open(route);
+  };
+
+  const leaveReport = () => {
+    detailPage.close();
+    setNavActive(navNewCheckBtn);
+    router.show('newCheck');
+  };
+
+  window.addEventListener('hashchange', () => {
+    if (!auth.isLoggedIn) return;
+    const route = ReportRoute.parse();
+    if (route) {
+      showReportRoute(route);
+    } else if (router.current === 'report' && !RuleRoute.parse()) {
+      // «Назад» в браузере с отчёта
+      leaveReport();
+    }
+  });
+
+  // «← Новая проверка» на отчёте: адрес отчёта убираем, «Назад» вернёт отчёт
+  reportPage.onBack = () => {
+    history.pushState(null, '', window.location.pathname + window.location.search);
+    leaveReport();
   };
 
   // 4. Выход из аккаунта (отзыв сессии на бэкенде + возврат на страницу гостя)

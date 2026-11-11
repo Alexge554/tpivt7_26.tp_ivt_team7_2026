@@ -1,159 +1,433 @@
-/* Страница «Отчёт»: статистика, фильтры, таблица */
+/* Страница «Отчёт» (#/analyses/:id) — по макету «03 Отчёт» */
 
-/* --- ЭКРАН 3: ОТЧЁТ --- */
-.page-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 20px;
+#view-report {
+  --report-text: #16201E;
+  --report-muted: #4A5654;
+  --report-border: #D5DDDB;
+  --report-accent: #1E5E56;
+  --report-accent-hover: #174A44;
+  --report-accent-bg: #DCEFEB;
+  --report-row-active: #EEF7F5;
+  --report-sans: 'IBM Plex Sans', 'Segoe UI', 'Helvetica Neue', sans-serif;
+  --report-mono: 'IBM Plex Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
-.header-buttons {
+/* В base.css шрифт задан через «*», поэтому переопределяем его у всех элементов страницы */
+#view-report,
+#view-report * {
+  font-family: var(--report-sans);
+}
+#view-report .report-file,
+#view-report .report-skipped-file {
+  font-family: var(--report-mono);
+}
+
+#view-report .report-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 8px 0 40px;
+  color: var(--report-text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+#view-report .report-content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+#view-report a { color: var(--report-accent); }
+#view-report a:hover { color: var(--report-accent-hover); }
+
+/* Шапка */
+#view-report .report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+#view-report .report-head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#view-report .report-back-link { font-size: 14px; }
+#view-report .report-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+#view-report .report-meta {
+  margin: 0;
+  color: var(--report-muted);
+  font-size: 15px;
+}
+#view-report .report-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Кнопки */
+#view-report .report-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--report-text);
+  border: 1px solid var(--report-border);
+}
+#view-report .report-btn:hover { background: #FFFFFF; }
+#view-report .report-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+#view-report .report-btn-small {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+/* Карточки */
+#view-report .report-card {
+  background: #FFFFFF;
+  border: 1px solid var(--report-border);
+  border-radius: 10px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Сводка: всего и счётчики серьёзности */
+#view-report .stats-grid {
+  display: grid;
+  /* В макете 150px при ширине 1200px; контейнер приложения 1000px — так шесть карточек остаются в один ряд */
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+#view-report .stat-card {
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+#view-report .stat-card.total { background: var(--report-accent-bg); }
+#view-report .stat-card.total .stat-num,
+#view-report .stat-card.total .stat-label { color: var(--report-accent); }
+#view-report button.stat-card {
+  background: #FFFFFF;
+  border: 1px solid var(--report-border);
+  border-top: 4px solid;
+  min-height: 76px;
+  cursor: pointer;
+  color: var(--report-text);
+}
+#view-report button.stat-card:hover { background: var(--report-row-active); }
+#view-report button.stat-card[aria-pressed="true"] {
+  background: var(--report-row-active);
+  box-shadow: inset 0 0 0 1px var(--report-accent);
+}
+#view-report .stat-num {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+#view-report .stat-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+#view-report button.stat-card .stat-label { letter-spacing: 0.03em; }
+/* Цвета серьёзности — UI-kit */
+#view-report .stat-card.critical { border-top-color: #8B1A1A; }
+#view-report .stat-card.critical .stat-label { color: #8B1A1A; }
+#view-report .stat-card.high { border-top-color: #B3261E; }
+#view-report .stat-card.high .stat-label { color: #B3261E; }
+#view-report .stat-card.medium { border-top-color: #9A4A00; }
+#view-report .stat-card.medium .stat-label { color: #9A4A00; }
+#view-report .stat-card.low { border-top-color: #1A5FB4; }
+#view-report .stat-card.low .stat-label { color: #1A5FB4; }
+#view-report .stat-card.info { border-top-color: #5F6368; }
+#view-report .stat-card.info .stat-label { color: #5F6368; }
+
+#view-report .report-summary-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 14px;
+  color: var(--report-muted);
+}
+#view-report .report-skipped-list {
+  margin: -8px 0 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--report-muted);
+}
+#view-report .report-skipped-file { font-size: 13px; }
+
+/* «Не проверялись» */
+#view-report .report-warning {
   display: flex;
   gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #FFF4E5;
+  color: #5C3300;
+  font-size: 14px;
 }
-
-.stats-panel {
-  padding: 16px;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.stat-card {
-  background-color: #fff;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius);
-  padding: 12px;
-  text-align: center;
-}
-
-.stat-card.total {
-  background-color: var(--primary-light);
-  border-color: #cde6df;
-}
-
-.stat-card.critical .stat-num { color: var(--critical); }
-.stat-card.high .stat-num { color: var(--high); }
-.stat-card.medium .stat-num { color: var(--medium); }
-.stat-card.low .stat-num { color: var(--low); }
-.stat-card.info .stat-num { color: var(--text-muted); }
-
-.stat-num {
-  font-size: 1.4rem;
-  font-weight: 700;
-}
-
-.stat-label {
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  font-weight: 600;
+#view-report .report-warning svg {
+  flex: none;
   margin-top: 2px;
 }
 
-.summary-details {
-  font-size: 0.85rem;
+/* Фильтры */
+#view-report .report-filters {
   display: flex;
-  gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.summary-details .muted {
-  color: var(--text-muted);
-}
-
-.warning-banner {
-  background-color: #fffbeb;
-  border: 1px solid #fef3c7;
-  color: var(--medium);
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  font-size: 0.82rem;
-  margin-bottom: 20px;
-}
-
-.filters-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
-  margin-bottom: 12px;
+  align-items: flex-end;
 }
-
-.filter-group.wide {
-  grid-column: span 1;
+#view-report .report-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 160px;
+  font-size: 13px;
+  color: var(--report-muted);
+  min-width: 0;
 }
+#view-report .report-filter-wide { flex: 2 1 220px; }
+#view-report .report-select,
+#view-report .report-input {
+  min-height: 44px;
+  border: 1px solid var(--report-border);
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: var(--report-text);
+  font-size: 14px;
+  width: 100%;
+}
+#view-report .report-select { padding: 0 10px; }
+#view-report .report-input { padding: 0 12px; }
 
-.filter-checkboxes-row {
+/* Серьёзность: выпадающий список с выбором нескольких значений, внешне как select */
+#view-report .report-multiselect { position: relative; }
+#view-report .report-multiselect-trigger {
+  text-align: left;
+  cursor: pointer;
+  padding-right: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #FFFFFF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2316201E' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+}
+#view-report .report-multiselect-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  z-index: 20;
+  background: #FFFFFF;
+  border: 1px solid var(--report-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgba(22, 32, 30, 0.12);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+}
+#view-report .report-multiselect-option {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  font-size: 0.85rem;
-  padding-bottom: 12px;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  color: var(--report-text);
+  cursor: pointer;
+}
+#view-report .report-multiselect-option:hover { background: var(--report-row-active); }
+
+#view-report input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--report-accent);
+  margin: 0;
 }
 
-.table-click-hint {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-}
-
-.issue-message-cell {
+#view-report .report-filter-row {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  font-size: 14px;
+}
+#view-report .report-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+#view-report #reset-filters-btn { margin-left: auto; }
+
+#view-report .report-hint,
+#view-report .report-count {
+  margin: 0;
+  color: var(--report-muted);
+  font-size: 14px;
 }
 
-.report-table tr.issue-row.selected {
-  background-color: #f0fdf4;
-  box-shadow: inset 3px 0 0 var(--primary);
+/* Таблица замечаний */
+#view-report .report-table-wrapper {
+  overflow-x: auto;
+  border: 1px solid var(--report-border);
+  border-radius: 8px;
 }
-
-.report-table {
+#view-report .report-table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 12px;
-  font-size: 0.88rem;
+  font-size: 14px;
+  min-width: 860px;
 }
-
-.report-table th, .report-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border-color);
+#view-report .report-table thead {
+  background: #F4F6F5;
   text-align: left;
 }
-
-.report-table th {
-  background-color: #f8fafc;
-  color: var(--text-muted);
+#view-report .report-table th {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--report-muted);
   font-weight: 600;
+  text-align: left;
 }
-
-.report-table th.sortable {
-  cursor: pointer;
-  user-select: none;
+#view-report .report-table td {
+  padding: 12px;
+  vertical-align: top;
 }
-
-.report-table th.sortable:hover {
-  color: var(--primary);
-}
-
-.report-table th.sort-active {
-  color: var(--primary);
-}
-
-.report-table tr:hover {
-  background-color: #f1f5f9;
+#view-report .report-table tbody tr {
+  border-top: 1px solid var(--report-border);
   cursor: pointer;
 }
+/* Строка под курсором и выбранная строка (карточка открыта) — как на макете */
+#view-report .report-table tbody tr:hover,
+#view-report .report-table tbody tr.selected {
+  background: var(--report-row-active);
+  box-shadow: inset 4px 0 0 var(--report-accent);
+}
+#view-report .report-table tbody tr:focus-visible {
+  outline: 2px solid var(--report-accent);
+  outline-offset: -2px;
+}
 
-.table-footer-count {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  margin-top: 10px;
+#view-report .report-severity {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #FFFFFF;
+  white-space: nowrap;
+}
+#view-report .report-severity-critical { background: #8B1A1A; }
+#view-report .report-severity-high { background: #B3261E; }
+#view-report .report-severity-medium { background: #9A4A00; }
+#view-report .report-severity-low { background: #1A5FB4; }
+#view-report .report-severity-info { background: #5F6368; }
+
+#view-report .report-rule-link {
+  font-weight: 600;
+  text-decoration: none;
+}
+#view-report .report-rule-link:hover { text-decoration: underline; }
+#view-report .report-rule-title {
+  font-size: 13px;
+  color: var(--report-muted);
+}
+#view-report .report-file {
+  font-size: 13px;
+  white-space: nowrap;
+}
+#view-report .report-message { min-width: 280px; }
+#view-report .report-message-link {
+  color: var(--report-text);
+  text-decoration: underline;
+  text-decoration-color: #B9C4C1;
+  text-underline-offset: 3px;
+}
+#view-report .report-open { text-align: right; }
+#view-report .report-open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  min-height: 32px;
+}
+
+/* Метка отметки пользователя */
+#view-report .report-feedback {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #EEF1F0;
+  color: var(--report-muted);
+}
+#view-report .report-feedback-fixed {
+  background: var(--report-accent-bg);
+  color: var(--report-accent);
+}
+
+/* Пустые состояния */
+#view-report .report-filter-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 16px;
+  border: 1px solid var(--report-border);
+  border-radius: 8px;
+  color: var(--report-muted);
+  font-size: 14px;
+}
+#view-report .report-filter-empty p { margin: 0; }
+#view-report .report-empty-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--report-text);
+}
+
+/* Постраничный вывод */
+#view-report .report-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--report-muted);
+}
+
+/* Текст только для экранного диктора */
+#view-report .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
