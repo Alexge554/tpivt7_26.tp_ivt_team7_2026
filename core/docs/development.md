@@ -55,13 +55,13 @@ GRANT USAGE, CREATE ON SCHEMA public TO autoreview_app;
 
 ## Конфигурация
 
-Базовые настройки находятся в [src/main/resources/application.properties](../src/main/resources/application.properties). Корневой `application.properties` содержит только поясняющие комментарии. Значения подключения и секреты передаются через окружение.
+Базовые настройки находятся в [src/main/resources/application.properties](../src/main/resources/application.properties). Корневой `application.properties` содержит только поясняющие комментарии. В текущем resources-файле заданы локальные значения подключения. Для своего окружения переопределяйте их стандартными SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME и SPRING_DATASOURCE_PASSWORD; переменные DB_* из старого .env.example напрямую приложением не читаются. Перед запуском переименуйте эти три ключа в своём .env. Секреты OAuth передаются через окружение.
 
 | Переменная | Значение |
 |---|---|
-| `DB_URL` | JDBC-адрес, например `jdbc:postgresql://localhost:5432/autoreview` |
-| `DB_USERNAME` | Техническая роль, например `autoreview_app` |
-| `DB_PASSWORD` | Пароль этой роли |
+| `SPRING_DATASOURCE_URL` | JDBC-адрес, например `jdbc:postgresql://localhost:5432/autoreview` |
+| `SPRING_DATASOURCE_USERNAME` | Техническая роль, например `autoreview_app` |
+| `SPRING_DATASOURCE_PASSWORD` | Пароль этой роли |
 | `GITHUB_CLIENT_ID` | Client ID GitHub OAuth App |
 | `GITHUB_CLIENT_SECRET` | Client secret GitHub OAuth App |
 
@@ -110,9 +110,9 @@ Copy-Item -LiteralPath .env.example -Destination .env
 Windows PowerShell:
 
 ```powershell
-$env:DB_URL = 'jdbc:postgresql://localhost:5432/autoreview'
-$env:DB_USERNAME = 'autoreview_app'
-$env:DB_PASSWORD = 'replace_me'
+$env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://localhost:5432/autoreview'
+$env:SPRING_DATASOURCE_USERNAME = 'autoreview_app'
+$env:SPRING_DATASOURCE_PASSWORD = 'replace_me'
 $env:GITHUB_CLIENT_ID = 'replace_me'
 $env:GITHUB_CLIENT_SECRET = 'replace_me'
 $env:SESSION_COOKIE_SECURE = 'false'
@@ -124,9 +124,9 @@ $env:LOGIN_FAILURE_URL = '/login?error'
 Git Bash / Linux / macOS:
 
 ```bash
-export DB_URL='jdbc:postgresql://localhost:5432/autoreview'
-export DB_USERNAME='autoreview_app'
-export DB_PASSWORD='replace_me'
+export SPRING_DATASOURCE_URL='jdbc:postgresql://localhost:5432/autoreview'
+export SPRING_DATASOURCE_USERNAME='autoreview_app'
+export SPRING_DATASOURCE_PASSWORD='replace_me'
 export GITHUB_CLIENT_ID='replace_me'
 export GITHUB_CLIENT_SECRET='replace_me'
 export SESSION_COOKIE_SECURE='false'
