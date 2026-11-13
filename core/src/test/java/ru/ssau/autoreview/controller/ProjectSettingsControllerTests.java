@@ -78,6 +78,9 @@ class ProjectSettingsControllerTests {
     private ProjectSettingsService projectSettingsService;
 
     @MockitoBean
+    private ru.ssau.autoreview.service.CheckSettingsService checkSettingsService;
+
+    @MockitoBean
     private ProjectRepository projectRepository;
 
     @MockitoBean
@@ -305,6 +308,58 @@ class ProjectSettingsControllerTests {
                 .andExpect(jsonPath("$.error.details.fields[0].code").value("invalid_type"));
 
         verifyNoInteractions(projectSettingsService);
+    }
+
+    @Test
+    void checkCategoriesRequireLogin() throws Exception {
+        mvc.perform(get("/api/v1/projects/{id}/check-settings", PROJECT_ID))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(checkSettingsService);
+    }
+
+    @Test
+    void checkCategoriesRejectEmptySelectionAndRequireCsrf() throws Exception {
+        activeSession();
+        mvc.perform(put("/api/v1/projects/{id}/check-settings", PROJECT_ID)
+                        .cookie(sessionCookie()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categories\":[\"Security\"]}"))
+                .andExpect(status().isForbidden());
+        var csrf = fetchCsrf();
+        mvc.perform(put("/api/v1/projects/{id}/check-settings", PROJECT_ID)
+                        .cookie(sessionCookie(), csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"categories\":[]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.details.fields[0].path").value("categories"));
+        verifyNoInteractions(checkSettingsService);
+    }
+
+    @Test
+    void checkCategoriesSaveReturnsLaunchSettings() throws Exception {
+        activeSession();
+        var csrf = fetchCsrf();
+        var categories = java.util.Set.of(ru.ssau.autoreview.entity.enums.RuleCategory.Security);
+        when(checkSettingsService.save(PROJECT_ID, CURRENT_USER_ID, categories)).thenReturn(
+                new ru.ssau.autoreview.service.CheckSettingsService.Response(List.of(),
+                        Map.of("rules", Map.of("REL-001", Map.of("enabled", false))), "Рекомендация"));
+        mvc.perform(put("/api/v1/projects/{id}/check-settings", PROJECT_ID)
+                        .cookie(sessionCookie(), csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"categories\":[\"Security\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.settings.rules.REL-001.enabled").value(false));
+        verify(checkSettingsService).save(PROJECT_ID, CURRENT_USER_ID, categories);
+    }
+
+    @Test
+    void checkCategoriesStorageFailureIsRetryableAndDoesNotLeakDetails() throws Exception {
+        activeSession();
+        when(checkSettingsService.get(PROJECT_ID, CURRENT_USER_ID)).thenThrow(
+                new org.springframework.dao.DataAccessResourceFailureException("private connection details"));
+        mvc.perform(get("/api/v1/projects/{id}/check-settings", PROJECT_ID).cookie(sessionCookie()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("storage_unavailable"))
+                .andExpect(jsonPath("$.error.message").value(
+                        "Не удалось получить или сохранить настройки. Повторите попытку позже."));
     }
 
     private void activeSession() {
