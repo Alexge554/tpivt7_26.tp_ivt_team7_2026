@@ -44,27 +44,18 @@ class NewCheckPage extends BasePage {
     this.prOptionsHtml = this.prSelect?.innerHTML ?? '';
     this.prHintDefault = this.prHint?.textContent ?? '';
 
-    // Текущая загрузка настроек: ответ устаревшего запроса не должен перерисовать панель
-    this.settingsRequestId = 0;
-    this.wasLoggedIn = false;
-
     this.bindProjectEvents();
     this.bindFileEvents();
     this.bindRuleEvents();
     this.bindLlmEvents();
     this.bindStartEvents();
     this.auth.subscribe(() => this.renderAuthState());
-    // Настройки требуют сессии, поэтому грузим их после проверки входа, а не сразу
-    this.renderAuthState();
+    this.loadSettings();
   }
 
   // --- Проект и Pull Request ---
   bindProjectEvents() {
-    this.projectSelect?.addEventListener('change', () => {
-      this.renderProjectState();
-      // Настройки принадлежат проекту: при его смене перечитываем их с бэкенда
-      if (this.auth.isLoggedIn) this.loadSettings();
-    });
+    this.projectSelect?.addEventListener('change', () => this.renderProjectState());
     this.renderProjectState();
   }
 
@@ -197,57 +188,24 @@ class NewCheckPage extends BasePage {
     });
   }
 
-  // Загрузка настроек с бэкенда. Для проекта с настоящим UUID — его сохранённый профиль
-  // (GET /check-settings), иначе — значения по умолчанию из каталога правил.
   async loadSettings() {
-    const requestId = ++this.settingsRequestId;
-
     this.settingsLoading.classList.remove('hidden');
     this.settingsError.classList.add('hidden');
     this.totalRulesBadge.classList.add('hidden');
-    this.settingsNoneSelected.classList.add('hidden');
     this.categoriesList.innerHTML = '';
     this.setSettingsAvailable(false);
 
     try {
-      const settings = await Api.getCheckSettings(this.selectedProjectId());
-      // Пока ждали ответ, пользователь сменил проект или вышел из аккаунта
-      if (requestId !== this.settingsRequestId) return;
+      const settings = await Api.getCheckSettings();
       if (!settings?.categories?.length) throw new Error('Список категорий пуст');
       this.renderCategories(settings.categories);
       this.setSettingsAvailable(true);
     } catch (err) {
-      if (requestId !== this.settingsRequestId) return;
       console.error('Не удалось загрузить настройки проверки:', err);
       this.settingsError.classList.remove('hidden');
     } finally {
-      if (requestId === this.settingsRequestId) this.settingsLoading.classList.add('hidden');
+      this.settingsLoading.classList.add('hidden');
     }
-  }
-
-  // UUID своего проекта: из data-project-id варианта списка, значения select
-  // или параметра ?project= (пока список проектов в вебе демонстрационный).
-  selectedProjectId() {
-    const option = this.projectSelect?.selectedOptions?.[0];
-    const candidates = [
-      option?.dataset?.projectId,
-      this.projectSelect?.value,
-      new URLSearchParams(window.location.search).get('project')
-    ];
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    return candidates.find(value => uuid.test(value ?? '')) ?? null;
-  }
-
-  // Выход из аккаунта: настройки проекта больше не показываем
-  resetSettings() {
-    this.settingsRequestId++;
-    this.categoriesList.innerHTML = '';
-    this.settingsLoading.classList.add('hidden');
-    this.settingsError.classList.add('hidden');
-    this.totalRulesBadge.classList.add('hidden');
-    this.settingsNoneSelected.classList.add('hidden');
-    this.setSettingsAvailable(false);
-    if (this.staticCheckMeta) this.staticCheckMeta.textContent = '';
   }
 
   // Кнопки сохранения/экспорта настроек имеют смысл, только когда настройки загружены
@@ -406,18 +364,12 @@ class NewCheckPage extends BasePage {
     if (loggedIn) {
       if (this.startCheckBtn) this.startCheckBtn.textContent = 'Запустить проверку';
       if (this.noFilesHint) this.noFilesHint.textContent = 'Добавьте файлы, чтобы запустить проверку';
-      // Сессия появилась — подтягиваем настройки проекта с бэкенда
-      if (!this.wasLoggedIn) this.loadSettings();
     } else {
       if (this.startCheckBtn) {
         this.startCheckBtn.textContent = 'Войти и запустить проверку';
         this.startCheckBtn.disabled = false;
       }
       if (this.noFilesHint) this.noFilesHint.textContent = 'Войдите и добавьте файлы, чтобы запустить проверку';
-      // Без сессии настройки проекта недоступны
-      if (this.wasLoggedIn) this.resetSettings();
     }
-
-    this.wasLoggedIn = loggedIn;
   }
 }
