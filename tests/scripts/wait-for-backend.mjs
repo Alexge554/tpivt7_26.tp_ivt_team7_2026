@@ -19,14 +19,15 @@ const startedAt = Date.now();
 
 async function isReady() {
   try {
-    const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(3_000) });
+    // /health возвращает 503, пока очередь и сервис типов не настроены.
+    const response = await fetch(`${origin}/api/v1/config`, { signal: AbortSignal.timeout(3_000) });
     return response.ok;
   } catch {
     return false;
   }
 }
 
-process.stdout.write(`Ожидаю backend ${origin}/health ...\n`);
+process.stdout.write(`Ожидаю backend ${origin}/api/v1/config ...\n`);
 
 while (Date.now() - startedAt < timeoutMs) {
   if (await isReady()) {

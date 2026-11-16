@@ -16,37 +16,11 @@ if (envResult.error) {
 
 const env = (name: string, fallback: string): string => process.env[name] ?? fallback;
 
-/** Число из окружения: значение обязано быть конечным числом, иначе — понятная ошибка */
-const num = (name: string, fallback: number): number => {
-  const raw = process.env[name];
-  if (raw === undefined) return fallback;
-  const value = Number(raw);
-  if (!Number.isFinite(value)) {
-    throw new Error("[config] " + name + "=\"" + raw + "\" не является числом — исправьте .env");
-  }
-  return value;
-};
-
-/** Лимит поля: положительное целое, min <= max. Некорректная конфигурация — ошибка, а не молчаливый fallback */
-const limit = (minName: string, maxName: string, minFallback: number, maxFallback: number) => {
-  const min = num(minName, minFallback);
-  const max = num(maxName, maxFallback);
-  for (const pair of [[minName, min], [maxName, max]] as const) {
-    const valueName = pair[0]; const value = pair[1];
-    if (!Number.isInteger(value) || value <= 0) {
-      throw new Error("[config] " + valueName + "=" + value + " должно быть положительным целым");
-    }
-  }
-  if (min > max) {
-    throw new Error("[config] " + minName + "=" + min + " больше " + maxName + "=" + max + " — проверьте .env");
-  }
-  return { min: min, max: max };
-};
-
 /**
  * JDBC- или PostgreSQL-URL → параметры подключения.
- * API-тесты готовят сессию напрямую в БД: вход через GitHub OAuth в тестах не воспроизвести
- * (нужны реальный аккаунт и сеть), а без действующей сессии половину контракта не проверить.
+ * Тесты (API и E2E) готовят сессию напрямую в БД: вход через GitHub OAuth в автотесте
+ * не воспроизвести (нужны реальный аккаунт и сеть), а без действующей сессии
+ * половину контракта и интерфейса не проверить.
  */
 function database(raw: string): { host: string; port: number; name: string } {
   const normalized = raw.trim().replace(/^jdbc:/, '');
@@ -93,7 +67,8 @@ export const config = {
 
   // Доступ к БД для подготовки сессий. Адрес — тот, что виден с машины тестов
   // (для docker compose это localhost:5432, а не docker-хост db).
-  // Значения по умолчанию совпадают с docker-compose.yml (только для локальной разработки).
+  // Роль и пароль должны совпадать с настройками запущенного backend
+  // (core/docs/development.md); docker compose создаёт своего пользователя — сверьте DB_*.
   db: {
     ...database(databaseUrl),
     user: env('DB_USERNAME', 'autoreview_app'),
@@ -102,17 +77,5 @@ export const config = {
     // Тесты пишут в БД (готовят сессии). По умолчанию разрешаем запись только в локальную
     // или *test*/*dev* базу; для осознанной записи в другую — DB_ALLOW_WRITES=true.
     allowWrites: env('DB_ALLOW_WRITES', 'false') === 'true',
-  },
-
-  // true, когда эндпоинты готовы: включает E2E-тесты, зависящие от бэкенда.
-  // API-тесты этот флаг не используют: им нужен запущенный backend, иначе они падают.
-  backendReady: env('BACKEND_READY', 'false') === 'true',
-
-  // Лимиты формы регистрации — используются только устаревшими E2E-тестами
-  // (в API регистрации с паролем нет, вход только через GitHub OAuth).
-  // TODO: уточнить у аналитика (у GitHub логин не длиннее 39 символов)
-  limits: {
-    login: limit('LOGIN_MIN', 'LOGIN_MAX', 1, 39),
-    password: limit('PASSWORD_MIN', 'PASSWORD_MAX', 8, 64),
   },
 } as const;

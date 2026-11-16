@@ -9,9 +9,9 @@ class Header {
     this.navNewCheck = Dom.byId('nav-new-check');
     this.guestLoginBtn = Dom.byId('guest-login-btn');
     this.projectsWrapper = Dom.byId('projects-dropdown-wrapper');
+    this.projectsBtn = Dom.byId('projects-dropdown-btn');
+    this.projectsMenu = Dom.byId('projects-dropdown');
     this.userWrapper = Dom.byId('user-dropdown-wrapper');
-    this.userDropdownBtn = Dom.byId('user-dropdown-btn');
-    this.userDropdown = Dom.byId('user-dropdown');
     this.userLogin = Dom.byId('user-github-login');
     this.logoutBtn = Dom.byId('logout-btn');
 
@@ -26,11 +26,9 @@ class Header {
   }
 
   bindEvents() {
-    // «Новая проверка» доступна только после входа: гостя отправляем на GitHub OAuth
     this.navNewCheck?.addEventListener('click', () => {
       if (this.requireLogin()) this.router.show('newCheck');
     });
-    // Логотип — возврат на главную; гостю она уже показана, редирект не нужен
     this.logo?.addEventListener('click', () => {
       if (this.auth.isLoggedIn) this.router.show('newCheck');
     });
@@ -42,17 +40,13 @@ class Header {
       this.closeMobileMenu();
     });
 
-    this.userDropdownBtn?.addEventListener('click', (e) => {
+    this.projectsBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.userDropdown?.classList.toggle('hidden');
+      this.projectsMenu?.classList.toggle('hidden');
     });
-    document.addEventListener('click', () => this.closeUserMenu());
-
-    this.logoutBtn?.addEventListener('click', () => this.logout());
-    this.mobLogoutBtn?.addEventListener('click', () => this.logout());
+    document.addEventListener('click', () => this.projectsMenu?.classList.add('hidden'));
   }
 
-  // --- Действия ---
   requireLogin() {
     if (this.auth.isLoggedIn) return true;
     this.authModal.open();
@@ -67,17 +61,11 @@ class Header {
     this.mobileDrawer?.classList.add('hidden');
   }
 
-  closeUserMenu() {
-    this.userDropdown?.classList.add('hidden');
-  }
-
   logout() {
     this.auth.logout();
-    // При выходе возвращаем на главную
     this.router.show('newCheck');
   }
 
-  // --- Отрисовка по состоянию авторизации ---
   render() {
     const loggedIn = this.auth.isLoggedIn;
     this.guestLoginBtn?.classList.toggle('hidden', loggedIn);

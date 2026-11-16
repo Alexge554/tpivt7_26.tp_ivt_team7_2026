@@ -175,9 +175,9 @@ async function waitForSessionToken(
 
 /** Логин из профиля backend — реальный GitHub-логин, даже если вход был по email. */
 async function readLogin(context: BrowserContext): Promise<string | undefined> {
-  const response = await context.request.get(`${config.apiUrl}/auth/me`);
+  const response = await context.request.get(`${config.apiUrl}/me`);
   if (!response.ok()) return undefined;
 
-  const body = await response.json() as { login?: unknown };
-  return typeof body.login === 'string' ? body.login : undefined;
+  const body = await response.json() as { user?: { login?: unknown } | null };
+  return typeof body.user?.login === 'string' ? body.user.login : undefined;
 }

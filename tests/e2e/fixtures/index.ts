@@ -1,36 +1,92 @@
 import { test as base } from '@playwright/test';
-import { UserFactory } from '../../shared/user-factory';
+import type { Pool } from 'pg';
+import { createPool, SessionFactory } from '../../api/support/сессии';
+import type { SessionOptions, TestSession, TestUser } from '../../api/support/сессии';
+import { App } from '../pages/app';
+import { DetailPage } from '../pages/detail-page';
 import { Header } from '../pages/header';
-import { LoginPage } from '../pages/login-page';
-import { RegisterPage } from '../pages/register-page';
+import { NewCheckPage } from '../pages/new-check-page';
+import { ReportPage } from '../pages/report-page';
+import { assertE2EEnvironment, setSessionCookie } from '../support/окружение';
+import { startAnalysis } from '../support/поток';
+
+export type Login = (
+  overrides?: Partial<TestUser>,
+  options?: SessionOptions,
+) => Promise<TestSession>;
 
 type E2EFixtures = {
+  /** Само приложение: экраны и детерминированный старт */
+  app: App;
   header: Header;
-  loginPage: LoginPage;
-  registerPage: RegisterPage;
-  /** Создание и автоочистка пользователей через API (быстрые предусловия для UI-тестов) */
-  users: UserFactory;
+  newCheck: NewCheckPage;
+  report: ReportPage;
+  detail: DetailPage;
+
+  /** Пользователи и сессии напрямую в БД (GitHub OAuth в автотесте не воспроизвести) */
+  sessions: SessionFactory;
+  /** Создаёт сессию в БД и подкладывает её cookie в браузер; навигации не выполняет */
+  login: Login;
+
+  /** Уже вошедший пользователь с открытым приложением */
+  authenticated: TestSession;
+  /** Вошедший пользователь на экране отчёта (анализ доведён до конца) */
+  reportReady: TestSession;
 };
 
-export const test = base.extend<E2EFixtures>({
-  // Каждый тест начинается с главной страницы
+type WorkerFixtures = {
+  /** Один пул на worker: закрывается после прогона воркера */
+  dbPool: Pool;
+};
+
+export const test = base.extend<E2EFixtures, WorkerFixtures>({
+  dbPool: [
+    async ({}, use) => {
+      const pool = createPool();
+      await use(pool);
+      await pool.end();
+    },
+    { scope: 'worker' },
+  ],
+
+  sessions: async ({ dbPool }, use) => {
+    const sessions = new SessionFactory(dbPool);
+    await use(sessions);
+    await sessions.cleanup();
+  },
+
   page: async ({ page }, use) => {
-    await page.goto('/');
+    // Проверяем конфигурацию до первого запроса: иначе ошибка CORS выглядит как «не вошёл»
+    assertE2EEnvironment();
+
     await use(page);
   },
-  header: async ({ page }, use) => {
-    await use(new Header(page));
+
+  login: async ({ context, sessions }, use) => {
+    const login: Login = async (overrides, options) => {
+      const account = await sessions.createActiveSession(overrides, options);
+      await setSessionCookie(context, account.token);
+      return account;
+    };
+
+    await use(login);
   },
-  loginPage: async ({ page }, use) => {
-    await use(new LoginPage(page));
+
+  app: async ({ page }, use) => use(new App(page)),
+  header: async ({ page }, use) => use(new Header(page)),
+  newCheck: async ({ page }, use) => use(new NewCheckPage(page)),
+  report: async ({ page }, use) => use(new ReportPage(page)),
+  detail: async ({ page }, use) => use(new DetailPage(page)),
+
+  authenticated: async ({ app, login }, use) => {
+    const account = await login();
+    await app.open('authenticated');
+    await use(account);
   },
-  registerPage: async ({ page, loginPage }, use) => {
-    await use(new RegisterPage(page, loginPage));
-  },
-  users: async ({ request }, use) => {
-    const factory = new UserFactory(request);
-    await use(factory);
-    await factory.cleanup();
+
+  reportReady: async ({ app, newCheck, authenticated }, use) => {
+    await startAnalysis(app, newCheck);
+    await use(authenticated);
   },
 });
 

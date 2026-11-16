@@ -14,8 +14,34 @@
   <link rel="stylesheet" href="css/components/badges.css">
   <link rel="stylesheet" href="css/pages/detail.css">
   <link rel="stylesheet" href="css/components/controls.css">
+  <!-- Шрифты макета «06 Страница правила» (используются только на странице правила) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/pages/rule-details.css">
+  <link rel="stylesheet" href="css/pages/rules-catalog.css">
   <link rel="stylesheet" href="css/utilities.css">
+  <style>
+    /* --- Новые бейджи по макету --- */
+    .badge-tech-green { background-color: #d1fae5; color: #065f46; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+    .badge-skipped { background-color: #f3f4f6; color: #4b5563; padding: 2px 8px; border-radius: 12px; font-size: 12px; border: 1px solid #e5e7eb; }
+    .badge-skipped-warning { background-color: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 12px; font-size: 12px; border: 1px solid #fde68a; }
+    .badge-code { background-color: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; border: 1px solid #bae6fd; }
+
+    /* --- Вспомогательные классы --- */
+    .text-success { color: #16a34a; }
+    .text-danger { color: #dc2626; }
+    .disabled-row { opacity: 0.6; }
+    .flex-between { display: flex; justify-content: space-between; }
+    .flex-align-center { display: flex; align-items: center; }
+    .gap-2 { gap: 8px; }
+    .gap-3 { gap: 12px; }
+    
+    /* Стили для карточки PR */
+    .pr-info-box { display: flex; align-items: flex-start; gap: 12px; padding: 16px; background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; }
+    .pr-title-icon { color: #16a34a; margin-top: 2px; }
+    .file-path { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 14px; }
+    .card-border { border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
+
+  </style>
 </head>
 <body>
 
@@ -55,22 +81,14 @@
     </div>
 
     <div class="top-bar-right">
-      <!-- Кнопка для гостей -->
-      <button class="primary-btn login-btn" id="guest-login-btn">Войти</button>
+      <button class="nav-link login-btn" id="guest-login-btn">Войти</button>
 
-      <!-- Выпадающее меню профиля (только для авторизованных) -->
-      <div class="dropdown-container hidden" id="user-dropdown-wrapper">
-        <button class="user-badge-btn" id="user-dropdown-btn">
-          <span class="avatar">GH</span>
-          <span id="user-github-login">[логин GitHub]</span>
-          <span class="arrow">▾</span>
-        </button>
-        <div class="dropdown-menu right-aligned hidden" id="user-dropdown">
-          <div class="dropdown-item" id="logout-btn">Выйти</div>
-        </div>
+      <div class="user-block hidden" id="user-dropdown-wrapper">
+        <span class="avatar">GH</span>
+        <span id="user-github-login">[логин GitHub]</span>
+        <button class="nav-link" id="logout-btn">Выйти</button>
       </div>
 
-      <!-- Кнопка гамбургер для узких экранов (<768px) -->
       <button class="mobile-menu-toggle mobile-only" id="mobile-menu-btn">✕ Меню</button>
     </div>
   </header>
@@ -95,7 +113,7 @@
     <section class="page-view" id="view-new-check">
       <div class="page-header">
         <h1>Новая проверка</h1>
-        <p class="subtitle">Загрузите код на Java или TypeScript: ревьюер найдёт проблемы безопасности, надёжности, производительности и сопровождаемости и объяснит каждую.</p>
+        <p class="subtitle">Выберите проект и Pull Request с кодом на Java или TypeScript и отметьте, какие проверки выполнить.</p>
       </div>
 
       <!-- Предупреждение для гостей -->
@@ -103,49 +121,125 @@
         <span>🔒 <strong>Авторизация обязательна:</strong> Для запуска проверок и доступа к отчётам необходимо <a href="#" id="banner-login-link">войти в аккаунт</a>.</span>
       </div>
 
-      <!-- Карточка выбора проекта -->
-      <div class="card hidden" id="project-select-card">
-        <div class="card-title">Проект</div>
-        <div class="project-form-row">
-          <div class="field-group project-field-group">
+      <!-- Блок 1: Проект и Pull Request -->
+      <div class="card" id="project-pr-card">
+        <div class="card-title">Проект и Pull Request</div>
+        <div class="project-pr-grid" id="project-pr-fields">
+          <div class="field-group" id="project-field-group">
             <label for="project-select">Проект</label>
-            <select id="project-select" class="custom-select">
-              <option value="shop-backend">shop-backend</option>
-              <option value="shop-frontend">shop-frontend</option>
-              <option value="payments-service">payments-service</option>
+            <select class="custom-select" id="project-select">
+              <option value="">Выберите проект</option>
+              <option value="shop-backend" selected>shop-backend — acme/shop-backend</option>
+              <option value="new">+ Новый проект</option>
             </select>
+            <span class="field-hint" id="project-hint">Проект связан с репозиторием GitHub, к которому подключён GitHub App авторевьюера.</span>
+
+            <div class="new-project-form hidden" id="new-project-form">
+              <div class="field-group">
+                <label for="new-project-name">Название проекта</label>
+                <input type="text" id="new-project-name" placeholder="billing">
+              </div>
+              <div class="field-group">
+                <label for="new-project-repo">Репозиторий GitHub</label>
+                <select class="custom-select" id="new-project-repo">
+                  <option value="acme/billing">acme/billing</option>
+                </select>
+                <span class="field-hint">Только репозитории, к которым подключён GitHub App авторевьюера.</span>
+              </div>
+              <button class="primary-btn" type="button" id="create-project-btn">Создать проект</button>
+            </div>
           </div>
-          <span class="field-hint project-hint">Настройки ниже подставлены из профиля проекта.</span>
+          <!-- Второй столбец карточки: остаётся на месте и при выборе «+ Новый проект» -->
+          <div class="field-group" id="pr-field-group">
+            <label for="pr-select">Pull Request</label>
+            <select class="custom-select" id="pr-select">
+              <option value="">Сначала выберите проект</option>
+              <option value="128" selected>#128 Оплата заказа картой · feature/card-payment → main · ivanov</option>
+            </select>
+            <span class="field-hint" id="pr-hint">Открытые Pull Request репозитория acme/shop-backend, недавно обновлённые сверху.</span>
+          </div>
         </div>
+
+        <div class="form-alert hidden" id="pr-alert"></div>
       </div>
 
-      <!-- Карточка загрузки кода -->
-      <div class="card">
-        <div class="card-title">Код</div>
+      <!-- Блок 2: Файлы Pull Request -->
+      <div class="card" id="pr-files-card">
+        <div class="card-title">Файлы Pull Request</div>
         
-        <!-- Drag & Drop Дропзона -->
-        <div class="dropzone" id="dropzone">
-          <div class="dropzone-icon">📤</div>
-          <div class="dropzone-text">Перетащите файлы или ZIP-архив сюда</div>
-          <button class="secondary-btn" id="browse-files-btn">Выбрать файлы</button>
-          <input type="file" id="file-input" multiple accept=".java,.ts,.tsx,.zip" class="hidden">
-          <div class="dropzone-hint">.java, .ts, .tsx или один .zip до 50 МБ</div>
+        <div class="pr-info-box mb-3">
+          <div class="pr-title-icon">
+            <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M7.177 3.073L9.573.677A.25.25 0 0110 .854v4.792a.25.25 0 01-.427.177L7.177 3.427a.25.25 0 010-.354zM3.75 2.5a.75.75 0 100 1.5.75.75 0 000-1.5zm-2.25.75a2.25 2.25 0 113 2.122v5.256a2.25 2.25 0 11-1.5 0V5.372A2.25 2.25 0 011.5 3.25zM11 2.5h-1V4h1a1.5 1.5 0 011.5 1.5v5.628a2.25 2.25 0 101.5 0V5.5A3 3 0 0011 2.5zm1 10.25a.75.75 0 111.5 0 .75.75 0 01-1.5 0zM3.75 12a.75.75 0 100 1.5.75.75 0 000-1.5z"></path></svg>
+          </div>
+          <div>
+            <strong><a href="#" class="link-more-green">#128 Оплата заказа картой</a></strong>
+            <div class="muted-text text-sm mt-1">acme/shop-backend · feature/card-payment → main · автор ivanov · обновлён 22 окт., 12:40</div>
+          </div>
         </div>
-
-        <!-- Список выбранных файлов -->
-        <div class="file-list-container hidden" id="file-list-container">
-          <div class="file-list-header" id="file-count-label">Выбрано 0 файлов</div>
-          <div class="file-list" id="file-list"></div>
+        
+        <div class="file-list-container card-border bg-white">
+          <div class="file-list-header flex-between text-sm p-3 border-bottom" style="background: white; border-radius: 8px 8px 0 0; border-bottom: none;">
+            <div><strong>Изменено 8 файлов</strong> · будет проверено 4</div>
+            <div class="muted-text">Пропущено 4: не Java/TS — 1, больше 1 МБ — 1, удалён — 1, служебный — 1</div>
+          </div>
+          
+          <div class="file-list px-3" style="border-top: 1px solid var(--border-color);">
+            <div class="file-list-item border-bottom py-2 flex-between align-center">
+              <span class="file-path">src/main/java/shop/order/OrderService.java</span>
+              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +42 -7</span> <span class="badge badge-tech-green">Java</span></span>
+            </div>
+            <div class="file-list-item border-bottom py-2 flex-between align-center">
+              <span class="file-path">src/main/java/shop/order/PaymentClient.java</span>
+              <span class="file-meta flex-align-center gap-3"><span class="text-success text-sm">добавлен +118</span> <span class="badge badge-tech-green">Java</span></span>
+            </div>
+            <div class="file-list-item border-bottom py-2 flex-between align-center">
+              <span class="file-path">src/main/java/shop/user/UserRepository.java</span>
+              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +3 -3</span> <span class="badge badge-tech-green">Java</span></span>
+            </div>
+            <div class="file-list-item border-bottom py-2 flex-between align-center">
+              <span class="file-path">web/src/app/orders/orders.component.ts</span>
+              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +25 -9</span> <span class="badge badge-tech-green">Angular</span></span>
+            </div>
+            <div class="file-list-item disabled-row border-bottom py-2 flex-between align-center">
+              <span class="file-path">web/src/app/orders/orders.component.html</span>
+              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +12 -4</span> <span class="badge badge-skipped">пропущен: не Java/TS</span></span>
+            </div>
+            <div class="file-list-item disabled-row border-bottom py-2 flex-between align-center">
+              <span class="file-path">web/src/api/generated-api.ts</span>
+              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +2 103</span> <span class="badge badge-skipped-warning">пропущен: больше 1 МБ</span></span>
+            </div>
+            <div class="file-list-item disabled-row border-bottom py-2 flex-between align-center">
+              <span class="file-path">src/main/java/shop/legacy/OldCart.java</span>
+              <span class="file-meta flex-align-center gap-3"><span class="text-danger text-sm">удалён -210</span> <span class="badge badge-skipped">пропущен: файл удалён</span></span>
+            </div>
+            <div class="file-list-item disabled-row py-2 flex-between align-center">
+              <span class="file-path">web/package.json</span>
+              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +1 -1</span> <span class="badge badge-skipped">служебный: определение платформы</span></span>
+            </div>
+          </div>
         </div>
+        <div class="muted-text text-sm mt-2">Список получен из GitHub. Проверяются только изменённые строки Java и TypeScript.</div>
       </div>
 
-      <!-- Настройки проверки: категории анализа и правила (наполняется из JS) -->
-      <div class="card" id="settings-card">
+      <!-- Что проверять -->
+      <div class="card" id="what-to-check-card">
+        <div class="card-title">Что проверять</div>
+        <div class="check-type-box active" id="static-check-box">
+          <label class="check-type-head">
+            <input type="checkbox" id="static-check-enabled" checked>
+            <span class="check-type-title">Статические проверки</span>
+            <span class="badge badge-mvp">MVP</span>
+          </label>
+          <p class="check-type-text">Анализатор разбирает код и проверяет его по правилам. Код никуда не передаётся, результат одинаков при каждом запуске.</p>
+          <p class="check-type-meta" id="static-check-meta">24 правила · включено 23</p>
+        </div>
+
         <div class="accordion-header-main">
-          <h3>Настройки проверки</h3>
+          <h3 class="flex-align-center gap-2">Статические правила <span class="badge badge-code">Код</span></h3>
           <span class="badge-count hidden" id="total-rules-badge"></span>
         </div>
 
+        <!-- Состояния загрузки настроек проверки -->
         <div class="settings-state" id="settings-loading">Загрузка настроек проверки…</div>
 
         <div class="settings-state settings-error hidden" id="settings-error">
@@ -157,299 +251,167 @@
           Выберите хотя бы одну категорию или правило — без них проверку не запустить.
         </div>
 
+        <!-- Категории анализа и правила (наполняется из JS) -->
         <div id="categories-list"></div>
 
-        <!-- Исключения путей -->
-        <div class="exclusions-grid">
-          <div class="field-group">
-            <label for="exclude-paths">Исключить пути</label>
-            <textarea id="exclude-paths" rows="3" placeholder="legacy/**&#10;**/*.generated.ts">legacy/**
-**/*.generated.ts</textarea>
-            <span class="field-hint">Один шаблон в строке, например legacy/** или **/*.generated.ts</span>
-          </div>
-          <div class="field-group">
-            <label>Исключения по умолчанию</label>
-            <div class="checkbox-grid">
-              <label><input type="checkbox" checked> node_modules</label>
-              <label><input type="checkbox" checked> dist</label>
-              <label><input type="checkbox" checked> build</label>
-              <label><input type="checkbox" checked> target</label>
-              <label><input type="checkbox" checked> .git</label>
-              <label><input type="checkbox" checked> *.min.js</label>
-            </div>
-          </div>
-        </div>
-
-        <!-- Кнопки профиля и экспорта -->
-        <div class="card-footer-buttons">
-          <button class="primary-outline-btn">Сохранить в профиль проекта</button>
-          <button class="secondary-btn">Скачать как .reviewer.yml</button>
-        </div>
-      </div>
-
-      <!-- Карточка проверки LLM -->
-      <div class="card">
-        <div class="card-title">Проверка с помощью LLM</div>
-        <div class="llm-options">
-          <label class="checkbox-label bold">
-            <input type="checkbox" id="llm-enable-check" checked>
-            Использовать LLM — подтверждение замечаний, объяснения и исправления
-          </label>
-          <div class="llm-subbox indented-box" id="llm-consent-box">
-            <label class="checkbox-label" id="llm-consent-label">
-              <input type="checkbox" id="llm-consent-check" checked>
-              Согласен, что фрагменты кода будут отправлены внешнему сервису LLM для анализа
-            </label>
-          </div>
-        </div>
       </div>
 
       <!-- Нижняя кнопка запуска -->
       <div class="action-bar-bottom">
-        <span class="action-hint" id="no-files-hint">Войдите и добавьте файлы, чтобы запустить проверку</span>
-        <button class="primary-btn large-btn" id="start-check-btn">Войти и запустить проверку</button>
+        <span class="action-hint" id="no-files-hint">Будет проверено 4 файла по 23 правилам</span>
+        <button class="primary-btn large-btn" id="start-check-btn">Запустить проверку</button>
       </div>
     </section>
 
-    <!-- СТРАНИЦА 2: АНАЛИЗ (Экран ожидания) -->
+    <!-- СТРАНИЦА 2: АНАЛИЗ (#/analyses/:id, пока анализ идёт) — макет «02 Анализ» без шкалы шагов и полосы прогресса;
+         состояния рисует AnalysisPage -->
     <section class="page-view hidden" id="view-analysis">
-      <div class="back-link" id="cancel-to-new-check">← Новая проверка</div>
-      
-      <div class="page-header">
-        <h1>Анализ</h1>
-        <p class="subtitle" id="analysis-subtitle">Проект shop-backend · запущен 05.10.2026 14:30</p>
+      <div class="analysis-page">
+        <div class="analysis-head">
+          <a href="#" class="analysis-back-link" id="cancel-to-new-check">← Новая проверка</a>
+          <h1 class="analysis-title">Анализ</h1>
+          <p class="analysis-subtitle" id="analysis-subtitle"></p>
+        </div>
+
+        <!-- Панель «Идёт анализ» -->
+        <section class="analysis-card" aria-live="polite">
+          <div class="analysis-card-header">
+            <div class="analysis-status">
+              <svg class="analysis-spinner" id="analysis-spinner" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="#DCEFEB" stroke-width="3"></circle><path d="M12 3a9 9 0 019 9" stroke="#1E5E56" stroke-width="3" stroke-linecap="round"></path></svg>
+              <span class="analysis-status-title" id="analysis-status-title">Идёт анализ</span>
+            </div>
+            <button type="button" class="analysis-btn analysis-btn-danger" id="cancel-analysis-btn">Отменить анализ</button>
+            <button type="button" class="analysis-btn analysis-btn-primary hidden" id="analysis-new-check-btn">Новая проверка</button>
+            <button type="button" class="analysis-btn analysis-btn-primary hidden" id="analysis-restart-btn">Запустить снова</button>
+          </div>
+
+          <!-- Текущий этап и счётчик файлов -->
+          <div class="analysis-stage" id="analysis-stage">
+            <span class="analysis-stage-title" id="current-stage-title"></span>
+            <span class="analysis-stage-count" id="progress-files-count"></span>
+          </div>
+
+          <p class="analysis-notice" id="analysis-notice">Страница обновляется сама. Её можно закрыть и открыть позже по ссылке — анализ продолжится.</p>
+        </section>
       </div>
 
-      <div class="card">
-        <div class="analysis-card-header">
-          <div class="status-title">
-            <span class="loading-spinner"></span> Идёт анализ
-          </div>
-          <button class="danger-outline-btn" id="cancel-analysis-btn">Отменить анализ</button>
+      <!-- Подтверждение отмены -->
+      <dialog class="analysis-dialog" id="cancel-analysis-dialog" aria-labelledby="cancel-analysis-dialog-title">
+        <p class="analysis-dialog-title" id="cancel-analysis-dialog-title">Отменить анализ? Результаты не сохранятся</p>
+        <div class="analysis-dialog-actions">
+          <button type="button" class="analysis-btn" id="cancel-analysis-dismiss">Не отменять</button>
+          <button type="button" class="analysis-btn analysis-btn-danger" id="cancel-analysis-confirm">Отменить анализ</button>
         </div>
-
-        <div class="stepper-container">
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">В очереди</div>
-          </div>
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">Приём кода</div>
-          </div>
-          <div class="step completed">
-            <div class="step-icon">✓</div>
-            <div class="step-label">Разбор</div>
-          </div>
-          <div class="step active" id="step-rules">
-            <div class="step-icon">◎</div>
-            <div class="step-label">Правила</div>
-          </div>
-          <div class="step" id="step-llm">
-            <div class="step-icon">5</div>
-            <div class="step-label">Проверка LLM</div>
-          </div>
-          <div class="step" id="step-report">
-            <div class="step-icon">6</div>
-            <div class="step-label">Отчёт</div>
-          </div>
-        </div>
-
-        <div class="progress-section">
-          <div class="progress-header">
-            <strong id="current-stage-title">Этап «Правила»</strong>
-            <span id="progress-files-count">Обработано 87 из 120 файлов</span>
-          </div>
-          <div class="progress-bar-bg">
-            <div class="progress-bar-fill" id="progress-fill" style="width: 72%;"></div>
-          </div>
-        </div>
-
-        <div class="info-notice-box">
-          Страница обновляется сама. Её можно закрыть и открыть позже по ссылке — анализ продолжится.
-        </div>
-      </div>
+      </dialog>
     </section>
 
-    <!-- СТРАНИЦА 3: ОТЧЁТ (Результаты) -->
+    <!-- СТРАНИЦА 3: ОТЧЁТ (#/analyses/:id) — макет «03 Отчёт»; данные и состояния рисует ReportPage -->
     <section class="page-view hidden" id="view-report">
-      <div class="back-link" id="report-back-btn">← Новая проверка</div>
-
-      <div class="page-header-row">
-        <div>
-          <h1>Отчёт</h1>
-          <p class="subtitle" id="report-meta-info">Проект shop-backend · 05.10.2026 14:31 · анализ занял 1 мин 38 с</p>
-        </div>
-        <div class="header-buttons">
-          <button class="secondary-btn" id="export-json-btn">Скачать JSON</button>
-          <button class="secondary-btn" id="export-sarif-btn">Скачать SARIF</button>
-        </div>
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-card total">
-          <div class="stat-num" id="stat-total">6</div>
-          <div class="stat-label">Всего замечаний</div>
-        </div>
-        <div class="stat-card critical">
-          <div class="stat-num">1</div>
-          <div class="stat-label">CRITICAL</div>
-        </div>
-        <div class="stat-card high">
-          <div class="stat-num">2</div>
-          <div class="stat-label">HIGH</div>
-        </div>
-        <div class="stat-card medium">
-          <div class="stat-num">2</div>
-          <div class="stat-label">MEDIUM</div>
-        </div>
-        <div class="stat-card low">
-          <div class="stat-num">1</div>
-          <div class="stat-label">LOW</div>
-        </div>
-        <div class="stat-card info">
-          <div class="stat-num">0</div>
-          <div class="stat-label">INFO</div>
-        </div>
-      </div>
-
-      <div class="summary-details">
-        <span>Безопасность: 3</span>
-        <span>Надёжность: 1</span>
-        <span>Производительность: 1</span>
-        <span>Сопровождаемость: 1</span>
-        <span class="muted">• Проверено 118 файлов, пропущено 2 · <a href="#" class="link-more-green" id="show-skipped-btn">показать пропущенные</a></span>
-      </div>
-
-      <!-- Динамическая плашка предупреждений -->
-      <div class="warning-banner hidden" id="report-warning-banner"></div>
-
-      <div class="card filter-card">
-        <div class="filters-grid">
-          <div class="filter-group">
-            <label>Серьёзность</label>
-            <select class="custom-select" id="filter-severity">
-              <option value="all">Все</option>
-              <option value="CRITICAL">CRITICAL</option>
-              <option value="HIGH">HIGH</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="LOW">LOW</option>
-            </select>
+      <div class="report-page">
+        <div class="report-head">
+          <div class="report-head-main">
+            <a href="#" class="report-back-link" id="report-back-btn">← Новая проверка</a>
+            <h1 class="report-title">Отчёт</h1>
+            <p class="report-meta" id="report-meta-info"></p>
           </div>
-          <div class="filter-group">
-            <label>Категория</label>
-            <select class="custom-select" id="filter-category">
-              <option value="all">Все</option>
-              <option value="Безопасность">Безопасность</option>
-              <option value="Надёжность">Надёжность</option>
-              <option value="Производительность">Производительность</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label>Правило</label>
-            <select class="custom-select" id="filter-rule">
-              <option value="all">Все</option>
-            </select>
-          </div>
-          <div class="filter-group wide">
-            <label>Файл</label>
-            <input type="text" id="filter-path-input" placeholder="Часть пути, например OrdersService">
-          </div>
-          <div class="filter-group">
-            <label>Сортировка</label>
-            <select class="custom-select">
-              <option>По серьёзности</option>
-              <option>По файлу</option>
-            </select>
+          <div class="report-head-actions" id="report-head-actions">
+            <button type="button" class="report-btn" id="export-json-btn">Скачать JSON</button>
           </div>
         </div>
 
-        <div class="filter-checkboxes-row">
-          <label><input type="checkbox" id="filter-llm-only"> Только подтверждённые LLM</label>
-          <label><input type="checkbox"> Показать подавленные</label>
-          <button class="text-btn" id="reset-filters-btn">Сбросить фильтры</button>
+        <div class="report-content" id="report-content">
+          <!-- Сводка: всего, счётчики серьёзности (клик фильтрует список), категории, файлы, «Не проверялись» -->
+          <section class="report-card" id="report-summary-card">
+            <div class="stats-grid report-stats" id="report-stats"></div>
+            <div class="report-summary-line" id="report-summary-line"></div>
+            <ul class="report-skipped-list hidden" id="report-skipped-list"></ul>
+            <div class="report-warning hidden" role="note" id="report-warning-banner"></div>
+          </section>
+
+          <!-- Состояние «замечаний нет» -->
+          <section class="report-card report-empty hidden" id="report-no-findings">
+            <p class="report-empty-title">Замечаний не найдено</p>
+          </section>
+
+          <!-- Фильтры и список замечаний -->
+          <section class="report-card" id="report-findings-card">
+            <div class="report-filters">
+              <div class="report-filter report-filter-severity">
+                <span class="report-filter-label" id="filter-severity-label">Серьёзность</span>
+                <div class="report-multiselect">
+                  <button type="button" class="report-select report-multiselect-trigger" id="filter-severity"
+                          aria-haspopup="listbox" aria-expanded="false" aria-labelledby="filter-severity-label filter-severity">Все</button>
+                  <div class="report-multiselect-menu hidden" id="filter-severity-menu" role="listbox" aria-multiselectable="true" aria-labelledby="filter-severity-label"></div>
+                </div>
+              </div>
+              <label class="report-filter">Категория
+                <select class="report-select" id="filter-category">
+                  <option value="all">Все</option>
+                  <option value="Security">Безопасность</option>
+                  <option value="Reliability">Надёжность</option>
+                  <option value="Performance">Производительность</option>
+                  <option value="Maintainability">Сопровождаемость</option>
+                </select>
+              </label>
+              <label class="report-filter">Правило
+                <select class="report-select" id="filter-rule">
+                  <option value="all">Все</option>
+                </select>
+              </label>
+              <label class="report-filter report-filter-wide">Файл
+                <input type="search" class="report-input" id="filter-path-input" placeholder="Часть пути, например OrderService">
+              </label>
+              <label class="report-filter">Сортировка
+                <select class="report-select" id="filter-sort">
+                  <option value="severity">По серьёзности</option>
+                  <option value="file">По файлу</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="report-filter-row">
+              <label class="report-checkbox"><input type="checkbox" id="filter-suppressed"> <span>Показать подавленные</span></label>
+              <button type="button" class="report-btn report-btn-small" id="reset-filters-btn">Сбросить фильтры</button>
+            </div>
+
+            <p class="report-hint">Строка замечания целиком кликабельна: щелчок по строке, тексту замечания или «Открыть» открывает карточку замечания в боковой панели справа (отчёт остаётся под ней). ID правила ведёт на страницу правила.</p>
+
+            <div class="report-table-wrapper" id="report-table-wrapper">
+              <table class="report-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Серьёзность</th>
+                    <th scope="col">Правило</th>
+                    <th scope="col">Файл и строка</th>
+                    <th scope="col">Замечание</th>
+                    <th scope="col"><span class="visually-hidden">Действие</span></th>
+                  </tr>
+                </thead>
+                <tbody id="report-table-body"></tbody>
+              </table>
+            </div>
+
+            <!-- Состояние «по фильтрам ничего не найдено» -->
+            <div class="report-filter-empty hidden" id="report-filter-empty">
+              <p>Нет замечаний по выбранным фильтрам</p>
+              <button type="button" class="report-btn report-btn-small" id="report-filter-empty-reset">Сбросить фильтры</button>
+            </div>
+
+            <!-- Постраничный вывод: по 50 замечаний -->
+            <div class="report-pager hidden" id="report-pager">
+              <button type="button" class="report-btn report-btn-small" id="report-page-prev">← Предыдущие</button>
+              <span class="report-pager-text" id="report-page-text"></span>
+              <button type="button" class="report-btn report-btn-small" id="report-page-next">Следующие →</button>
+            </div>
+
+            <p class="report-count" id="showing-count-label"></p>
+          </section>
         </div>
 
-        <div class="table-wrapper">
-          <table class="report-table">
-            <thead>
-              <tr>
-                <th>Серьёзность</th>
-                <th>Правило</th>
-                <th>Файл и строка</th>
-                <th>Замечание</th>
-                <th>Проверка</th>
-              </tr>
-            </thead>
-            <tbody id="report-table-body">
-              <!-- Наполняется из JS -->
-            </tbody>
-          </table>
-        </div>
-        <div class="table-footer-count" id="showing-count-label">Показано 6 из 6 замечаний</div>
-      </div>
-    </section>
-
-    <!-- СТРАНИЦА 4: ДЕТАЛЬНЫЙ ПРОСМОТР ZAМЕЧАНИЯ -->
-    <section class="page-view hidden" id="view-detail">
-      <div class="detail-nav-bar">
-        <div class="back-link" id="detail-back-to-report">← К отчёту</div>
-        <div class="prev-next-buttons">
-          <button class="secondary-btn" id="prev-issue-btn">← Предыдущее</button>
-          <button class="secondary-btn" id="next-issue-btn">Следующее →</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="detail-badges-row" id="detail-badges"></div>
-
-        <h2 class="detail-title" id="detail-title">SEC-002 Конкатенация данных в SQL-запросе</h2>
-
-        <div class="file-path-row">
-          <code id="detail-file-path">src/main/java/app/UserRepository.java строка 42</code>
-          <button class="secondary-btn small" id="copy-path-btn">Скопировать путь</button>
-        </div>
-
-        <div class="code-viewer-container">
-          <pre><code id="detail-code-snippet"></code></pre>
-        </div>
-
-        <div class="explanation-grid">
-          <div>
-            <h4>Что не так</h4>
-            <p id="detail-what-wrong"></p>
-            <a href="#" class="link-more-green" id="detail-rule-link">Подробнее о правиле</a>
-          </div>
-          <div>
-            <h4>Как исправить</h4>
-            <p id="detail-how-fix"></p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Блок Diff исправления -->
-      <div class="card">
-        <div class="card-header-row">
-          <div class="card-title">Исправление</div>
-          <span class="badge badge-llm">Проверено: проблема устранена</span>
-        </div>
-        <p class="muted-text">Патч применён к копии файла, правило запущено повторно и больше не срабатывает. Ваш код не изменён и не выполнялся.</p>
-
-        <div class="diff-viewer" id="detail-diff-viewer"></div>
-
-        <div class="diff-actions">
-          <button class="primary-outline-btn" id="copy-patch-btn">Скопировать патч</button>
-          <button class="secondary-btn">Предложить другое исправление</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">Оценка замечания</div>
-        <p class="muted-text">Отметки помогают ревьюеру: ложные срабатывания больше не появятся в следующих проверках проекта.</p>
-        <div class="feedback-buttons">
-          <button class="secondary-btn" id="false-positive-btn">Ложное срабатывание</button>
-          <button class="secondary-btn" id="mark-fixed-btn">Исправлено</button>
-        </div>
+        <!-- Состояние «анализ не найден или удалён» -->
+        <section class="report-card report-empty hidden" id="report-not-found">
+          <p class="report-empty-title">Анализ не найден или удалён: результаты хранятся 90 дней</p>
+        </section>
       </div>
     </section>
 
@@ -460,7 +422,7 @@
           <h1>Вход в Авторевьюер</h1>
           <p class="subtitle">Войдите через GitHub, чтобы проверять Pull Request, сохранять<br>проекты и историю проверок.</p>
           <button class="github-login-btn" id="main-github-login-btn">
-            <svg viewBox="0 0 24 24" width="20" height="20" style="margin-right: 10px;"><path fill="currentColor" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" style="margin-right: 10px;"><path fill="currentColor" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
             Войти через GitHub
           </button>
           <p class="disclaimer">Другие способы входа не поддерживаются. Доступ к репозиториям<br>берётся из вашей учётной записи GitHub.</p>
@@ -470,149 +432,209 @@
 
 <!-- СТРАНИЦА: КАТАЛОГ ПРАВИЛ -->
     <section class="page-view hidden" id="view-rules-catalog">
-      <div class="page-header">
+      <div class="page-header catalog-header">
         <h1>Каталог правил</h1>
-        <p class="subtitle">Полный список правил проверок безопасности, надёжности и производительности.</p>
-      </div>
-      
-      <div class="card">
-        <div class="rules-list" id="catalog-rules-list">
-          <!-- Единственное правило в списке, ведущее на детали -->
-          <div class="rule-item" style="padding: 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-light);">
-            <div style="display: flex; align-items: center; gap: 12px;">
-              <span class="badge badge-high" style="background:#fee2e2; color:#b91c1c; padding:2px 6px; border-radius:4px; font-size:12px;">HIGH</span>
-              <strong><span class="rule-code" style="color:var(--text-muted); margin-right:8px;">SEC-002</span>Конкатенация данных в SQL-запросе</strong>
-            </div>
-            <button class="text-btn view-rule-btn" data-rule="sec-002" style="color:var(--primary-green); background:none; border:none; cursor:pointer;">Подробнее</button>
-          </div>
+        <p class="subtitle">Правила, по которым авторевьюер проверяет код на Java и TypeScript. Откройте правило, чтобы узнать, какую проблему оно выявляет, посмотреть примеры и рекомендацию по исправлению.</p>
+        <div class="catalog-legend">
+          <span class="catalog-legend-item"><span class="catalog-type catalog-type--static">Код</span> статическая проверка, выполняется в MVP — <span id="catalog-static-count">9</span></span>
+          <span class="catalog-legend-item"><span class="catalog-type catalog-type--llm">LLM · После MVP</span> проверка с помощью LLM, в MVP не выполняется — <span id="catalog-llm-count">1</span></span>
         </div>
+      </div>
+
+      <!-- Фильтры и поиск -->
+      <div class="catalog-filters-card" id="catalog-filters-card">
+        <div class="catalog-filters">
+          <div class="catalog-filter catalog-filter--search">
+            <label for="catalog-search">Поиск</label>
+            <div class="catalog-search">
+              <svg class="catalog-search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5"></circle>
+                <path d="m12.7 12.7 3.8 3.8" stroke-linecap="round"></path>
+              </svg>
+              <input type="search" id="catalog-search" placeholder="Поиск по ID или названию" autocomplete="off" spellcheck="false">
+              <button type="button" class="catalog-search-clear hidden" id="catalog-search-clear" aria-label="Очистить поиск">&times;</button>
+            </div>
+          </div>
+          <div class="catalog-filter">
+            <label for="catalog-category">Категория</label>
+            <select class="catalog-select" id="catalog-category">
+              <option value="all">Все категории</option>
+            </select>
+          </div>
+          <div class="catalog-filter">
+            <label for="catalog-type">Тип проверки</label>
+            <select class="catalog-select" id="catalog-type">
+              <option value="all">Все типы</option>
+              <option value="static">Код</option>
+              <option value="llm">LLM · После MVP</option>
+            </select>
+          </div>
+          <div class="catalog-filter">
+            <label for="catalog-platform">Платформа</label>
+            <select class="catalog-select" id="catalog-platform">
+              <option value="all">Все платформы</option>
+              <option value="java">Java</option>
+              <option value="ts_backend">TS-бэкенд</option>
+              <option value="react">React</option>
+              <option value="angular">Angular</option>
+            </select>
+          </div>
+          <button type="button" class="catalog-reset hidden" id="catalog-reset">Сбросить фильтры</button>
+        </div>
+        <div class="catalog-count" id="catalog-count">Показано 10 из 10 правил</div>
+      </div>
+
+      <!-- Ошибка загрузки GET /rules -->
+      <div class="catalog-error hidden" id="catalog-error" role="alert">
+        <div class="catalog-error-text">
+          <strong>Не удалось загрузить список правил</strong>
+          <p>Проверьте соединение и попробуйте ещё раз. Если ошибка повторяется, сообщите администратору.</p>
+        </div>
+        <button type="button" class="secondary-btn" id="catalog-retry">Повторить</button>
+      </div>
+
+      <!-- Ничего не найдено -->
+      <div class="catalog-empty hidden" id="catalog-empty">
+        <svg class="catalog-empty-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="21" cy="21" r="12"></circle>
+          <path d="m30 30 9 9" stroke-linecap="round"></path>
+        </svg>
+        <h2>Правил не найдено</h2>
+        <p id="catalog-empty-text">По запросу ничего не найдено. Проверьте ID или название правила либо сбросьте фильтры.</p>
+        <button type="button" class="secondary-btn" id="catalog-empty-reset">Сбросить фильтры</button>
+      </div>
+
+      <!-- Список правил -->
+      <div class="catalog-table-card hidden" id="catalog-table-card">
+        <table class="catalog-table">
+          <colgroup>
+            <col style="width: 104px">
+            <col>
+            <col style="width: 150px">
+            <col style="width: 314px">
+            <col style="width: 236px">
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">Название</th>
+              <th scope="col">Тип проверки</th>
+              <th scope="col">Платформы</th>
+              <th scope="col">Серьёзность</th>
+            </tr>
+          </thead>
+          <tbody id="catalog-rules-body"></tbody>
+        </table>
+        <div class="catalog-table-footer hidden" id="catalog-table-footer">Загружаем правила…</div>
       </div>
     </section>
 
-    <!-- ДЕТАЛИ ПРАВИЛА SEC-002 -->
+    <!-- СТРАНИЦА ПРАВИЛА (#/rules/:ruleId) — содержимое рисует RuleDetailPage -->
     <section class="page-view hidden" id="view-rule-detail">
       <div class="rule-detail-container">
-        
-        <!-- Навигация -->
+        <!-- Навигация: «← Каталог правил» и соседние правила -->
         <div class="rule-nav-bar">
-          <a href="#" class="back-link" id="rule-detail-back-btn" style="color: var(--primary-green); text-decoration: none;">&larr; Каталог правил</a>
+          <a href="#/rules" class="rule-back-link" id="rule-detail-back-btn">&larr; Каталог правил</a>
           <div class="rule-pagination">
-            <button class="secondary-btn small">&larr; SEC-001</button>
-            <button class="secondary-btn small">SEC-003 &rarr;</button>
+            <a class="rule-nav-btn hidden" id="rule-prev-btn" href="#/rules"></a>
+            <a class="rule-nav-btn hidden" id="rule-next-btn" href="#/rules"></a>
           </div>
         </div>
 
-        <!-- Заголовок правила -->
-        <div class="card rule-main-card">
-          <div class="rule-tags">
-            <span class="badge badge-high">HIGH</span>
-            <span class="badge">Безопасность</span>
-            <span class="badge">Этап 1</span>
-            <span class="badge">Java</span>
-            <span class="badge">TS-бэкенд</span>
-            <span class="badge">CWE-89</span>
-          </div>
-          <h1 class="rule-title">SEC-002 Конкатенация данных в SQL-запросе</h1>
-          <p class="rule-description">Серьёзность по умолчанию HIGH; CRITICAL, если данные приходят из HTTP-запроса. Правило можно выключить в настройках проверки.</p>
-        </div>
+        <!-- Карточки правила: заголовок, «Что проверяем», «Примеры», условия, рекомендация -->
+        <div class="rule-detail-content" id="rule-detail-content"></div>
 
-        <!-- Что проверяем -->
-        <div class="card rule-info-card">
-          <h3>Что проверяем</h3>
-          <p>SQL-строка собирается через конкатенацию, интерполяцию или форматирование с подстановкой значения переменной и передаётся на выполнение.</p>
-        </div>
-
-        <!-- Примеры -->
-        <div class="card rule-info-card">
-          <h3>Примеры</h3>
-          
-          <!-- Java -->
-          <div class="example-group">
-            <div class="example-lang">Java (JDBC)</div>
-            <div class="example-grid">
-              <div class="example-box bad">
-                <div class="example-header"><span>&#10005;</span> Плохо</div>
-                <pre><code>String sql = "SELECT * FROM users WHERE email = '" + email + "'";
-ResultSet rs = statement.executeQuery(sql);</code></pre>
-              </div>
-              <div class="example-box good">
-                <div class="example-header"><span>&#10003;</span> Хорошо</div>
-                <pre><code>PreparedStatement ps = conn.prepareStatement(
-  "SELECT * FROM users WHERE email = ?"
-);
-ps.setString(1, email);
-ResultSet rs = ps.executeQuery();</code></pre>
-              </div>
-            </div>
-          </div>
-
-          <!-- TypeScript -->
-          <div class="example-group">
-            <div class="example-lang">TypeScript (node-postgres)</div>
-            <div class="example-grid">
-              <div class="example-box bad">
-                <div class="example-header"><span>&#10005;</span> Плохо</div>
-                <pre><code>const { rows } = await pool.query(
-  `SELECT * FROM users WHERE email = '${email}'`
-);</code></pre>
-              </div>
-              <div class="example-box good">
-                <div class="example-header"><span>&#10003;</span> Хорошо</div>
-                <pre><code>const { rows } = await pool.query(
-  "SELECT * FROM users WHERE email = $1", [email]
-);</code></pre>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Зачем нужна эта проверка -->
-        <div class="card rule-info-card">
-          <h3>Зачем нужна эта проверка</h3>
-          <p>Подставленное значение становится частью SQL-команды. Ввод <code class="inline-code">' OR '1'='1</code> возвращает всех пользователей, а <code class="inline-code">'; DROP TABLE users; --</code> может уничтожить данные. Компилятор видит обычную строку и не знает, что в неё попало значение из запроса пользователя.</p>
-        </div>
-
-        <!-- Условия срабатывания -->
-        <div class="card rule-info-card">
-          <h3>Условия срабатывания</h3>
-          <ul class="rule-list">
-            <li>Найден вызов, выполняющий SQL. Java: <code class="inline-code">Statement.execute*</code>, <code class="inline-code">createQuery</code>, <code class="inline-code">createNativeQuery</code>, <code class="inline-code">JdbcTemplate.query*</code>. TypeScript (node-postgres): <code class="inline-code">pool.query</code>, <code class="inline-code">client.query</code>.</li>
-            <li>Аргумент — строка, собранная через <code class="inline-code">+</code>, <code class="inline-code">String.format</code>, <code class="inline-code">.formatted()</code>, <code class="inline-code">StringBuilder.append</code>, шаблонный литерал с <code class="inline-code">${}</code> либо переменная с такой строкой в этом же методе.</li>
-            <li>В строке есть хотя бы одна нелитеральная часть: переменная, параметр или вызов метода.</li>
-            <li>Серьёзность повышается до CRITICAL, если нелитеральная часть прослеживается до данных запроса (<code class="inline-code">@RequestParam</code>, <code class="inline-code">req.query</code>, <code class="inline-code">req.body</code>).</li>
-          </ul>
-        </div>
-
-        <!-- Когда не срабатывает -->
-        <div class="card rule-info-card">
-          <h3>Когда не срабатывает</h3>
-          <ul class="rule-list">
-            <li>Все части строки — константы (<code class="inline-code">static final</code>, литералы).</li>
-            <li>Динамическая часть — имя таблицы или столбца из белого списка (enum, фиксированный набор). Это решает LLM.</li>
-          </ul>
-        </div>
-
-        <!-- Роль LLM -->
-        <div class="card rule-info-card">
-          <h3>Роль LLM</h3>
-          <p>Получает метод целиком, определяет, откуда берётся подставляемое значение (ввод пользователя, константа, белый список) и действительно ли оно попадает в SQL. Возвращает вердикт и уверенность.</p>
-        </div>
-
-        <!-- Рекомендация -->
-        <div class="card rule-recommendation-card">
-          <h3>Рекомендация</h3>
-          <p>Использовать параметризованные запросы: PreparedStatement с плейсхолдером <code class="inline-code">?</code> в Java, плейсхолдеры <code class="inline-code">$1</code>, <code class="inline-code">$2</code> с массивом значений в node-postgres.</p>
-        </div>
-
+        <!-- Неизвестный ID в адресе -->
+        <section class="rule-card rule-not-found hidden" id="rule-not-found">
+          <svg class="rule-not-found-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <path d="M11 4h17l9 9v31H11V4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path>
+            <path d="M28 4v9h9" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path>
+            <path d="M18 21h12M18 27h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+            <circle cx="35" cy="35" r="8" fill="#fff" stroke="#B3261E" stroke-width="2"></circle>
+            <path d="M35 31v4.5" stroke="#B3261E" stroke-width="2" stroke-linecap="round"></path>
+            <circle cx="35" cy="38.5" r="1.1" fill="#B3261E"></circle>
+          </svg>
+          <h1 class="rule-not-found-title" id="rule-not-found-title">Правило не найдено</h1>
+          <p class="rule-description rule-not-found-text" id="rule-not-found-text"></p>
+          <a href="#/rules" class="rule-not-found-btn">Перейти в каталог правил</a>
+        </section>
       </div>
     </section>
 
   </main>
 
+  <!-- БОКОВАЯ ПАНЕЛЬ ЗАМЕЧАНИЯ -->
+  <div class="sidebar-overlay" id="sidebar-overlay" aria-hidden="true">
+    <aside class="sidebar-panel" id="issue-sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-counter" id="sidebar-counter">Замечание 1 из 6</span>
+        <div class="sidebar-controls">
+          <button class="icon-btn" id="sidebar-prev" title="Предыдущее">ᐱ</button>
+          <button class="icon-btn" id="sidebar-next" title="Следующее">ᐯ</button>
+          <button class="icon-btn close-btn" id="sidebar-close" title="Закрыть">✕</button>
+        </div>
+      </div>
+
+      <div class="sidebar-content">
+        <div class="detail-badges-row mb-2" id="sidebar-badges">
+          <span class="badge badge-critical">CRITICAL</span>
+          <span class="badge">Безопасность</span>
+          <span class="badge badge-tech-green">Статическая проверка</span>
+        </div>
+
+        <h2 class="detail-title mb-3" id="sidebar-title">SEC-002 Конкатенация данных в SQL-запросе</h2>
+        
+        <div class="file-path-row mb-3">
+          <code id="sidebar-file-path" style="font-size: 14px;">src/main/java/app/UserRepository.java строка 42</code>
+          <button class="secondary-btn small" id="sidebar-copy-path">Скопировать путь</button>
+        </div>
+
+        <div class="code-viewer-container mb-4">
+          <pre><code id="sidebar-code"></code></pre>
+        </div>
+
+        <div class="explanation-grid mb-4">
+          <div>
+            <h4>Что не так</h4>
+            <p id="sidebar-what-wrong">Значение из запроса вставляется в SQL напрямую: возможна SQL-инъекция. Ввод 1 OR 1=1 вернёт всех пользователей.</p>
+            <a href="#" class="link-more-green" id="sidebar-rule-link">Подробнее о правиле SEC-002</a>
+          </div>
+          <div>
+            <h4>Как исправить</h4>
+            <p id="sidebar-how-fix">Использовать PreparedStatement с параметром ? вместо конкатенации строки.</p>
+          </div>
+        </div>
+
+        <div class="sidebar-autofix-notice mb-4">
+          <span class="sidebar-autofix-icon" aria-hidden="true">🔒</span>
+          <div>
+            <strong>Автоисправление</strong>
+            <p class="muted-text text-sm">Будет доступно после MVP: предложение патча и повторная проверка правила.</p>
+          </div>
+        </div>
+
+        <div class="card sidebar-feedback-card mb-4">
+          <div class="card-title">Оценка замечания</div>
+          <p class="text-sm muted-text mb-2">Отметки помогают ревьюеру: ложные срабатывания больше не появятся в следующих проверках проекта.</p>
+          <div class="feedback-buttons flex-start" style="display:flex; gap: 8px;">
+            <button class="secondary-btn" id="false-positive-btn">Ложное срабатывание</button>
+            <button class="secondary-btn" id="mark-fixed-btn">Исправлено</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
   <!-- Скрипты: ядро → сервисы → компоненты → страницы → точка входа (порядок важен) -->
   <script src="js/core/dom.js"></script>
   <script src="js/core/base-page.js"></script>
   <script src="js/core/router.js"></script>
+  <script src="js/core/rule-route.js"></script>
+  <script src="js/core/report-route.js"></script>
+  <script src="js/core/format.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/services/rules-catalog.js"></script>
+  <script src="js/services/report-mock.js"></script>
   <script src="js/services/api.js"></script>
   <script src="js/services/auth-store.js"></script>
   <script src="js/components/header.js"></script>
@@ -620,6 +642,8 @@ ResultSet rs = ps.executeQuery();</code></pre>
   <script src="js/pages/analysis-page.js"></script>
   <script src="js/pages/report-page.js"></script>
   <script src="js/pages/detail-page.js"></script>
+  <script src="js/pages/rules-catalog-page.js"></script>
+  <script src="js/pages/rule-detail-page.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

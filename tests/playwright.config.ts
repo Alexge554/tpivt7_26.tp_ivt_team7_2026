@@ -6,21 +6,22 @@ import { config } from './shared/config';
  *
  * Два проекта на одном раннере Playwright Test:
  *  - api — тесты backend (core) по HTTP, без браузера;
- *  - e2e — тесты веб-интерфейса (web) в браузере.
+ *  - e2e — тесты связанного веб-интерфейса (web + core) в браузере.
  *
- * E2E-сценарии регистрации и входа по паролю устарели: в backend этих эндпоинтов нет,
- * вход выполняется только через GitHub OAuth (см. core/docs/authentication.md).
+ * E2E проверяют именно интеграцию: frontend ходит в backend по CORS с cookie
+ * сессии, поэтому им нужны запущенные backend и его PostgreSQL. Сессия для теста
+ * готовится напрямую в БД (GitHub OAuth в автотесте не воспроизвести), а сам
+ * интерфейс отдаёт статический сервер ниже — отдельно поднимать frontend не нужно.
  *
  * Переменные окружения читает shared/config.ts (dotenv подключает tests/.env):
  *  - BASE_URL        — адрес веб-интерфейса (E2E), по умолчанию http://localhost:3000;
  *  - API_URL         — origin backend без /api/v1, по умолчанию http://localhost:8080;
  *  - FRONTEND_ORIGIN — должен совпадать с FRONTEND_ORIGIN запущенного backend (CORS);
- *  - DB_URL, DB_USERNAME, DB_PASSWORD — БД backend для подготовки сессий в API-тестах;
- *  - BACKEND_READY   — включает E2E, которые ходят в backend;
- *  - LOGIN_MIN/MAX, PASSWORD_MIN/MAX — лимиты полей формы (только для устаревших E2E).
+ *  - DB_URL, DB_USERNAME, DB_PASSWORD — БД backend для подготовки сессий;
+ *  - GITHUB_TEST_*   — настоящий OAuth-вход только для API-тестов (см. README).
  *
- * API-тесты намеренно не пропускаются при недоступном backend: иначе прогон был бы
- * ложно-зелёным. Клиент падает с подсказкой, как поднять backend и БД.
+ * API- и E2E-тесты намеренно не пропускаются при недоступном backend: иначе прогон
+ * был бы ложно-зелёным. Клиенты падают с подсказкой, как поднять backend и БД.
  */
 
 export default defineConfig({
@@ -59,17 +60,15 @@ export default defineConfig({
     },
   ],
 
-  // Автозапуск backend здесь не настроен: core требует PostgreSQL, JDK 21 и параметры
-  // GitHub OAuth App, а тесты не должны управлять его окружением. Запускайте backend
-  // заранее (npm run backend:up) — API-тесты сообщат, если он недоступен.
-  //
-  // Если всё же понадобится webServer, учтите Maven Wrapper и обязательные переменные core:
-  // webServer: {
-  //   command: '..\\core\\mvnw.cmd -f ../core/pom.xml spring-boot:run', // в bash: ../core/mvnw
-  //   cwd: '..',
-  //   env: { DB_URL: '...', DB_USERNAME: '...', DB_PASSWORD: '...', GITHUB_CLIENT_ID: '...', GITHUB_CLIENT_SECRET: '...' },
-  //   url: `${config.apiOrigin}/health`,
-  //   reuseExistingServer: !process.env.CI,
-  //   timeout: 120_000,
-  // },
+  // Frontend для E2E: отдаём web/ локальным сервером на BASE_URL.
+  // Если frontend уже запущен (docker compose frontend), сервер переиспользуется.
+  webServer: {
+    command: 'node ./scripts/serve-web.mjs',
+    url: config.baseUrl,
+    reuseExistingServer: !process.env.CI,
+    timeout: 30_000,
+  },
+
+  // Backend автоматически не запускается: ему нужны PostgreSQL и параметры GitHub OAuth.
+  // Запускайте заранее (npm run backend:up) — тесты сообщат, если он недоступен.
 });

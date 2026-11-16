@@ -14,6 +14,11 @@ class NewCheckPage extends BasePage {
     this.guestBanner = this.$('guest-banner');
     this.bannerLoginLink = this.$('banner-login-link');
     this.projectSelectCard = this.$('project-select-card');
+    this.projectSelect = this.$('project-select');
+    this.newProjectForm = this.$('new-project-form');
+    this.prFieldGroup = this.$('pr-field-group');
+    this.prSelect = this.$('pr-select');
+    this.prHint = this.$('pr-hint');
     this.dropzone = this.$('dropzone');
     this.fileInput = this.$('file-input');
     this.browseFilesBtn = this.$('browse-files-btn');
@@ -26,19 +31,64 @@ class NewCheckPage extends BasePage {
     this.settingsError = this.$('settings-error');
     this.settingsRetryBtn = this.$('settings-retry-btn');
     this.settingsNoneSelected = this.$('settings-none-selected');
-    this.settingsFooterButtons = this.root.querySelectorAll('#settings-card .card-footer-buttons button');
+    this.staticCheckMeta = this.$('static-check-meta');
+    this.settingsFooterButtons = this.root.querySelectorAll('#what-to-check-card .card-footer-buttons button');
     this.llmEnableCheck = this.$('llm-enable-check');
     this.llmConsentCheck = this.$('llm-consent-check');
     this.llmConsentBox = this.$('llm-consent-box');
     this.startCheckBtn = this.$('start-check-btn');
     this.noFilesHint = this.$('no-files-hint');
 
+    // Состояние поля Pull Request для обычного выбора проекта
+    // (чтобы вернуть его после «+ Новый проект»)
+    this.prOptionsHtml = this.prSelect?.innerHTML ?? '';
+    this.prHintDefault = this.prHint?.textContent ?? '';
+
+    this.bindProjectEvents();
     this.bindFileEvents();
     this.bindRuleEvents();
     this.bindLlmEvents();
     this.bindStartEvents();
     this.auth.subscribe(() => this.renderAuthState());
     this.loadSettings();
+  }
+
+  // --- Проект и Pull Request ---
+  bindProjectEvents() {
+    this.projectSelect?.addEventListener('change', () => this.renderProjectState());
+    this.renderProjectState();
+  }
+
+  // «+ Новый проект» раскрывает форму создания, но второй столбец карточки
+  // (Pull Request) остаётся на месте с теми же label/select/hint.
+  renderProjectState() {
+    if (!this.projectSelect) return;
+
+    const value = this.projectSelect.value;
+    const isNewProject = value === 'new';
+    const hasProject = Boolean(value) && !isNewProject;
+
+    this.newProjectForm?.classList.toggle('hidden', !isNewProject);
+    this.prFieldGroup?.classList.remove('hidden');
+
+    if (!this.prSelect) return;
+
+    if (hasProject) {
+      this.prSelect.disabled = false;
+      this.prSelect.innerHTML = this.prOptionsHtml;
+      if (this.prHint) this.prHint.textContent = this.prHintDefault;
+      return;
+    }
+
+    this.prSelect.disabled = true;
+    this.prSelect.innerHTML = isNewProject
+      ? '<option value="">Сначала создайте проект</option>'
+      : '<option value="">Сначала выберите проект</option>';
+    if (this.prHint) {
+      this.prHint.textContent = isNewProject
+        ? 'Список появится после создания проекта.'
+        : 'Список появится после выбора проекта.';
+    }
   }
 
   // --- Файлы ---
@@ -205,7 +255,7 @@ class NewCheckPage extends BasePage {
           <span class="rule-code">${Dom.escapeHtml(rule.code)}</span>${Dom.escapeHtml(rule.title)}
           ${available ? '' : '<span class="rule-unavailable-hint">недоступно</span>'}
         </label>
-        <a href="#" class="text-btn">Подробнее</a>
+        <div class="flex-align-center gap-2"><span class="badge badge-code">Код</span> <a href="#" class="text-btn">Подробнее</a></div>
       </div>
     `;
   }
@@ -234,6 +284,7 @@ class NewCheckPage extends BasePage {
 
   updateTotalBadge() {
     const all = this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]:not(:disabled)');
+    const total = this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]').length;
     const checked = this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]:checked');
     const categoriesOn = this.categoriesList.querySelectorAll('.accordion-item:not(.category-off)').length;
     const categoriesTotal = this.categoriesList.querySelectorAll('.accordion-item').length;
@@ -242,6 +293,20 @@ class NewCheckPage extends BasePage {
       `Категорий: ${categoriesOn} из ${categoriesTotal} · правил: ${checked.length} из ${all.length}`;
     this.totalRulesBadge.classList.remove('hidden');
     this.settingsNoneSelected.classList.toggle('hidden', checked.length > 0);
+
+    // Подпись под «Статическими проверками» в карточке «Что проверять»
+    if (this.staticCheckMeta) {
+      this.staticCheckMeta.textContent = `${total} ${this.pluralRules(total)} · включено ${checked.length}`;
+    }
+  }
+
+  // «24 правила», «21 правило», «22 правила» — согласование числительного
+  pluralRules(count) {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    if (mod10 === 1 && mod100 !== 11) return 'правило';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'правила';
+    return 'правил';
   }
 
   // Коды отключённых правил — для плашки «Не проверялись» в отчёте

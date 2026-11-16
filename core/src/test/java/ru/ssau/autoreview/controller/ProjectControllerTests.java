@@ -76,6 +76,8 @@ class ProjectControllerTests {
     @MockitoBean private UserRepository userRepository;
     @MockitoBean private UserSessionRepository sessionRepository;
     @MockitoBean private GithubPullRequestClient pullRequestClient;
+    @MockitoBean private ru.ssau.autoreview.service.CheckSettingsService checkSettingsService;
+    @MockitoBean private ru.ssau.autoreview.repository.RuleRepository ruleRepository;
 
     private User currentUser;
 

@@ -16,7 +16,7 @@ export interface TestSession {
 }
 
 export interface SessionOptions {
-  /** Отрицательное значение — сессия уже истекла (проверка 401) */
+  /** Отрицательное значение — сессия уже истекла (гостевой ответ /me) */
   expiresInSeconds?: number;
   /** true — сессия отозвана, как после выхода */
   revoked?: boolean;
@@ -142,21 +142,26 @@ export class SessionFactory {
   async createSession(user: TestUser, options: SessionOptions = {}): Promise<string> {
     const token = randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + (options.expiresInSeconds ?? 3600) * 1000);
+    // Даже истёкшая сессия должна быть создана раньше своего срока окончания.
+    const createdAt = new Date(Math.min(Date.now(), expiresAt.getTime() - 1000));
     const revokedAt = options.revoked ? new Date() : null;
 
     await this.query(
-      `insert into sessions (user_id, token_hash, expires_at, revoked_at)
-       values ($1, $2, $3, $4)`,
-      [user.id, sessionTokenHash(token), expiresAt, revokedAt],
+      `insert into sessions (user_id, token_hash, created_at, expires_at, revoked_at)
+       values ($1, $2, $3, $4, $5)`,
+      [user.id, sessionTokenHash(token), createdAt, expiresAt, revokedAt],
     );
 
     return token;
   }
 
   /** Пользователь + действующая сессия — обычное предусловие для тестов /me и logout. */
-  async createActiveSession(overrides: Partial<TestUser> = {}): Promise<TestSession> {
+  async createActiveSession(
+    overrides: Partial<TestUser> = {},
+    options: SessionOptions = {},
+  ): Promise<TestSession> {
     const user = await this.createUser(overrides);
-    const token = await this.createSession(user);
+    const token = await this.createSession(user, options);
     return { user, token };
   }
 

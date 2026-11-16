@@ -1,7 +1,7 @@
 import { config } from '../../shared/config';
 import { SESSION_COOKIE_NAME } from '../support/константы';
 import {
-  AUTH_REQUIRED, expectJsonObject, expectSecurityError,
+  expectAuthenticated, expectGuest, expectJsonObject,
 } from '../support/проверки-ошибок';
 import {
   githubAuthHint, githubAuthMode, hasGithubAuth, openGithubSession,
@@ -21,6 +21,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 test.describe('Реальный вход через GitHub OAuth', () => {
   // Один настоящий вход на файл: последовательный режим, а не 4 параллельных логина
   test.describe.configure({ mode: 'serial' });
+
+  // Настоящий вход в GitHub занимает 20+ с, а фикстура githubSession логинится ещё до
+  // начала теста и не укладывалась в дефолтные 30 с под нагрузкой параллельных воркеров.
+  test.slow();
 
   test.skip(!hasGithubAuth(), githubAuthHint());
 
@@ -47,10 +51,10 @@ test.describe('Реальный вход через GitHub OAuth', () => {
 
   test('API-OAUTH-REAL-02: профиль соответствует тестовому GitHub-аккаунту', async ({ api, githubSession }) => {
     const client = await api.withSession(githubSession.token);
-    const res = await client.get('/auth/me');
+    const res = await client.get('/me');
 
     expect(res.status, `тело ответа: ${JSON.stringify(res.data)}`).toBe(200);
-    const body = expectJsonObject(res);
+    const body = expectJsonObject(res).user as Record<string, unknown>;
     expect(body.id, 'id — UUID пользователя AutoReview').toMatch(UUID);
     expect(typeof body.login, 'логин должен быть строкой').toBe('string');
     expect((body.login as string).length).toBeGreaterThan(0);
@@ -82,14 +86,14 @@ test.describe('Реальный вход через GitHub OAuth', () => {
 
     try {
       const client = await api.withSession(session.token);
-      expect((await client.get('/auth/me')).status, 'предусловие: сессия действует').toBe(200);
+      expectAuthenticated(await client.get('/me'));
 
       const csrf = await client.csrf();
       const res = await client.post('/auth/logout', { headers: { [csrf.headerName]: csrf.token } });
       expect(res.status, `тело ответа: ${JSON.stringify(res.data)}`).toBe(204);
 
       const stale = await api.withSession(session.token);
-      expectSecurityError(await stale.get('/auth/me'), AUTH_REQUIRED);
+      expectGuest(await stale.get('/me'));
     } finally {
       await session.close();
     }
