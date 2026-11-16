@@ -11,6 +11,15 @@ export class NewCheckPage {
   readonly prSelect: Locator;
   readonly startCheckButton: Locator;
   readonly totalRulesBadge: Locator;
+  /** Блок «Файлы Pull Request» */
+  readonly prFilesCard: Locator;
+  readonly prFilesRows: Locator;
+  readonly prFilesSummary: Locator;
+  readonly prFilesError: Locator;
+  readonly prFilesRetry: Locator;
+  readonly prFilesNothing: Locator;
+  readonly prFilesMore: Locator;
+  readonly launchHint: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -20,6 +29,14 @@ export class NewCheckPage {
     this.prSelect = page.locator('#pr-select');
     this.startCheckButton = page.locator('#start-check-btn');
     this.totalRulesBadge = page.locator('#total-rules-badge');
+    this.prFilesCard = page.locator('#pr-files-card');
+    this.prFilesRows = page.locator('#pr-files-list .file-list-item');
+    this.prFilesSummary = page.locator('#pr-files-summary');
+    this.prFilesError = page.locator('#pr-files-error');
+    this.prFilesRetry = page.locator('#pr-files-retry-btn');
+    this.prFilesNothing = page.locator('#pr-files-nothing');
+    this.prFilesMore = page.locator('#pr-files-more-btn');
+    this.launchHint = page.locator('#no-files-hint');
   }
 
   async selectPullRequest(project: string, number: string): Promise<void> {
