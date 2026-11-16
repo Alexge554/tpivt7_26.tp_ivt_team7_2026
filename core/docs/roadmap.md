@@ -18,8 +18,6 @@
 
 | Метод | Назначение |
 |---|---|
-| `GET /github/repositories` | Доступные репозитории с установленным GitHub App |
-| `GET, POST /projects` | Свои проекты и создание привязки к репозиторию |
 | `GET, PATCH /projects/{id}` | Проект и переименование |
 | `GET /projects/{id}/pull-requests/{number}/files` | Карточка PR и предпросмотр файлов |
 | `POST /analyses` | Запуск по project_id, pull_request_number, settings.rules |
@@ -33,6 +31,8 @@
 | `GET /projects/{id}/analyses` | История проекта |
 
 Каталог из 24 правил уже загружается в БД миграцией V3, но HTTP-методов и алгоритмов ещё нет. Проекты должны сортироваться по последнему анализу, пустые даты — в конце.
+
+`GET /github/repositories`, `GET /projects` и `POST /projects` реализованы: [контракт и правила доступа](projects.md).
 
 `GET /projects/{id}/pull-requests?q=` уже реализован: список открытых/draft PR своего проекта, поиск, проверка GitHub App и доступа к репозиторию. [Контракт и настройка](pull-requests.md). Веб-интерфейс списка, предпросмотр файлов выбранного PR и запуск анализа остаются следующими задачами.
 
