@@ -1,300 +1,241 @@
-// Точка входа: создаёт сервисы, компоненты и страницы и связывает их между собой
-document.addEventListener('DOMContentLoaded', async () => {
-  const router = new Router();
-  const auth = new AuthStore();
+// Конфигурация подключения к Spring Boot бэкенду (core)
+const BACKEND_CONFIG = {
+  BASE_URL: window.AUTOREVIEW_API_BASE_URL ?? 'http://localhost:8080',
+  ME_ENDPOINTS: ['/api/v1/me', '/api/v1/auth/me', '/api/auth/me', '/auth/me', '/me', '/api/me'],
+  CSRF_ENDPOINTS: ['/api/v1/auth/csrf', '/csrf', '/api/csrf', '/api/auth/csrf'],
+  LOGOUT_ENDPOINTS: ['/api/v1/auth/logout', '/logout', '/api/auth/logout', '/auth/logout'],
+  HEALTH_ENDPOINT: '/health',
+  GITHUB_OAUTH_URL: '/oauth2/authorization/github'
+};
 
-  // ПОЛНОСТЬЮ УБИРАЕМ new AuthModal(auth)!
-  // Создаем "пустышку", которая при любой попытке вызова кидает сразу на GitHub
-  const fakeModal = {
-    open: () => Api.redirectToGithubLogin(),
-    close: () => {}
-  };
+// Сервис работы с API бэкенда и данными отчётов
+const Api = {
+  csrfToken: null,
+  csrfHeaderName: 'X-XSRF-TOKEN',
 
-  // Передаем нашу пустышку вместо настоящей модалки
-  new Header(router, auth, fakeModal);
+  // 1. Проверка доступности бэкенда (GET /health -> {"status":"ok"})
+  async isBackendAvailable() {
+    try {
+      const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${BACKEND_CONFIG.HEALTH_ENDPOINT}`, {
+        method: 'GET'
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      return data && data.status === 'ok';
+    } catch (e) {
+      return false;
+    }
+  },
 
-  // Страницы (Page Objects)
-  const newCheckPage = new NewCheckPage(auth, fakeModal);
-  const analysisPage = new AnalysisPage(router);
-  const detailPage = new DetailPage();
-  const reportPage = new ReportPage(router, detailPage);
-
-  const rulesCatalogPage = new RulesCatalogPage();
-  const ruleDetailPage = new RuleDetailPage();
-
-  router.register('newCheck', newCheckPage);
-  router.register('analysis', analysisPage);
-  router.register('report', reportPage);
-  router.register('rulesCatalog', rulesCatalogPage);
-  router.register('ruleDetail', ruleDetailPage);
-
-  // Сценарий: Новая проверка → Анализ и Отчёт (один адрес #/analyses/:id) → Замечание.
-  // POST /analyses → 202 { id }; дальше страница анализа сама опрашивает статус (см. раздел 3а)
-  const startAnalysis = async (body) => {
-    const started = await Api.startAnalysis(body);
-    window.location.hash = ReportRoute.href(started.id);
-  };
-
-  newCheckPage.onStartCheck = () => {
-    // В settings.rules передаются только выключенные правила («3. API»)
-    const disabled = newCheckPage.getDisabledRuleCodes();
-    return startAnalysis({
-      settings: { rules: Object.fromEntries(disabled.map(id => [id, { enabled: false }])) }
-    });
-  };
-
-  // «Запустить снова» после ошибки: тот же проект, Pull Request и правила
-  analysisPage.onRestart = (body) => startAnalysis(body);
-
-  // --- Элементы экранов Гостя и Правил ---
-  const viewGuestLogin = document.getElementById('view-guest-login');
-  const viewNewCheck = document.getElementById('view-new-check');
-
-  const navRulesBtn = document.getElementById('nav-rules');
-  const navNewCheckBtn = document.getElementById('nav-new-check');
-  const guestLoginBtn = document.getElementById('guest-login-btn');
-  const mainGithubBtn = document.getElementById('main-github-login-btn');
-  const modalOverlay = document.getElementById('modal-overlay');
-
-  // Жестко скрываем старое модальное окно на уровне DOM
-  if (modalOverlay) {
-    modalOverlay.style.display = 'none';
-    modalOverlay.classList.add('hidden');
-  }
-
-  // 1. Синхронизация экранов при изменении состояния AuthStore
-  auth.subscribe((store) => {
-    if (modalOverlay) modalOverlay.classList.add('hidden');
-    document.querySelectorAll('.page-view').forEach(el => el.classList.add('hidden'));
-    document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
-
-    if (!store.isLoggedIn) {
-      document.body.classList.remove('rules-route');
-      if (viewGuestLogin) viewGuestLogin.classList.remove('hidden');
-      if (guestLoginBtn) guestLoginBtn.style.display = 'block';
-      document.getElementById('user-dropdown-wrapper')?.classList.add('hidden');
-      document.getElementById('projects-dropdown-wrapper')?.classList.add('hidden');
-    } else {
-      const onFlowPage = router.current === 'analysis' || router.current === 'report';
-      // Адрес #/rules или #/rules/:ruleId (например, правило открыто в новой вкладке)
-      const rulesRoute = RuleRoute.parse();
-      // Адрес отчёта #/analyses/:id (ссылка на отчёт, перезагрузка страницы)
-      const reportRoute = ReportRoute.parse();
-      if (rulesRoute) {
-        showRulesRoute(rulesRoute);
-      } else if (reportRoute) {
-        showAnalysisRoute(reportRoute);
-      } else if (onFlowPage) {
-        router.show(router.current);
-      } else if (viewNewCheck) {
-        viewNewCheck.classList.remove('hidden');
+  // 2. Получение CSRF-токена (CsrfController -> CsrfTokenResponse)
+  async fetchCsrfToken() {
+    for (const path of BACKEND_CONFIG.CSRF_ENDPOINTS) {
+      try {
+        const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Accept': 'application/json' }
+        });
+        if (response.ok) {
+          const data = await response.json();
+          this.csrfToken = data.token || data.csrfToken || null;
+          const headerName = data.headerName || data.header_name;
+          if (headerName) {
+            this.csrfHeaderName = headerName;
+          }
+          return this.csrfToken;
+        }
+      } catch (e) {
+        // Пробуем следующий вариант маршрута
       }
-      if (navNewCheckBtn && !onFlowPage && !rulesRoute && !reportRoute) navNewCheckBtn.classList.add('active');
-      if (guestLoginBtn) guestLoginBtn.style.display = 'none';
-      document.getElementById('user-dropdown-wrapper')?.classList.remove('hidden');
-      document.getElementById('projects-dropdown-wrapper')?.classList.remove('hidden');
     }
-  });
+    return null;
+  },
 
-  // 2. Прямой редирект на авторизацию через GitHub OAuth2 по всем кнопкам входа
-  const redirectToGithubHandler = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    Api.redirectToGithubLogin();
-  };
-
-  if (guestLoginBtn) guestLoginBtn.addEventListener('click', redirectToGithubHandler);
-  if (mainGithubBtn) mainGithubBtn.addEventListener('click', redirectToGithubHandler);
-
-  const startCheckBtn = document.getElementById('start-check-btn');
-  if (startCheckBtn) {
-    startCheckBtn.addEventListener('click', (e) => {
-      if (!auth.isLoggedIn) {
-        redirectToGithubHandler(e);
+  // 3. Получение профиля текущего пользователя (GET /api/v1/me -> { user: ... })
+  async getCurrentUser() {
+    for (const path of BACKEND_CONFIG.ME_ENDPOINTS) {
+      try {
+        const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Accept': 'application/json' }
+        });
+        if (response.ok) {
+          const data = await response.json();
+          // Бэкенд отдаёт профиль в обёртке { user: ... }; user = null у гостя
+          if (data && Object.prototype.hasOwnProperty.call(data, 'user')) {
+            return data.user;
+          }
+          return data;
+        }
+        if (response.status === 401 || response.status === 403) {
+          return null;
+        }
+      } catch (e) {
+        return null;
       }
-    });
+    }
+    return null;
+  },
+
+  // 4. Прямой переход на страницу входа через GitHub OAuth2
+  redirectToGithubLogin() {
+    window.location.href = `${BACKEND_CONFIG.BASE_URL}${BACKEND_CONFIG.GITHUB_OAUTH_URL}`;
+  },
+
+  // 5. Выход из аккаунта и отзыв сессии в PostgreSQL
+  async logoutFromBackend() {
+    if (!this.csrfToken) {
+      await this.fetchCsrfToken();
+    }
+
+    const headers = { 'Accept': 'application/json' };
+    if (this.csrfToken) {
+      headers[this.csrfHeaderName] = this.csrfToken;
+    }
+
+    for (const path of BACKEND_CONFIG.LOGOUT_ENDPOINTS) {
+      try {
+        const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+          method: 'POST',
+          credentials: 'include',
+          headers
+        });
+        if (response.ok || response.status === 204) {
+          this.csrfToken = null;
+          return;
+        }
+      } catch (e) {
+        // Если бэкенд остановлен, просто завершаем локальный выход
+      }
+    }
+  },
+
+  // 6. Настройки проверки: категории анализа и их правила.
+  // Пока имитация — заменить на GET /api/v1/rules, когда метод появится в core (см. core/docs/roadmap.md).
+  // Чтобы проверить обработку недоступных настроек, откройте страницу с параметром ?settings=error
+  async getCheckSettings() {
+    await new Promise(resolve => setTimeout(resolve, 400));
+
+    if (new URLSearchParams(window.location.search).get('settings') === 'error') {
+      throw new Error('Настройки проверки недоступны');
+    }
+
+    // available: false — правило пока нельзя включить (LLM-правила после MVP)
+    return {
+      categories: [
+        {
+          id: 'Security',
+          title: 'Безопасность',
+          rules: [
+            { code: 'SEC-001', title: 'Секреты в коде и токены в браузерном хранилище', enabled: true },
+            { code: 'SEC-002', title: 'Конкатенация данных в SQL-запросе', enabled: true },
+            { code: 'SEC-003', title: 'Отсутствие авторизации для изменяющей операции', enabled: false, available: false },
+            { code: 'SEC-004', title: 'XSS через небезопасный вывод HTML', enabled: true },
+            { code: 'SEC-005', title: 'Слабый алгоритм хеширования или шифрования', enabled: false },
+            { code: 'SEC-006', title: 'Командная инъекция', enabled: true },
+            { code: 'SEC-007', title: 'Выход за пределы каталога (path traversal)', enabled: true },
+            { code: 'SEC-008', title: 'Небезопасная десериализация (Java)', enabled: true },
+            { code: 'SEC-009', title: 'Выполнение строки как кода: eval и new Function', enabled: true },
+            { code: 'SEC-010', title: 'Небезопасная настройка CORS', enabled: true }
+          ]
+        },
+        {
+          id: 'Reliability',
+          title: 'Надёжность',
+          rules: [
+            { code: 'REL-001', title: 'Неперехваченные исключения в асинхронном коде', enabled: true },
+            { code: 'REL-002', title: 'Утечка дескрипторов файлов / потоков', enabled: false, available: false },
+            { code: 'REL-003', title: 'Игнорирование ошибок NullPointerException', enabled: true },
+            { code: 'REL-004', title: 'Подписки и эффекты без очистки', enabled: true },
+            { code: 'REL-005', title: 'Незакрытые соединения с БД', enabled: true },
+            { code: 'REL-006', title: 'Гонка состояний (Race Condition)', enabled: true },
+            { code: 'REL-007', title: 'Бесконечные повторные попытки (Retry loops)', enabled: true }
+          ]
+        },
+        {
+          id: 'Performance',
+          title: 'Производительность',
+          rules: [
+            { code: 'PERF-001', title: 'Запрос к базе данных внутри цикла (N+1)', enabled: true },
+            { code: 'PERF-002', title: 'Избыточное создание тяжелых объектов', enabled: true },
+            { code: 'PERF-003', title: 'Отсутствие индексации в частых запросах', enabled: true },
+            { code: 'PERF-004', title: 'Блокирующий I/O в основном потоке', enabled: true },
+            { code: 'PERF-005', title: 'Конкатенация строк в больших циклах', enabled: true },
+            { code: 'PERF-006', title: 'Утечка памяти в замыканиях', enabled: true }
+          ]
+        },
+        {
+          id: 'Maintainability',
+          title: 'Сопровождаемость',
+          rules: [
+            { code: 'MNT-001', title: 'Высокая цикломатическая сложность методов', enabled: true }
+          ]
+        }
+      ]
+    };
+  },
+
+  // 6а. Каталог правил и страница правила.
+  // Пока имитация по данным RulesCatalog (rules-catalog.js) — заменить на GET /api/v1/rules
+  // и GET /api/v1/rules/{rule_id}, когда методы появятся в core (см. core/docs/roadmap.md).
+  async getRules() {
+    return { items: RulesCatalog, total: RulesCatalog.length };
+  },
+
+  // null — правила с таким ID нет (на бэкенде это будет 404)
+  async getRule(ruleId) {
+    return RulesCatalog.find(rule => rule.id === ruleId) ?? null;
+  },
+
+  // 7. Анализ и отчёт — формат «3. API». Пока имитация (ReportMock, report-mock.js) — заменить на
+  // POST /api/v1/analyses, GET /api/v1/analyses/{id}, POST /api/v1/analyses/{id}/cancel, GET /api/v1/analyses/{id}/findings,
+  // GET /api/v1/findings/{id}, GET /api/v1/analyses/{id}/report.json и GET /api/v1/projects/{id},
+  // когда методы появятся в core. null — ответ 404.
+  async startAnalysis(body) {
+    return ReportMock.start(body);
+  },
+
+  async getAnalysis(analysisId) {
+    return ReportMock.getAnalysis(analysisId);
+  },
+
+  // POST /analyses/{id}/cancel — возвращает анализ с новым статусом
+  async cancelAnalysis(analysisId) {
+    return ReportMock.cancel(analysisId);
+  },
+
+  // params: severity (массив), category, rule_id, file, include_suppressed, sort, page, page_size
+  async getFindings(analysisId, params) {
+    return ReportMock.getFindings(analysisId, params);
+  },
+
+  async getFinding(findingId) {
+    return ReportMock.getFinding(findingId);
+  },
+
+  async getReportJson(analysisId) {
+    return ReportMock.getReport(analysisId);
+  },
+
+  async getProject(projectId) {
+    return ReportMock.getProject(projectId);
+  },
+
+  // Названия правил для отчёта: из каталога (GET /rules) с запасным списком спецификации
+  async getRuleTitles() {
+    const { items } = await this.getRules();
+    return { ...ReportMock.ruleTitles(), ...Object.fromEntries(items.map(rule => [rule.id, rule.title])) };
+  },
+
+  downloadFile(filename, text) {
+    const element = document.createElement('a');
+    element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
+    element.setAttribute('download', filename);
+    element.style.display = 'none';
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
   }
-
-  // 3. Каталог правил (#/rules) и страница правила (#/rules/:ruleId).
-  // Переходы — через адрес: строка каталога, «← Каталог правил» и «← SEC-001 / SEC-003 →» — обычные ссылки,
-  // а показ страницы — по событию hashchange. Так работают «Назад» в браузере и ссылки в новой вкладке.
-  const isRulesPage = (name) => name === 'rulesCatalog' || name === 'ruleDetail';
-
-  // Страница, на которую «Назад» вернёт с правила (и номер замечания, если правило открыли из карточки)
-  let rulesReturnTo = null;
-
-  const setNavActive = (btn) => {
-    document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
-    btn?.classList.add('active');
-  };
-
-  const showRulesRoute = async (route) => {
-    if (!isRulesPage(router.current) && !rulesReturnTo) {
-      rulesReturnTo = { page: router.current };
-    }
-    document.body.classList.add('rules-route');
-    detailPage.close();
-    setNavActive(navRulesBtn);
-
-    if (route.page === 'catalog') {
-      // Сначала показываем страницу: так виден скелетон, пока идёт загрузка GET /rules
-      router.show('rulesCatalog');
-      await rulesCatalogPage.load();
-    } else {
-      await ruleDetailPage.open(route.ruleId);
-      router.show('ruleDetail');
-    }
-  };
-
-  // Адрес больше не относится к правилам («Назад» в браузере) — возвращаем исходную страницу
-  const leaveRules = () => {
-    document.body.classList.remove('rules-route');
-    const target = rulesReturnTo;
-    rulesReturnTo = null;
-
-    if (target?.page && !isRulesPage(target.page) && target.page !== 'newCheck') {
-      setNavActive(null);
-      router.show(target.page);
-      if (target.issueIndex !== undefined) detailPage.open(detailPage.issues, target.issueIndex);
-    } else {
-      setNavActive(navNewCheckBtn);
-      router.show('newCheck');
-    }
-  };
-
-  window.addEventListener('hashchange', () => {
-    if (!auth.isLoggedIn) return;
-    const route = RuleRoute.parse();
-    if (route) {
-      showRulesRoute(route);
-    } else if (isRulesPage(router.current)) {
-      leaveRules();
-    }
-  });
-
-  // Пункт меню «Правила» → каталог
-  navRulesBtn?.addEventListener('click', (e) => {
-    e.preventDefault();
-    if (!auth.isLoggedIn) return;
-    if (RuleRoute.parse()?.page === 'catalog') {
-      showRulesRoute({ page: 'catalog' });
-    } else {
-      window.location.hash = RuleRoute.href();
-    }
-  });
-
-  // «Новая проверка» и логотип показывает Header; здесь только убираем адрес правила или отчёта,
-  // чтобы перезагрузка не вернула на них, а «Назад» — вернула
-  const clearRulesAddress = () => {
-    document.body.classList.remove('rules-route');
-    if (!auth.isLoggedIn || (!RuleRoute.parse() && !ReportRoute.parse())) return;
-    rulesReturnTo = null;
-    history.pushState(null, '', window.location.pathname + window.location.search);
-    setNavActive(navNewCheckBtn);
-  };
-  [navNewCheckBtn, document.getElementById('logo-btn'), document.getElementById('mob-nav-new')]
-    .forEach(el => el?.addEventListener('click', clearRulesAddress));
-
-  // «Подробнее» в блоке «Что проверять» открывает правило в новой вкладке, форма не меняется.
-  // Строки правил рисуются после загрузки настроек, поэтому слушаем клики на всей странице
-  viewNewCheck?.addEventListener('click', (e) => {
-    const link = e.target.closest('.rule-item .text-btn');
-    if (!link) return;
-    e.preventDefault();
-    const ruleId = link.closest('.rule-item')?.querySelector('.rule-code')?.textContent.trim();
-    if (ruleId) window.open(RuleRoute.url(ruleId), '_blank', 'noopener');
-  });
-
-  // «Подробнее о правиле» в карточке замечания → правило этого замечания; «Назад» вернёт к карточке
-  detailPage.onRuleLink = () => {
-    const issue = detailPage.issues[detailPage.currentIndex];
-    if (!issue) return;
-    rulesReturnTo = { page: router.current, issueIndex: detailPage.currentIndex };
-    window.location.hash = RuleRoute.href(issue.rule);
-  };
-
-  // 3а. Анализ и отчёт — один адрес #/analyses/:id («Описание страниц», экраны 2–3): пока статус queued
-  // или running, показывается панель «Идёт анализ»; после completed та же страница показывает отчёт.
-  // Фильтры отчёта хранит адрес, поэтому ссылкой можно поделиться, а «Назад» возвращает те же фильтры
-  const projectsNavBtn = document.getElementById('projects-dropdown-btn');
-  const isAnalysisPage = (name) => name === 'analysis' || name === 'report';
-
-  const showReport = async (route) => {
-    router.show('report');
-    await reportPage.open(route);
-  };
-
-  const showAnalysisRoute = async (route) => {
-    document.body.classList.remove('rules-route');
-    // Анализ в проекте — активен пункт «Проекты» («Меню и навигация»)
-    setNavActive(projectsNavBtn);
-
-    const analysis = await Api.getAnalysis(route.analysisId);
-    // Пока ждали ответ, пользователь мог уйти на другой адрес
-    if (ReportRoute.parse()?.analysisId !== route.analysisId) return;
-
-    if (analysis && (analysis.status !== 'completed')) {
-      router.show('analysis');
-      await analysisPage.open(analysis);
-      return;
-    }
-    // completed — отчёт; анализа нет — отчёт покажет «Анализ не найден или удалён»
-    await showReport(route);
-  };
-
-  // Анализ завершился — на том же адресе без перезагрузки показываем отчёт
-  analysisPage.onComplete = (analysis) => {
-    const route = ReportRoute.parse();
-    if (route?.analysisId !== analysis.id) return;
-    reportPage.invalidate();
-    showReport(route);
-  };
-  analysisPage.onNotFound = () => {
-    const route = ReportRoute.parse();
-    if (route) showReport(route);
-  };
-
-  const leaveAnalysis = () => {
-    detailPage.close();
-    setNavActive(navNewCheckBtn);
-    router.show('newCheck');
-  };
-
-  window.addEventListener('hashchange', () => {
-    if (!auth.isLoggedIn) return;
-    const route = ReportRoute.parse();
-    if (route) {
-      showAnalysisRoute(route);
-    } else if (isAnalysisPage(router.current) && !RuleRoute.parse()) {
-      // «Назад» в браузере с анализа или отчёта
-      leaveAnalysis();
-    }
-  });
-
-  // «← Новая проверка» на анализе и отчёте: адрес убираем, «Назад» вернёт на него.
-  // Анализ при этом продолжается — страницу можно открыть позже по ссылке
-  const backToNewCheck = () => {
-    history.pushState(null, '', window.location.pathname + window.location.search);
-    leaveAnalysis();
-  };
-  reportPage.onBack = backToNewCheck;
-  analysisPage.onBack = backToNewCheck;
-
-  // 4. Выход из аккаунта (отзыв сессии на бэкенде + возврат на страницу гостя)
-  const logoutBtn = document.getElementById('logout-btn');
-  const mobLogoutBtn = document.getElementById('mob-logout-btn');
-
-  const logoutHandler = async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    document.getElementById('user-dropdown')?.classList.add('hidden');
-    await auth.logout();
-  };
-
-  if (logoutBtn) logoutBtn.addEventListener('click', logoutHandler);
-  if (mobLogoutBtn) mobLogoutBtn.addEventListener('click', logoutHandler);
-
-  // 5. Мгновенно показываем страницу гостя при старте, а затем проверяем сессию бэкенда
-  auth.notify();
-  await auth.checkSession();
-});
+};
