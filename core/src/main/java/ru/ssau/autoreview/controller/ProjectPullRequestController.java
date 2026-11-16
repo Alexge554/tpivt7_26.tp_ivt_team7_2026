@@ -20,6 +20,23 @@ import ru.ssau.autoreview.service.ProjectPullRequestService;
 public class ProjectPullRequestController {
     private final ProjectPullRequestService pullRequests;
 
+    @GetMapping("/{number}/files")
+    public ResponseEntity<ru.ssau.autoreview.dto.github.PullRequestFiles> files(@PathVariable UUID id,
+            @PathVariable int number, @AuthenticationPrincipal SessionPrincipal principal) {
+        if (number <= 0) throw new IllegalArgumentException("Номер PR должен быть положительным");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(pullRequests.files(id, principal.userId(), number));
+    }
+
+    @GetMapping("/{number}/files/source")
+    public ResponseEntity<ru.ssau.autoreview.dto.github.PullRequestSource> source(@PathVariable UUID id,
+            @PathVariable int number, @RequestParam("head_sha") String headSha, @RequestParam String path,
+            @AuthenticationPrincipal SessionPrincipal principal) {
+        if (number <= 0 || path.length() > 4096 || !headSha.matches("[0-9a-f]{40}"))
+            throw new IllegalArgumentException("Некорректный номер PR, путь или head_sha");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(pullRequests.source(id, principal.userId(), number, headSha, path));
+    }
+
     @GetMapping
     public ResponseEntity<PullRequestList> list(@PathVariable UUID id,
             @AuthenticationPrincipal SessionPrincipal principal,
