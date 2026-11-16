@@ -31,6 +31,13 @@ class NewCheckPage extends BasePage {
     this.settingsError = this.$('settings-error');
     this.settingsRetryBtn = this.$('settings-retry-btn');
     this.settingsNoneSelected = this.$('settings-none-selected');
+    this.settingsRecommendation = this.$('settings-recommendation');
+    this.settingsSaved = this.$('settings-saved');
+    this.settingsSaveError = this.$('settings-save-error');
+    this.settingsSaveErrorText = this.$('settings-save-error-text');
+    this.settingsSaveRetryBtn = this.$('settings-save-retry-btn');
+    this.saveSettingsBtn = this.$('save-settings-btn');
+    this.settingsProjectHint = this.$('settings-project-hint');
     this.staticCheckMeta = this.$('static-check-meta');
     this.settingsFooterButtons = this.root.querySelectorAll('#what-to-check-card .card-footer-buttons button');
     this.llmEnableCheck = this.$('llm-enable-check');
@@ -44,18 +51,31 @@ class NewCheckPage extends BasePage {
     this.prOptionsHtml = this.prSelect?.innerHTML ?? '';
     this.prHintDefault = this.prHint?.textContent ?? '';
 
+    // Текущая загрузка настроек: ответ устаревшего запроса не должен перерисовать панель
+    this.settingsRequestId = 0;
+    this.wasLoggedIn = false;
+    this.settingsAvailable = false;
+    this.currentProjectId = null;
+    this.projectSettings = null;
+    this.saving = false;
+
     this.bindProjectEvents();
     this.bindFileEvents();
     this.bindRuleEvents();
     this.bindLlmEvents();
     this.bindStartEvents();
     this.auth.subscribe(() => this.renderAuthState());
-    this.loadSettings();
+    // Настройки требуют сессии, поэтому грузим их после проверки входа, а не сразу
+    this.renderAuthState();
   }
 
   // --- Проект и Pull Request ---
   bindProjectEvents() {
-    this.projectSelect?.addEventListener('change', () => this.renderProjectState());
+    this.projectSelect?.addEventListener('change', () => {
+      this.renderProjectState();
+      // Настройки принадлежат проекту: при его смене перечитываем их с бэкенда
+      if (this.auth.isLoggedIn) this.loadSettings();
+    });
     this.renderProjectState();
   }
 
@@ -168,6 +188,9 @@ class NewCheckPage extends BasePage {
   // --- Настройки проверки: категории анализа и правила ---
   bindRuleEvents() {
     this.settingsRetryBtn?.addEventListener('click', () => this.loadSettings());
+    // PUT /check-settings — сохранить выбранные категории в профиль проекта
+    this.saveSettingsBtn?.addEventListener('click', () => this.saveSettings());
+    this.settingsSaveRetryBtn?.addEventListener('click', () => this.saveSettings());
 
     // Категории рисуются из данных, поэтому события ловим на общем контейнере
     this.categoriesList?.addEventListener('click', (e) => {
@@ -185,33 +208,162 @@ class NewCheckPage extends BasePage {
       }
       this.updateCategoryState(item);
       this.updateTotalBadge();
+      // Выбор изменился — прошлые сообщения о сохранении больше не актуальны
+      this.hideSaveMessages();
     });
   }
 
+  // Загрузка настроек с бэкенда. Для проекта с настоящим UUID — его сохранённый профиль
+  // (GET /check-settings), иначе — значения по умолчанию из каталога правил.
   async loadSettings() {
+    const requestId = ++this.settingsRequestId;
+    const projectId = this.selectedProjectId();
+
+    this.currentProjectId = projectId;
+    this.projectSettings = null;
+    this.hideSaveMessages();
+    this.renderRecommendation('');
     this.settingsLoading.classList.remove('hidden');
     this.settingsError.classList.add('hidden');
     this.totalRulesBadge.classList.add('hidden');
+    this.settingsNoneSelected.classList.add('hidden');
     this.categoriesList.innerHTML = '';
     this.setSettingsAvailable(false);
 
     try {
-      const settings = await Api.getCheckSettings();
+      const settings = await Api.getCheckSettings(projectId);
+      // Пока ждали ответ, пользователь сменил проект или вышел из аккаунта
+      if (requestId !== this.settingsRequestId) return;
       if (!settings?.categories?.length) throw new Error('Список категорий пуст');
+      this.projectSettings = settings;
       this.renderCategories(settings.categories);
+      this.renderRecommendation(settings.recommendation);
       this.setSettingsAvailable(true);
     } catch (err) {
+      if (requestId !== this.settingsRequestId) return;
       console.error('Не удалось загрузить настройки проверки:', err);
       this.settingsError.classList.remove('hidden');
     } finally {
-      this.settingsLoading.classList.add('hidden');
+      if (requestId === this.settingsRequestId) this.settingsLoading.classList.add('hidden');
     }
   }
 
-  // Кнопки сохранения/экспорта настроек имеют смысл, только когда настройки загружены
+  // UUID своего проекта: из data-project-id варианта списка, значения select
+  // или параметра ?project= (пока список проектов в вебе демонстрационный).
+  selectedProjectId() {
+    const option = this.projectSelect?.selectedOptions?.[0];
+    const candidates = [
+      option?.dataset?.projectId,
+      this.projectSelect?.value,
+      new URLSearchParams(window.location.search).get('project')
+    ];
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    return candidates.find(value => uuid.test(value ?? '')) ?? null;
+  }
+
+  // Сохранение выбора категорий: PUT /check-settings.
+  // При ошибке отмеченные чекбоксы не трогаем — выбор остаётся как был.
+  async saveSettings() {
+    if (this.saving || !this.settingsAvailable || !this.currentProjectId) return;
+
+    const projectId = this.currentProjectId;
+    const categories = this.categoriesForSave();
+    this.hideSaveMessages();
+    if (categories.length === 0) {
+      this.settingsNoneSelected.classList.remove('hidden');
+      return;
+    }
+
+    this.saving = true;
+    this.updateSaveButton();
+    try {
+      const settings = await Api.saveCheckSettings(projectId, categories);
+      // Пока сохраняли, пользователь сменил проект или вышел — ответ уже неактуален
+      if (projectId !== this.currentProjectId) return;
+      this.projectSettings = settings;
+      // PUT сбрасывает индивидуальный выбор правил — показываем итоговое состояние с сервера
+      this.categoriesList.innerHTML = '';
+      this.renderCategories(settings.categories);
+      this.renderRecommendation(settings.recommendation);
+      this.settingsNoneSelected.classList.add('hidden');
+      this.settingsSaved?.classList.remove('hidden');
+    } catch (err) {
+      if (projectId !== this.currentProjectId) return;
+      console.error('Не удалось сохранить настройки проверки:', err);
+      if (this.settingsSaveErrorText) {
+        this.settingsSaveErrorText.textContent = err?.message
+          || 'Не удалось сохранить выбор. Попробуйте ещё раз.';
+      }
+      this.settingsSaveError?.classList.remove('hidden');
+    } finally {
+      this.saving = false;
+      this.updateSaveButton();
+    }
+  }
+
+  // Категории, где отмечен хотя бы один доступный статический чекбокс
+  categoriesForSave() {
+    return [...this.categoriesList.querySelectorAll('.accordion-item')]
+      .filter(item => item.querySelectorAll('.rules-list input[type="checkbox"]:checked').length > 0)
+      .map(item => item.dataset.category);
+  }
+
+  hideSaveMessages() {
+    this.settingsSaved?.classList.add('hidden');
+    this.settingsSaveError?.classList.add('hidden');
+  }
+
+  // Обоснование выбора категорий из поля recommendation ответа
+  renderRecommendation(text) {
+    if (!this.settingsRecommendation) return;
+    this.settingsRecommendation.textContent = text || '';
+    this.settingsRecommendation.classList.toggle('hidden', !text);
+  }
+
+  // Выход из аккаунта: настройки проекта больше не показываем
+  resetSettings() {
+    this.settingsRequestId++;
+    this.currentProjectId = null;
+    this.projectSettings = null;
+    this.saving = false;
+    this.categoriesList.innerHTML = '';
+    this.settingsLoading.classList.add('hidden');
+    this.settingsError.classList.add('hidden');
+    this.totalRulesBadge.classList.add('hidden');
+    this.settingsNoneSelected.classList.add('hidden');
+    this.hideSaveMessages();
+    this.renderRecommendation('');
+    this.setSettingsAvailable(false);
+    if (this.staticCheckMeta) this.staticCheckMeta.textContent = '';
+  }
+
+  // Кнопки сохранения/экспорта активны после загрузки настроек
   setSettingsAvailable(available) {
+    this.settingsAvailable = available;
     this.settingsFooterButtons.forEach(btn => btn.disabled = !available);
     if (!available) this.settingsNoneSelected.classList.add('hidden');
+    this.updateSaveButton();
+  }
+
+  // Сохранять можно только настройки реального проекта (PUT требует UUID)
+  updateSaveButton() {
+    if (!this.saveSettingsBtn) return;
+    const canSave = this.settingsAvailable && Boolean(this.currentProjectId) && !this.saving;
+    this.saveSettingsBtn.disabled = !canSave;
+    this.saveSettingsBtn.title = this.currentProjectId
+      ? ''
+      : 'Сохранение доступно для проекта с привязкой к репозиторию';
+    this.settingsProjectHint?.classList.toggle(
+      'hidden',
+      !this.settingsAvailable || Boolean(this.currentProjectId)
+    );
+  }
+
+  // settings из ответа GET/PUT — объект для будущего POST /analyses по контракту
+  getLaunchSettings() {
+    if (this.projectSettings?.settings) return this.projectSettings.settings;
+    const disabled = this.getDisabledRuleCodes();
+    return { rules: Object.fromEntries(disabled.map(code => [code, { enabled: false }])) };
   }
 
   renderCategories(categories) {
@@ -364,12 +516,18 @@ class NewCheckPage extends BasePage {
     if (loggedIn) {
       if (this.startCheckBtn) this.startCheckBtn.textContent = 'Запустить проверку';
       if (this.noFilesHint) this.noFilesHint.textContent = 'Добавьте файлы, чтобы запустить проверку';
+      // Сессия появилась — подтягиваем настройки проекта с бэкенда
+      if (!this.wasLoggedIn) this.loadSettings();
     } else {
       if (this.startCheckBtn) {
         this.startCheckBtn.textContent = 'Войти и запустить проверку';
         this.startCheckBtn.disabled = false;
       }
       if (this.noFilesHint) this.noFilesHint.textContent = 'Войдите и добавьте файлы, чтобы запустить проверку';
+      // Без сессии настройки проекта недоступны
+      if (this.wasLoggedIn) this.resetSettings();
     }
+
+    this.wasLoggedIn = loggedIn;
   }
 }

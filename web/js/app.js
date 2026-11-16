@@ -36,11 +36,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   newCheckPage.onStartCheck = () => {
-    // В settings.rules передаются только выключенные правила («3. API»)
-    const disabled = newCheckPage.getDisabledRuleCodes();
-    return startAnalysis({
-      settings: { rules: Object.fromEntries(disabled.map(id => [id, { enabled: false }])) }
-    });
+    // settings — объект из ответа GET/PUT /check-settings (контракт запуска анализа)
+    return startAnalysis({ settings: newCheckPage.getLaunchSettings() });
   };
 
   // «Запустить снова» после ошибки: тот же проект, Pull Request и правила
