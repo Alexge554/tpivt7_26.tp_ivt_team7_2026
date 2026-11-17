@@ -163,62 +163,52 @@
         <div class="form-alert hidden" id="pr-alert"></div>
       </div>
 
-      <!-- Блок 2: Файлы Pull Request -->
+      <!-- Блок 2: Файлы Pull Request — данные GET /projects/{id}/pull-requests/{number}/files,
+           состояния рисует NewCheckPage (макеты «01» и «01б»). Без бэкенда: PrFilesMock, ?pr_files=… -->
       <div class="card" id="pr-files-card">
         <div class="card-title">Файлы Pull Request</div>
-        
-        <div class="pr-info-box mb-3">
-          <div class="pr-title-icon">
-            <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M7.177 3.073L9.573.677A.25.25 0 0110 .854v4.792a.25.25 0 01-.427.177L7.177 3.427a.25.25 0 010-.354zM3.75 2.5a.75.75 0 100 1.5.75.75 0 000-1.5zm-2.25.75a2.25 2.25 0 113 2.122v5.256a2.25 2.25 0 11-1.5 0V5.372A2.25 2.25 0 011.5 3.25zM11 2.5h-1V4h1a1.5 1.5 0 011.5 1.5v5.628a2.25 2.25 0 101.5 0V5.5A3 3 0 0011 2.5zm1 10.25a.75.75 0 111.5 0 .75.75 0 01-1.5 0zM3.75 12a.75.75 0 100 1.5.75.75 0 000-1.5z"></path></svg>
-          </div>
+
+        <p class="muted-text text-sm m-0" id="pr-files-placeholder">Выберите проект и Pull Request — здесь появится список изменённых файлов.</p>
+
+        <div class="pr-files-loading hidden" id="pr-files-loading" role="status">
+          <span class="pr-files-spinner" aria-hidden="true"></span> Загружаем файлы Pull Request из GitHub…
+        </div>
+
+        <div class="form-alert error pr-files-error hidden" id="pr-files-error" role="alert">
           <div>
-            <strong><a href="#" class="link-more-green">#128 Оплата заказа картой</a></strong>
-            <div class="muted-text text-sm mt-1">acme/shop-backend · feature/card-payment → main · автор ivanov · обновлён 22 окт., 12:40</div>
+            <strong id="pr-files-error-title">Не удалось загрузить файлы</strong>
+            <div id="pr-files-error-text"></div>
           </div>
+          <button class="secondary-btn hidden" type="button" id="pr-files-retry-btn">Повторить</button>
         </div>
-        
-        <div class="file-list-container card-border bg-white">
-          <div class="file-list-header flex-between text-sm p-3 border-bottom" style="background: white; border-radius: 8px 8px 0 0; border-bottom: none;">
-            <div><strong>Изменено 8 файлов</strong> · будет проверено 4</div>
-            <div class="muted-text">Пропущено 4: не Java/TS — 1, больше 1 МБ — 1, удалён — 1, служебный — 1</div>
-          </div>
-          
-          <div class="file-list px-3" style="border-top: 1px solid var(--border-color);">
-            <div class="file-list-item border-bottom py-2 flex-between align-center">
-              <span class="file-path">src/main/java/shop/order/OrderService.java</span>
-              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +42 -7</span> <span class="badge badge-tech-green">Java</span></span>
+
+        <div class="hidden" id="pr-files-content">
+          <div class="pr-info-box mb-3">
+            <div class="pr-title-icon">
+              <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.177 3.073L9.573.677A.25.25 0 0110 .854v4.792a.25.25 0 01-.427.177L7.177 3.427a.25.25 0 010-.354zM3.75 2.5a.75.75 0 100 1.5.75.75 0 000-1.5zm-2.25.75a2.25 2.25 0 113 2.122v5.256a2.25 2.25 0 11-1.5 0V5.372A2.25 2.25 0 011.5 3.25zM11 2.5h-1V4h1a1.5 1.5 0 011.5 1.5v5.628a2.25 2.25 0 101.5 0V5.5A3 3 0 0011 2.5zm1 10.25a.75.75 0 111.5 0 .75.75 0 01-1.5 0zM3.75 12a.75.75 0 100 1.5.75.75 0 000-1.5z"></path></svg>
             </div>
-            <div class="file-list-item border-bottom py-2 flex-between align-center">
-              <span class="file-path">src/main/java/shop/order/PaymentClient.java</span>
-              <span class="file-meta flex-align-center gap-3"><span class="text-success text-sm">добавлен +118</span> <span class="badge badge-tech-green">Java</span></span>
-            </div>
-            <div class="file-list-item border-bottom py-2 flex-between align-center">
-              <span class="file-path">src/main/java/shop/user/UserRepository.java</span>
-              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +3 -3</span> <span class="badge badge-tech-green">Java</span></span>
-            </div>
-            <div class="file-list-item border-bottom py-2 flex-between align-center">
-              <span class="file-path">web/src/app/orders/orders.component.ts</span>
-              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +25 -9</span> <span class="badge badge-tech-green">Angular</span></span>
-            </div>
-            <div class="file-list-item disabled-row border-bottom py-2 flex-between align-center">
-              <span class="file-path">web/src/app/orders/orders.component.html</span>
-              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +12 -4</span> <span class="badge badge-skipped">пропущен: не Java/TS</span></span>
-            </div>
-            <div class="file-list-item disabled-row border-bottom py-2 flex-between align-center">
-              <span class="file-path">web/src/api/generated-api.ts</span>
-              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +2 103</span> <span class="badge badge-skipped-warning">пропущен: больше 1 МБ</span></span>
-            </div>
-            <div class="file-list-item disabled-row border-bottom py-2 flex-between align-center">
-              <span class="file-path">src/main/java/shop/legacy/OldCart.java</span>
-              <span class="file-meta flex-align-center gap-3"><span class="text-danger text-sm">удалён -210</span> <span class="badge badge-skipped">пропущен: файл удалён</span></span>
-            </div>
-            <div class="file-list-item disabled-row py-2 flex-between align-center">
-              <span class="file-path">web/package.json</span>
-              <span class="file-meta flex-align-center gap-3"><span class="muted-text text-sm">изменён +1 -1</span> <span class="badge badge-skipped">служебный: определение платформы</span></span>
+            <div>
+              <strong><a href="#" class="link-more-green" id="pr-files-title" target="_blank" rel="noopener"></a></strong>
+              <div class="muted-text text-sm mt-1" id="pr-files-meta"></div>
             </div>
           </div>
+
+          <div class="form-alert warning hidden" id="pr-files-nothing" role="status">
+            <strong>Нечего проверять.</strong> В этом Pull Request нет изменённых файлов Java или TypeScript, которые можно проверить. Выберите другой Pull Request.
+          </div>
+
+          <div class="file-list-container card-border bg-white">
+            <div class="file-list-header flex-between text-sm p-3">
+              <div id="pr-files-summary"></div>
+              <div class="muted-text" id="pr-files-skipped"></div>
+            </div>
+            <div class="file-list px-3" id="pr-files-list"></div>
+            <div class="pr-files-more hidden" id="pr-files-more">
+              <button class="text-btn" type="button" id="pr-files-more-btn"></button>
+            </div>
+          </div>
+          <div class="muted-text text-sm mt-2">Список получен из GitHub. Проверяются только изменённые строки Java и TypeScript.</div>
         </div>
-        <div class="muted-text text-sm mt-2">Список получен из GitHub. Проверяются только изменённые строки Java и TypeScript.</div>
       </div>
 
       <!-- Что проверять -->
@@ -656,6 +646,7 @@
   <script src="js/config.js"></script>
   <script src="js/services/rules-catalog.js"></script>
   <script src="js/services/report-mock.js"></script>
+  <script src="js/services/pr-files-mock.js"></script>
   <script src="js/services/api.js"></script>
   <script src="js/services/auth-store.js"></script>
   <script src="js/components/header.js"></script>
