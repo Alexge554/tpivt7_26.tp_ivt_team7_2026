@@ -29,6 +29,160 @@ class GithubPullRequestClientTests {
     private java.util.concurrent.ExecutorService executor;
     private GithubPullRequestClient client;
     private String tokenRequest;
+    private String prAfterTree;
+
+    private static final String HEAD = "a".repeat(40), BASE = "b".repeat(40);
+
+    private String snapshot(String source) throws Exception {
+        byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+        var digest = java.security.MessageDigest.getInstance("SHA-1");
+        digest.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.US_ASCII));
+        String sha = java.util.HexFormat.of().formatHex(digest.digest(bytes));
+        reply("/repos/acme/repo/pulls/7", 200, mapper.writeValueAsString(Map.of(
+                "state", "open", "draft", true, "title", "Preview", "changed_files", 1,
+                "head", Map.of("sha", HEAD, "ref", "feature"), "base", Map.of("sha", BASE, "ref", "main"),
+                "user", Map.of("login", "developer"), "updated_at", "2026-11-16T00:00:00Z")));
+        reply("/repos/acme/repo/git/trees/" + HEAD + "?recursive=1", 200, mapper.writeValueAsString(Map.of(
+                "truncated", false, "tree", List.of(Map.of("path", "src/Main.java", "type", "blob",
+                        "mode", "100644", "size", bytes.length, "sha", sha)))));
+        reply("/repos/acme/repo/pulls/7/files?per_page=100&page=1", 200, mapper.writeValueAsString(List.of(Map.of(
+                "filename", "src/Main.java", "status", "modified", "sha", sha,
+                "additions", 1, "deletions", 1, "patch", "@@ -1 +1 @@\n-old\n+" + source.strip()))));
+        reply("/repos/acme/repo/git/blobs/" + sha, 200, mapper.writeValueAsString(Map.of(
+                "sha", sha, "encoding", "base64", "size", bytes.length,
+                "content", java.util.Base64.getEncoder().encodeToString(bytes))));
+        return sha;
+    }
+
+    @Test void previewsPinnedShaAndLoadsVerifiedSourceWithoutRawUrls() throws Exception {
+        String sha = snapshot("class Main {}\r\n");
+        var preview = client.files(ACCESS, 7);
+        assertEquals(HEAD, preview.head_sha());
+        assertEquals(BASE, preview.base_sha());
+        assertEquals(1, preview.totals().to_check());
+        assertEquals(List.of(1), preview.files().getFirst().changed_lines());
+        assertEquals(sha, preview.files().getFirst().blob_sha());
+        assertEquals("read", mapper.readTree(tokenRequest).path("permissions").path("contents").asText());
+        var source = client.source(ACCESS, 7, HEAD, "src/Main.java");
+        assertEquals("class Main {}\r\n", source.source());
+        assertEquals(sha, source.blob_sha());
+        assertTrue(requests.stream().noneMatch(p -> p.contains("raw.githubusercontent")));
+    }
+
+    @Test void rejectsStaleHeadClosedMissingAndOversizedPullRequests() throws Exception {
+        snapshot("new\n");
+        assertEquals("pull_request_changed", assertThrows(GithubException.class,
+                () -> client.source(ACCESS, 7, BASE, "src/Main.java")).code());
+        reply("/repos/acme/repo/pulls/7", 200, "{\"state\":\"closed\"}");
+        assertEquals(404, assertThrows(GithubException.class, () -> client.files(ACCESS, 7)).status());
+        reply("/repos/acme/repo/pulls/7", 404, "{}");
+        assertEquals("pull_request_not_found", assertThrows(GithubException.class, () -> client.files(ACCESS, 7)).code());
+        reply("/repos/acme/repo/pulls/7", 200, "{\"state\":\"open\",\"head\":{\"sha\":\"" + HEAD
+                + "\"},\"base\":{\"sha\":\"" + BASE + "\"},\"changed_files\":3001}");
+        assertEquals(413, assertThrows(GithubException.class, () -> client.files(ACCESS, 7)).status());
+    }
+
+    @Test void rejectsTruncatedTreeMissingPatchAndBlobTampering() throws Exception {
+        String sha = snapshot("new\n");
+        reply("/repos/acme/repo/git/blobs/" + sha, 200, mapper.writeValueAsString(Map.of(
+                "sha", sha, "encoding", "base64", "size", 4, "content", "YmFkCg==")));
+        assertEquals(502, assertThrows(GithubException.class,
+                () -> client.source(ACCESS, 7, HEAD, "src/Main.java")).status());
+        reply("/repos/acme/repo/pulls/7/files?per_page=100&page=1", 200, mapper.writeValueAsString(List.of(Map.of(
+                "filename", "src/Main.java", "status", "modified", "sha", sha, "additions", 1, "deletions", 1))));
+        assertEquals(502, assertThrows(GithubException.class, () -> client.files(ACCESS, 7)).status());
+        reply("/repos/acme/repo/git/trees/" + HEAD + "?recursive=1", 200, "{\"truncated\":true,\"tree\":[]}");
+        assertEquals(502, assertThrows(GithubException.class, () -> client.files(ACCESS, 7)).status());
+    }
+
+    @Test void skipsRemovedDeclarationsServiceFilesPureRenamesAndLargeFiles() throws Exception {
+        String sha = snapshot("new\n");
+        var paths = List.of("old.java", "src/types.d.ts", "package.json", "node_modules/A.java", "Large.java", "Renamed.java", "readme.md");
+        var tree = new ArrayList<Object>();
+        var rows = new ArrayList<Object>();
+        for (String path : paths) {
+            tree.add(Map.of("path", path, "type", "blob", "mode", "100644", "size", path.equals("Large.java") ? 1048577 : 4, "sha", sha));
+            rows.add(Map.of("filename", path, "status", path.equals("old.java") ? "removed" : path.equals("Renamed.java") ? "renamed" : "modified",
+                    "sha", sha, "additions", path.equals("Renamed.java") ? 0 : 1, "deletions", 0));
+        }
+        var pr = mapper.readTree(replies.get("/repos/acme/repo/pulls/7").body());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) pr).put("changed_files", paths.size());
+        reply("/repos/acme/repo/pulls/7", 200, mapper.writeValueAsString(pr));
+        reply("/repos/acme/repo/git/trees/" + HEAD + "?recursive=1", 200, mapper.writeValueAsString(Map.of("truncated", false, "tree", tree)));
+        reply("/repos/acme/repo/pulls/7/files?per_page=100&page=1", 200, mapper.writeValueAsString(rows));
+        var result = client.files(ACCESS, 7);
+        assertEquals(0, result.totals().to_check());
+        assertEquals(List.of("removed", "declaration_file", "service_file", "excluded", "file_too_large", "no_changes", "not_java_ts"),
+                result.files().stream().map(f -> f.skip_reason()).toList());
+    }
+
+    @Test void detectsHeadMovementWhileReadingFiles() throws Exception {
+        snapshot("new\n");
+        var updated = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(replies.get("/repos/acme/repo/pulls/7").body());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) updated.path("head")).put("sha", "c".repeat(40));
+        prAfterTree = mapper.writeValueAsString(updated);
+        assertEquals("pull_request_changed", assertThrows(GithubException.class, () -> client.files(ACCESS, 7)).code());
+    }
+
+    @Test void readsAllPagesAndAcceptsExactlyOneMegabyte() throws Exception {
+        String sha = snapshot("new\n");
+        var entries = new ArrayList<Object>();
+        var first = new ArrayList<Object>();
+        Object last = null;
+        for (int i = 0; i < 101; i++) {
+            String path = "src/File" + i + ".java";
+            entries.add(Map.of("path", path, "type", "blob", "mode", "100644", "size", 1048576, "sha", sha));
+            Object row = Map.of("filename", path, "status", "modified", "sha", sha,
+                    "additions", 1, "deletions", 1, "patch", "@@ -1 +1 @@\n-old\n+new");
+            if (i < 100) first.add(row); else last = row;
+        }
+        var pr = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(replies.get("/repos/acme/repo/pulls/7").body());
+        pr.put("changed_files", 101);
+        reply("/repos/acme/repo/pulls/7", 200, mapper.writeValueAsString(pr));
+        reply("/repos/acme/repo/git/trees/" + HEAD + "?recursive=1", 200, mapper.writeValueAsString(Map.of("truncated", false, "tree", entries)));
+        reply("/repos/acme/repo/pulls/7/files?per_page=100&page=1", 200, mapper.writeValueAsString(first));
+        reply("/repos/acme/repo/pulls/7/files?per_page=100&page=2", 200, mapper.writeValueAsString(List.of(last)));
+        assertEquals(101, client.files(ACCESS, 7).totals().to_check());
+        assertTrue(requests.contains("GET /repos/acme/repo/pulls/7/files?per_page=100&page=2"));
+    }
+
+    @Test void sourceRejectsUnsupportedEncodingAndPathOutsidePullRequest() throws Exception {
+        String sha = snapshot("new\n");
+        assertEquals(404, assertThrows(GithubException.class,
+                () -> client.source(ACCESS, 7, HEAD, "../secret.java")).status());
+        byte[] invalid = {(byte) 0xff, 0, 0, 0};
+        var digest = java.security.MessageDigest.getInstance("SHA-1");
+        digest.update("blob 4\0".getBytes(StandardCharsets.US_ASCII));
+        String badSha = java.util.HexFormat.of().formatHex(digest.digest(invalid));
+        for (String path : List.of("/repos/acme/repo/git/trees/" + HEAD + "?recursive=1", "/repos/acme/repo/pulls/7/files?per_page=100&page=1")) {
+            reply(path, 200, replies.get(path).body().replace(sha, badSha));
+        }
+        reply("/repos/acme/repo/git/blobs/" + badSha, 200, mapper.writeValueAsString(Map.of("sha", badSha,
+                "encoding", "base64", "size", 4, "content", java.util.Base64.getEncoder().encodeToString(invalid))));
+        assertThrows(IllegalArgumentException.class, () -> client.source(ACCESS, 7, HEAD, "src/Main.java"));
+    }
+
+    @Test void typescriptUsesNearestPackageManifestFromPinnedTree() throws Exception {
+        snapshot("new\n");
+        String treePath = "/repos/acme/repo/git/trees/" + HEAD + "?recursive=1";
+        var treeNode = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(replies.get(treePath).body()
+                .replace("src/Main.java", "web/src/main.ts"));
+        var entries = (com.fasterxml.jackson.databind.node.ArrayNode) treeNode.path("tree");
+        for (var manifest : Map.of("package.json", "{\"dependencies\":{\"react\":\"1\"}}",
+                "web/package.json", "{\"dependencies\":{\"@angular/core\":\"1\"}}").entrySet()) {
+            byte[] bytes = manifest.getValue().getBytes(StandardCharsets.UTF_8);
+            var digest = java.security.MessageDigest.getInstance("SHA-1");
+            digest.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.US_ASCII));
+            String sha = java.util.HexFormat.of().formatHex(digest.digest(bytes));
+            entries.add(mapper.valueToTree(Map.of("path", manifest.getKey(), "type", "blob", "mode", "100644", "size", bytes.length, "sha", sha)));
+            reply("/repos/acme/repo/git/blobs/" + sha, 200, mapper.writeValueAsString(Map.of("sha", sha,
+                    "size", bytes.length, "encoding", "base64", "content", java.util.Base64.getEncoder().encodeToString(bytes))));
+        }
+        reply(treePath, 200, mapper.writeValueAsString(treeNode));
+        String page = "/repos/acme/repo/pulls/7/files?per_page=100&page=1";
+        reply(page, 200, replies.get(page).body().replace("src/Main.java", "web/src/main.ts"));
+        assertEquals(ru.ssau.autoreview.entity.enums.Platform.angular, client.files(ACCESS, 7).files().getFirst().platform());
+    }
 
     private record Reply(int status, String body, boolean slow) {}
 
@@ -45,6 +199,9 @@ class GithubPullRequestClientTests {
                 tokenRequest = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             }
             Reply reply = replies.getOrDefault(target, new Reply(404, "{}", false));
+            if (target.contains("/git/trees/") && prAfterTree != null) {
+                replies.put("/repos/acme/repo/pulls/7", new Reply(200, prAfterTree, false));
+            }
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             try {
                 exchange.sendResponseHeaders(reply.status(), bytes.length);

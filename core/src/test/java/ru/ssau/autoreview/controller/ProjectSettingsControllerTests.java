@@ -81,6 +81,9 @@ class ProjectSettingsControllerTests {
     private ru.ssau.autoreview.service.CheckSettingsService checkSettingsService;
 
     @MockitoBean
+    private ru.ssau.autoreview.service.ProjectPullRequestService projectPullRequests;
+
+    @MockitoBean
     private ProjectRepository projectRepository;
 
     @MockitoBean
@@ -360,6 +363,45 @@ class ProjectSettingsControllerTests {
                 .andExpect(jsonPath("$.error.code").value("storage_unavailable"))
                 .andExpect(jsonPath("$.error.message").value(
                         "Не удалось получить или сохранить настройки. Повторите попытку позже."));
+    }
+
+    @Test
+    void prPreviewAndSourceRequireLoginAndValidateArguments() throws Exception {
+        mvc.perform(get("/api/v1/projects/{id}/pull-requests/7/files", PROJECT_ID))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/projects/{id}/pull-requests/7/files/source", PROJECT_ID)
+                        .param("head_sha", "a".repeat(40)).param("path", "Main.java"))
+                .andExpect(status().isUnauthorized());
+        activeSession();
+        mvc.perform(get("/api/v1/projects/{id}/pull-requests/0/files", PROJECT_ID).cookie(sessionCookie()))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/api/v1/projects/{id}/pull-requests/7/files/source", PROJECT_ID).cookie(sessionCookie())
+                        .param("head_sha", "main").param("path", "Main.java"))
+                .andExpect(status().isUnprocessableEntity());
+        verifyNoInteractions(projectPullRequests);
+    }
+
+    @Test
+    void sourceHttpContractReturnsPinnedCodeAndChangedLines() throws Exception {
+        activeSession();
+        var source = new ru.ssau.autoreview.dto.github.PullRequestSource("Main.java", "a".repeat(40),
+                "b".repeat(40), 4, ru.ssau.autoreview.entity.enums.Platform.java, "new\n", List.of(1));
+        when(projectPullRequests.source(PROJECT_ID, CURRENT_USER_ID, 7, "a".repeat(40), "Main.java")).thenReturn(source);
+        mvc.perform(get("/api/v1/projects/{id}/pull-requests/7/files/source", PROJECT_ID).cookie(sessionCookie())
+                        .param("head_sha", "a".repeat(40)).param("path", "Main.java"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.head_sha").value("a".repeat(40)))
+                .andExpect(jsonPath("$.source").value("new\n"))
+                .andExpect(jsonPath("$.changed_lines[0]").value(1));
+    }
+
+    @Test
+    void previewErrorsUseCommonEnvelope() throws Exception {
+        activeSession();
+        when(projectPullRequests.files(PROJECT_ID, CURRENT_USER_ID, 7))
+                .thenThrow(ru.ssau.autoreview.github.GithubException.prChanged());
+        mvc.perform(get("/api/v1/projects/{id}/pull-requests/7/files", PROJECT_ID).cookie(sessionCookie()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("pull_request_changed"));
     }
 
     private void activeSession() {

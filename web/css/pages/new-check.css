@@ -257,6 +257,23 @@
   color: var(--medium);
 }
 
+/* Успешное сохранение выбора через PUT /check-settings */
+.settings-success {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+/* Обоснование выбора категорий из поля recommendation ответа */
+.settings-recommendation {
+  padding: 10px 12px;
+  margin: 12px 0 4px;
+  border-left: 3px solid var(--primary);
+  background-color: #f8fafc;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
 /* Кнопки сохранения настроек, пока настройки не загружены */
 .card-footer-buttons .primary-outline-btn:disabled {
   opacity: 0.5;
