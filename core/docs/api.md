@@ -10,6 +10,9 @@
 |---|---|
 | `GET /api/v1/me` | Публичный; 200 с объектом `user` или `user: null` |
 | `GET /api/v1/config` | Публичный; ограничения MVP и `llm.enabled: false` |
+| `GET /api/v1/github/repositories` | Действующая сессия; репозитории с установленным GitHub App, к которым у пользователя есть доступ, и `install_url` |
+| `GET /api/v1/projects?q=&page=&page_size=` | Действующая сессия; свои проекты, недавно проверенные сверху |
+| `POST /api/v1/projects` | Сессия и CSRF; создание проекта, привязанного к репозиторию, 201 |
 | `GET /api/v1/rules` | Действующая сессия; полный каталог правил и их фактическая доступность, без пагинации |
 | `GET /api/v1/projects/{id}/pull-requests?q=` | Действующая сессия, свой проект; список открытых/draft PR, поиск, до 100 результатов |
 | `GET /api/v1/projects/{id}/pull-requests/{number}/files` | Свой проект; все файлы PR, причины пропуска и изменённые строки |
@@ -40,6 +43,24 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 ```
 
 Эти лимиты используются при предпросмотре: до 3000 файлов PR, размер проверяемого файла до 1 MiB включительно, первые 50 для отображения интерфейсом. Получение файлов и исходников реализовано; запуск анализа пока отсутствует.
+
+## Проекты и доступные репозитории
+
+[Подробности, правила доступа и проверки](projects.md).
+
+`GET /api/v1/github/repositories` — репозитории для списка «Репозиторий GitHub» в форме нового проекта:
+
+```json
+{"items":[{"full_name":"acme/shop-backend","private":true}],"install_url":"https://github.com/apps/<app>/installations/new"}
+```
+
+`GET /api/v1/projects` — свои проекты; `q` — подстрока названия без учёта регистра (до 100 символов), `page` с 1, `page_size` 1–100 (по умолчанию 50):
+
+```json
+{"items":[{"id":"c1d2e3f4-0000-4000-8000-000000000001","name":"shop-backend","repo_full_name":"acme/shop-backend","last_analysis_at":"2026-10-05T14:31:00Z","created_at":"2026-10-01T09:00:00Z"}],"total":1,"page":1,"page_size":50}
+```
+
+`POST /api/v1/projects` с телом `{"name":"shop-backend","repo_full_name":"acme/shop-backend"}` → 201, заголовок `Location: /api/v1/projects/{id}` и проект в формате элемента списка. Ошибки: 422 `validation_error` (пустое или длиннее 100 символов название, некорректное имя репозитория; `details.fields[].path` — `name` / `repo_full_name`), 409 `conflict` (название уже есть у пользователя, без учёта регистра), 409 `app_not_installed` (нет App, App приостановлен или нет доступа к репозиторию), 502 `github_unavailable`, 403 без CSRF.
 
 ## Каталог правил
 
