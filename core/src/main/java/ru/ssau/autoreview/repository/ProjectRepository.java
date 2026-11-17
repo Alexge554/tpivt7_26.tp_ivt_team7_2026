@@ -19,4 +19,17 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
         @Param("ownerId") UUID ownerId,
         Pageable pageable
     );
+
+    /** Поиск по подстроке названия; {@code pattern} уже в нижнем регистре, с экранированными %, _ и \\. */
+    @Query(value = "select p from Project p where p.owner.id = :ownerId and lower(p.name) like :pattern escape '\\' "
+            + "order by p.lastAnalysisAt desc nulls last, p.createdAt desc, p.id",
+            countQuery = "select count(p) from Project p where p.owner.id = :ownerId "
+            + "and lower(p.name) like :pattern escape '\\'")
+    Page<Project> searchByOwner(
+        @Param("ownerId") UUID ownerId,
+        @Param("pattern") String pattern,
+        Pageable pageable
+    );
+
+    boolean existsByOwner_IdAndNameIgnoreCase(UUID ownerId, String name);
 }

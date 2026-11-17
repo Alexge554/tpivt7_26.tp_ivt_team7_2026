@@ -21,6 +21,13 @@ public class ApiExceptionHandler {
                 exception.code(), exception.getMessage(), Map.of()));
     }
 
+    @ExceptionHandler(ru.ssau.autoreview.service.ProjectNameTakenException.class)
+    ResponseEntity<?> projectNameTaken(ru.ssau.autoreview.service.ProjectNameTakenException exception) {
+        return error(HttpStatus.CONFLICT, "conflict", exception.getMessage(),
+                Map.of("fields", java.util.List.of(Map.of("path", "name", "code", "duplicate",
+                        "message", exception.getMessage()))));
+    }
+
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
     void accessDenied(org.springframework.security.access.AccessDeniedException exception) {
         throw exception;
@@ -59,7 +66,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<?> validation(MethodArgumentNotValidException exception) {
         var fields = exception.getBindingResult().getFieldErrors().stream()
-                .map(field -> Map.of("path", field.getField(), "code", fieldCode(field.getCode()),
+                .map(field -> Map.of("path", snakeCase(field.getField()), "code", fieldCode(field.getCode()),
                         "message", field.getDefaultMessage() == null ? "Некорректное значение" : field.getDefaultMessage()))
                 .toList();
         return error(HttpStatus.UNPROCESSABLE_ENTITY, "validation_error",
@@ -74,6 +81,11 @@ public class ApiExceptionHandler {
 
     static ResponseEntity<?> error(HttpStatus status, String code, String message, Map<String, Object> details) {
         return ResponseEntity.status(status).body(ApiErrors.body(code, message, details));
+    }
+
+    /** Пути полей в ошибках — как в JSON запроса: repoFullName → repo_full_name. */
+    static String snakeCase(String field) {
+        return field.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String fieldCode(String code) {
