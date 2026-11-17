@@ -5,8 +5,61 @@ const BACKEND_CONFIG = {
   CSRF_ENDPOINTS: ['/api/v1/auth/csrf', '/csrf', '/api/csrf', '/api/auth/csrf'],
   LOGOUT_ENDPOINTS: ['/api/v1/auth/logout', '/logout', '/api/auth/logout', '/auth/logout'],
   HEALTH_ENDPOINT: '/health',
-  GITHUB_OAUTH_URL: '/oauth2/authorization/github'
+  RULES_ENDPOINT: '/api/v1/rules',
+  GITHUB_OAUTH_URL: '/oauth2/authorization/github',
+  // Настройки проверки принадлежат проекту: GET /api/v1/projects/{id}/check-settings
+  checkSettingsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/check-settings`
 };
+
+// Категории в порядке отображения: ключ RuleCategory на бэкенде → русское название
+const CHECK_CATEGORIES = [
+  ['Security', 'Безопасность'],
+  ['Reliability', 'Надёжность'],
+  ['Performance', 'Производительность'],
+  ['Maintainability', 'Сопровождаемость']
+];
+
+// Ответ GET /rules → формат ответа GET /check-settings для проекта без сохранённого выбора.
+// В каталоге available означает готовность правила к выполнению, а не возможность выбора
+// (см. core/docs/api.md), поэтому выбираемость здесь определяет check_type: в MVP доступны
+// только статические правила, LLM-правила (SEC-003, REL-002) показываются недоступными.
+function defaultCheckSettings(items) {
+  const settings = { rules: {} };
+
+  const categories = CHECK_CATEGORIES.map(([id, title]) => {
+    const rules = items
+      .filter((rule) => rule.category === id)
+      .map((rule) => {
+        const selectable = rule.check_type === 'static';
+        const enabled = selectable && rule.enabled_by_default !== false;
+        return {
+          code: rule.id,
+          title: rule.title,
+          enabled,
+          available: selectable,
+          execution_available: rule.available === true
+        };
+      });
+
+    // settings.rules содержит только отключённые статические правила — как у бэкенда
+    // (LLM-правила в настройки запуска не входят)
+    rules.forEach((rule) => {
+      if (rule.available && !rule.enabled) settings.rules[rule.code] = { enabled: false };
+    });
+
+    const selected = rules.filter((rule) => rule.enabled).length;
+    const selectable = rules.filter((rule) => rule.available).length;
+    return {
+      id,
+      title,
+      enabled: selected > 0,
+      partial: selected > 0 && selected < selectable,
+      rules
+    };
+  });
+
+  return { categories, settings };
+}
 
 // Сервис работы с API бэкенда и данными отчётов
 const Api = {
@@ -112,69 +165,89 @@ const Api = {
     }
   },
 
-  // 6. Настройки проверки: категории анализа и их правила.
-  // Пока имитация — заменить на GET /api/v1/rules, когда метод появится в core (см. core/docs/roadmap.md).
-  // Чтобы проверить обработку недоступных настроек, откройте страницу с параметром ?settings=error
-  async getCheckSettings() {
-    await new Promise(resolve => setTimeout(resolve, 400));
-
+  // 6. Настройки проверки: категории анализа, правила и их доступность.
+  // Данные приходят с бэкенда (core):
+  // - для своего проекта — GET /api/v1/projects/{id}/check-settings
+  //   (категории, текущий выбор, настройки для будущего запуска, рекомендация);
+  // - пока в вебе демонстрационный список проектов без UUID — значения по умолчанию
+  //   строятся из каталога GET /api/v1/rules, чтобы панель показывала актуальные
+  //   правила и enabled_by_default из БД, а не зашитый в JS список.
+  //
+  // Демонстрация состояния ошибки без остановки бэкенда: ?settings=error
+  async getCheckSettings(projectId) {
     if (new URLSearchParams(window.location.search).get('settings') === 'error') {
       throw new Error('Настройки проверки недоступны');
     }
 
-    // available: false — правило пока нельзя включить (LLM-правила после MVP)
-    return {
-      categories: [
-        {
-          id: 'Security',
-          title: 'Безопасность',
-          rules: [
-            { code: 'SEC-001', title: 'Секреты в коде и токены в браузерном хранилище', enabled: true },
-            { code: 'SEC-002', title: 'Конкатенация данных в SQL-запросе', enabled: true },
-            { code: 'SEC-003', title: 'Отсутствие авторизации для изменяющей операции', enabled: false, available: false },
-            { code: 'SEC-004', title: 'XSS через небезопасный вывод HTML', enabled: true },
-            { code: 'SEC-005', title: 'Слабый алгоритм хеширования или шифрования', enabled: false },
-            { code: 'SEC-006', title: 'Командная инъекция', enabled: true },
-            { code: 'SEC-007', title: 'Выход за пределы каталога (path traversal)', enabled: true },
-            { code: 'SEC-008', title: 'Небезопасная десериализация (Java)', enabled: true },
-            { code: 'SEC-009', title: 'Выполнение строки как кода: eval и new Function', enabled: true },
-            { code: 'SEC-010', title: 'Небезопасная настройка CORS', enabled: true }
-          ]
-        },
-        {
-          id: 'Reliability',
-          title: 'Надёжность',
-          rules: [
-            { code: 'REL-001', title: 'Неперехваченные исключения в асинхронном коде', enabled: true },
-            { code: 'REL-002', title: 'Утечка дескрипторов файлов / потоков', enabled: false, available: false },
-            { code: 'REL-003', title: 'Игнорирование ошибок NullPointerException', enabled: true },
-            { code: 'REL-004', title: 'Подписки и эффекты без очистки', enabled: true },
-            { code: 'REL-005', title: 'Незакрытые соединения с БД', enabled: true },
-            { code: 'REL-006', title: 'Гонка состояний (Race Condition)', enabled: true },
-            { code: 'REL-007', title: 'Бесконечные повторные попытки (Retry loops)', enabled: true }
-          ]
-        },
-        {
-          id: 'Performance',
-          title: 'Производительность',
-          rules: [
-            { code: 'PERF-001', title: 'Запрос к базе данных внутри цикла (N+1)', enabled: true },
-            { code: 'PERF-002', title: 'Избыточное создание тяжелых объектов', enabled: true },
-            { code: 'PERF-003', title: 'Отсутствие индексации в частых запросах', enabled: true },
-            { code: 'PERF-004', title: 'Блокирующий I/O в основном потоке', enabled: true },
-            { code: 'PERF-005', title: 'Конкатенация строк в больших циклах', enabled: true },
-            { code: 'PERF-006', title: 'Утечка памяти в замыканиях', enabled: true }
-          ]
-        },
-        {
-          id: 'Maintainability',
-          title: 'Сопровождаемость',
-          rules: [
-            { code: 'MNT-001', title: 'Высокая цикломатическая сложность методов', enabled: true }
-          ]
-        }
-      ]
+    return projectId
+      ? this.getProjectCheckSettings(projectId)
+      : this.getDefaultCheckSettings();
+  },
+
+  async getProjectCheckSettings(projectId) {
+    return this.requestJson(BACKEND_CONFIG.checkSettingsPath(projectId));
+  },
+
+  async getDefaultCheckSettings() {
+    const { items } = await this.requestJson(BACKEND_CONFIG.RULES_ENDPOINT);
+    return defaultCheckSettings(Array.isArray(items) ? items : []);
+  },
+
+  // 6б. Сохранение выбора категорий: PUT /check-settings.
+  // Требует CSRF-токен; тело — {"categories":["Security", ...]}.
+  // PUT сбрасывает индивидуальный выбор правил, поэтому ответ нужно отрисовать заново.
+  async saveCheckSettings(projectId, categories) {
+    // Токен мог устареть (другая вкладка обновила cookie) — берём свежий перед запросом
+    this.csrfToken = null;
+    await this.fetchCsrfToken();
+
+    const path = BACKEND_CONFIG.checkSettingsPath(projectId);
+    const send = () => {
+      const headers = {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json'
+      };
+      if (this.csrfToken) headers[this.csrfHeaderName] = this.csrfToken;
+
+      return fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ categories })
+      });
     };
+
+    let response = await send();
+    if (response.status === 403) {
+      // Cookie и заголовок разошлись — обновляем пару и повторяем один раз
+      this.csrfToken = null;
+      await this.fetchCsrfToken();
+      response = await send();
+    }
+    return this.readJson(response, `PUT ${path}`);
+  },
+
+  // Общий разбор ответа: успешный JSON или ошибка в формате бэкенда
+  // {"error":{"code":"…","message":"…","details":{}}}
+  async readJson(response, action) {
+    if (response.ok) return response.json();
+
+    let body = null;
+    try { body = await response.json(); } catch (e) { /* тело может быть пустым */ }
+    const error = new Error(body?.error?.message ?? `${action}: ${response.status}`);
+    error.status = response.status;
+    error.code = body?.error?.code ?? null;
+    throw error;
+  },
+
+  // Общий GET для ответов с бэкенда
+  async requestJson(path) {
+    const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { 'Accept': 'application/json' }
+    });
+    return this.readJson(response, `GET ${path}`);
   },
 
   // 6а. Каталог правил и страница правила.

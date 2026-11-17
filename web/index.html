@@ -254,6 +254,27 @@
         <!-- Категории анализа и правила (наполняется из JS) -->
         <div id="categories-list"></div>
 
+        <!-- Рекомендация сервера по выбору категорий -->
+        <p class="settings-recommendation hidden" id="settings-recommendation"></p>
+
+        <!-- Результат сохранения выбора (PUT /check-settings) -->
+        <div class="settings-state settings-success hidden" id="settings-saved">
+          Выбор сохранён в профиль проекта.
+        </div>
+
+        <div class="settings-state settings-error hidden" id="settings-save-error">
+          <span id="settings-save-error-text">Не удалось сохранить выбор. Попробуйте ещё раз.</span>
+          <button class="secondary-btn small" id="settings-save-retry-btn" type="button">Повторить</button>
+        </div>
+
+        <div class="card-footer-buttons">
+          <button class="primary-outline-btn" id="save-settings-btn" type="button" disabled>Сохранить в профиль проекта</button>
+        </div>
+
+        <p class="settings-empty hidden" id="settings-project-hint">
+          Сохранение доступно для проекта с привязкой к репозиторию.
+        </p>
+
       </div>
 
       <!-- Нижняя кнопка запуска -->
