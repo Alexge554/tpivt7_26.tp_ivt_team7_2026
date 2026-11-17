@@ -22,6 +22,8 @@ class ProjectPullRequestServiceTests {
         when(repository.findByIdAndOwner_Id(project, user)).thenReturn(Optional.empty());
         var service = new ProjectPullRequestService(new ProjectAccessService(repository), github);
         assertThrows(EntityNotFoundException.class, () -> service.list(project, user, "query"));
+        assertThrows(EntityNotFoundException.class, () -> service.files(project, user, 7));
+        assertThrows(EntityNotFoundException.class, () -> service.source(project, user, 7, "a".repeat(40), "Main.java"));
         verifyNoInteractions(github);
     }
 
@@ -40,5 +42,9 @@ class ProjectPullRequestServiceTests {
         when(github.list(access, "#128")).thenReturn(response);
         var service = new ProjectPullRequestService(new ProjectAccessService(repository), github);
         assertSame(response, service.list(projectId, userId, "#128"));
+        service.files(projectId, userId, 7);
+        service.source(projectId, userId, 7, "a".repeat(40), "Main.java");
+        verify(github).files(access, 7);
+        verify(github).source(access, 7, "a".repeat(40), "Main.java");
     }
 }

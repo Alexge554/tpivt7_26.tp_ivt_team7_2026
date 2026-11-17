@@ -48,21 +48,9 @@ public class GithubPullRequestClient {
         if (!access.repoFullName().matches("[A-Za-z0-9-]+/[A-Za-z0-9._-]+")) {
             throw GithubException.repositoryUnavailable();
         }
-        long deadline = System.nanoTime() + properties.operationTimeout().toNanos();
+        long deadline = deadline();
         String repoPath = "/repos/" + access.repoFullName();
-        String jwt = authentication.jwt();
-        JsonNode installation = request("GET", repoPath + "/installation", jwt, null, deadline);
-        if (!installation.path("id").isIntegralNumber() || !installation.path("id").canConvertToLong()
-                || installation.path("id").asLong() <= 0) {
-            throw GithubException.unavailable();
-        }
-        if (installation.hasNonNull("suspended_at")) throw GithubException.repositoryUnavailable();
-        String repoName = access.repoFullName().split("/", 2)[1];
-        JsonNode credentials = request("POST", "/app/installations/" + installation.path("id").asLong()
-                + "/access_tokens", jwt, mapper.valueToTree(Map.of("repository_names", List.of(repoName),
-                "permissions", Map.of("pull_requests", "read", "metadata", "read"))), deadline);
-        String token = text(credentials, "token");
-        verifyRepositoryAccess(access, repoPath, token, deadline);
+        String token = token(access, deadline, false);
 
         String needle = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
         String numberNeedle = needle.startsWith("#") ? needle.substring(1) : needle;
@@ -83,12 +71,44 @@ public class GithubPullRequestClient {
                     if (matches.size() == LIMIT) break;
                 }
             }
-            // A search scans further pages, so an older matching PR is still selectable.
             if (matches.size() == LIMIT || needle.isEmpty() || pulls.size() < LIMIT) break;
         }
         matches.sort(Comparator.comparing(PullRequestItem::updatedAt).reversed()
                 .thenComparing(Comparator.comparingInt(PullRequestItem::number).reversed()));
         return new PullRequestList(matches);
+    }
+
+    public ru.ssau.autoreview.dto.github.PullRequestFiles files(RepositoryAccess access, int number) {
+        return new GithubPrSnapshot(this, mapper).preview(access, number, null);
+    }
+
+    public ru.ssau.autoreview.dto.github.PullRequestSource source(RepositoryAccess access, int number,
+            String headSha, String path) {
+        return new GithubPrSnapshot(this, mapper).source(access, number, headSha, path);
+    }
+
+    long deadline() { return System.nanoTime() + properties.operationTimeout().toNanos(); }
+
+    String token(RepositoryAccess access, long deadline, boolean contents) {
+        if (!access.repoFullName().matches("[A-Za-z0-9-]+/[A-Za-z0-9._-]+"))
+            throw GithubException.repositoryUnavailable();
+        String repoPath = "/repos/" + access.repoFullName();
+        String jwt = authentication.jwt();
+        JsonNode installation = request("GET", repoPath + "/installation", jwt, null, deadline);
+        if (!installation.path("id").isIntegralNumber() || !installation.path("id").canConvertToLong()
+                || installation.path("id").asLong() <= 0) {
+            throw GithubException.unavailable();
+        }
+        if (installation.hasNonNull("suspended_at")) throw GithubException.repositoryUnavailable();
+        String repoName = access.repoFullName().split("/", 2)[1];
+        JsonNode credentials = request("POST", "/app/installations/" + installation.path("id").asLong()
+                + "/access_tokens", jwt, mapper.valueToTree(Map.of("repository_names", List.of(repoName),
+                "permissions", contents ? Map.of("pull_requests", "read", "metadata", "read", "contents", "read")
+                        : Map.of("pull_requests", "read", "metadata", "read"))), deadline);
+        String token = text(credentials, "token");
+        verifyRepositoryAccess(access, repoPath, token, deadline);
+
+        return token;
     }
 
     private void verifyRepositoryAccess(RepositoryAccess access, String repoPath, String token, long deadline) {
@@ -120,7 +140,11 @@ public class GithubPullRequestClient {
         } catch (DateTimeException exception) { throw GithubException.unavailable(); }
     }
 
-    private JsonNode request(String method, String path, String token, JsonNode body, long deadline) {
+    JsonNode request(String method, String path, String token, JsonNode body, long deadline) {
+        return request(method, path, token, body, deadline, false);
+    }
+
+    JsonNode request(String method, String path, String token, JsonNode body, long deadline, boolean pr) {
         long remaining = deadline - System.nanoTime();
         if (remaining <= 0) throw GithubException.unavailable();
         Duration timeout = Duration.ofNanos(Math.min(remaining, properties.requestTimeout().toNanos()));
@@ -137,7 +161,10 @@ public class GithubPullRequestClient {
                     .method(method, HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body)));
             pending = http.sendAsync(builder.build(), info -> new LimitedResponseBody(MAX_RESPONSE_BYTES));
             HttpResponse<byte[]> response = pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
-            if (response.statusCode() == 404) throw GithubException.repositoryUnavailable();
+            if (response.statusCode() == 404) {
+                if (pr) throw GithubException.prNotFound();
+                throw GithubException.repositoryUnavailable();
+            }
             if (response.statusCode() != 200 && response.statusCode() != 201) throw GithubException.unavailable();
             if (System.nanoTime() > deadline) throw GithubException.unavailable();
             JsonNode parsed = mapper.readTree(response.body());

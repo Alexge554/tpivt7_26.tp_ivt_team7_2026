@@ -12,6 +12,8 @@
 | `GET /api/v1/config` | Публичный; ограничения MVP и `llm.enabled: false` |
 | `GET /api/v1/rules` | Действующая сессия; полный каталог правил и их фактическая доступность, без пагинации |
 | `GET /api/v1/projects/{id}/pull-requests?q=` | Действующая сессия, свой проект; список открытых/draft PR, поиск, до 100 результатов |
+| `GET /api/v1/projects/{id}/pull-requests/{number}/files` | Свой проект; все файлы PR, причины пропуска и изменённые строки |
+| `GET /api/v1/projects/{id}/pull-requests/{number}/files/source?head_sha=&path=` | Свой проект; исходник по SHA, строгий UTF-8, проверка Git-хэша |
 | `GET /api/v1/projects/{id}/settings` | Действующая сессия, свой проект; настройки проверки (правила, исключения, LLM) |
 | `PUT /api/v1/projects/{id}/settings` | Действующая сессия, свой проект, CSRF; полная замена JSON-профиля |
 | `GET /api/v1/projects/{id}/check-settings` | Действующая сессия, свой проект; категории, выбор, настройки запуска, рекомендация |
@@ -37,7 +39,7 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 {"llm":{"enabled":false},"limits":{"files":3000,"file_mb":1,"preview_files":50}}
 ```
 
-Это целевые лимиты приёма файлов PR. Список PR уже реализован; получение файлов и анализ пока не реализованы.
+Эти лимиты используются при предпросмотре: до 3000 файлов PR, размер проверяемого файла до 1 MiB включительно, первые 50 для отображения интерфейсом. Получение файлов и исходников реализовано; запуск анализа пока отсутствует.
 
 ## Каталог правил
 
@@ -94,6 +96,15 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 
 ## Настройки проверки проекта
 
+Предпросмотр файлов доступен через `GET /projects/{id}/pull-requests/{number}/files`:
+метаданные PR, `head_sha`, `base_sha`, сводка и `files[]` с `blob_sha` и `changed_lines`.
+Исходник: `GET /projects/{id}/pull-requests/{number}/files/source?head_sha=<SHA>&path=<путь>`.
+Новый head или изменение PR во время загрузки — 409 `pull_request_changed`;
+более 3000 файлов — 413 `pr_too_large`; закрытый/отсутствующий PR — 404
+`pull_request_not_found`. [Полный контракт](pr-files.md).
+
+## Профиль настроек проекта
+
 `GET /api/v1/projects/{id}/settings` возвращает сохранённый профиль настроек проверок своего проекта. Чужой или отсутствующий проект — 404 `not_found`. Неверный формат UUID — 422 `validation_error`. Без активной сессии — 401 `auth_required`.
 
 ```json
@@ -148,12 +159,15 @@ Security, CORS, MVC и служебный `/error` используют эту �
 | 401 | `auth_required` | Нет сессии для защищённого метода |
 | 403 | `forbidden` | CSRF, CORS или отказ доступа |
 | 404 | `not_found` | Нет ресурса/маршрута или чужой проект |
+| 404 | `pull_request_not_found` | PR отсутствует/закрыт или путь отсутствует в PR |
 | 405 | `method_not_allowed` | Неподдерживаемый метод |
 | 409 | `conflict` / `app_not_installed` | Конфликт состояния либо недоступна установка/репозиторий GitHub |
+| 409 | `pull_request_changed` | Устарел head SHA или PR изменился во время загрузки файлов |
+| 413 | `pr_too_large` | В PR больше 3000 файлов |
 | 415 | `unsupported_media_type` | Неподдерживаемый Content-Type |
 | 422 | `validation_error` | Некорректные поля DTO или аргументы |
 | 500 | `internal_error` | Внутренняя ошибка |
 | 502 | `github_unavailable` | Ошибка, rate limit, таймаут или неверная настройка GitHub App |
 | 503 | `storage_unavailable` | Недоступна БД/транзакция API `/projects/{id}/check-settings` |
 
-Для Bean Validation `details.fields` содержит `path`, `code`, `message`. Специализированные коды будущего анализа (`pr_too_large`, `pull_request_not_found` и другие) ещё не реализованы. Health при 503 возвращает диагностическую сводку, а не оболочку бизнес-ошибки.
+Для Bean Validation `details.fields` содержит `path`, `code`, `message`. `pr_too_large`, `pull_request_not_found` и `pull_request_changed` уже используются предпросмотром; `no_supported_files` остаётся контрактом будущего запуска анализа. Health при 503 возвращает диагностическую сводку, а не оболочку бизнес-ошибки.
