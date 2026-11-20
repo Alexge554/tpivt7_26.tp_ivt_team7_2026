@@ -15,10 +15,21 @@ class NewCheckPage extends BasePage {
     this.bannerLoginLink = this.$('banner-login-link');
     this.projectSelectCard = this.$('project-select-card');
     this.projectSelect = this.$('project-select');
+    this.projectHint = this.$('project-hint');
+    this.projectRetryBtn = this.$('project-retry-btn');
     this.newProjectForm = this.$('new-project-form');
+    this.newProjectName = this.$('new-project-name');
+    this.newProjectRepo = this.$('new-project-repo');
+    this.repoHint = this.$('repo-hint');
+    this.repoRetryBtn = this.$('repo-retry-btn');
+    this.githubInstallLink = this.$('github-install-link');
+    this.newProjectAlert = this.$('new-project-alert');
+    this.createProjectBtn = this.$('create-project-btn');
     this.prFieldGroup = this.$('pr-field-group');
     this.prSelect = this.$('pr-select');
     this.prHint = this.$('pr-hint');
+    this.prRetryBtn = this.$('pr-retry-btn');
+    this.prAlert = this.$('pr-alert');
     this.dropzone = this.$('dropzone');
     this.fileInput = this.$('file-input');
     this.browseFilesBtn = this.$('browse-files-btn');
@@ -46,10 +57,15 @@ class NewCheckPage extends BasePage {
     this.startCheckBtn = this.$('start-check-btn');
     this.noFilesHint = this.$('no-files-hint');
 
-    // Состояние поля Pull Request для обычного выбора проекта
-    // (чтобы вернуть его после «+ Новый проект»)
-    this.prOptionsHtml = this.prSelect?.innerHTML ?? '';
-    this.prHintDefault = this.prHint?.textContent ?? '';
+    // Загрузка проектов, репозиториев и Pull Request
+    this.projects = [];
+    this.pullRequests = [];
+    this.repositories = null;
+    this.projectRequestId = 0;
+    this.prRequestId = 0;
+    this.repoRequestId = 0;
+    this.projectCreating = false;
+    this.selectedPrNumber = null;
 
     // Текущая загрузка настроек: ответ устаревшего запроса не должен перерисовать панель
     this.settingsRequestId = 0;
@@ -71,44 +87,411 @@ class NewCheckPage extends BasePage {
 
   // --- Проект и Pull Request ---
   bindProjectEvents() {
-    this.projectSelect?.addEventListener('change', () => {
-      this.renderProjectState();
-      // Настройки принадлежат проекту: при его смене перечитываем их с бэкенда
-      if (this.auth.isLoggedIn) this.loadSettings();
+    this.projectSelect?.addEventListener('change', () => this.handleProjectChange());
+    this.projectRetryBtn?.addEventListener('click', () => this.loadProjects());
+    this.createProjectBtn?.addEventListener('click', () => this.createProject());
+    this.newProjectName?.addEventListener('input', () => {
+      this.hideNewProjectAlert();
+      this.updateCreateButton();
     });
-    this.renderProjectState();
+    this.newProjectRepo?.addEventListener('change', () => {
+      this.hideNewProjectAlert();
+      this.updateCreateButton();
+    });
+    this.repoRetryBtn?.addEventListener('click', () => this.loadRepositories(true));
+    this.prRetryBtn?.addEventListener('click', () => {
+      const projectId = this.selectedProjectId();
+      if (projectId) this.loadPullRequests(projectId);
+    });
+    this.prSelect?.addEventListener('change', () => this.handlePullRequestChange());
   }
 
-  // «+ Новый проект» раскрывает форму создания, но второй столбец карточки
-  // (Pull Request) остаётся на месте с теми же label/select/hint.
-  renderProjectState() {
-    if (!this.projectSelect) return;
+  // Список своих проектов: GET /api/v1/projects
+  async loadProjects(selectId = null) {
+    const requestId = ++this.projectRequestId;
 
-    const value = this.projectSelect.value;
+    this.projects = [];
+    this.projectSelect.disabled = true;
+    this.projectSelect.innerHTML = '<option value="">Загрузка проектов…</option>';
+    this.projectHint.textContent = 'Загружаем проекты…';
+    this.projectRetryBtn.classList.add('hidden');
+    this.resetPullRequestState('Сначала выберите проект');
+
+    try {
+      const { items } = await Api.getProjects();
+      if (requestId !== this.projectRequestId) return;
+
+      this.projects = Array.isArray(items) ? items : [];
+      this.renderProjectOptions();
+      this.projectSelect.disabled = false;
+
+      if (this.projects.length === 0) {
+        this.projectHint.textContent = 'У вас пока нет проектов. Создайте первый проект.';
+        this.projectSelect.value = 'new';
+      } else {
+        const deepLink = new URLSearchParams(window.location.search).get('project');
+        const desired = [selectId, deepLink]
+          .find(value => value && this.projects.some(project => project.id === value));
+        this.projectSelect.value = desired || this.projects[0].id;
+        this.projectHint.textContent =
+          'Проект связан с репозиторием GitHub, к которому подключён GitHub App авторевьюера.';
+      }
+
+      this.handleProjectChange();
+    } catch (err) {
+      if (requestId !== this.projectRequestId) return;
+      console.error('Не удалось загрузить проекты:', err);
+      this.projectSelect.disabled = false;
+      this.projectSelect.innerHTML =
+        '<option value="">Не удалось загрузить проекты</option><option value="new">+ Новый проект</option>';
+      this.projectHint.textContent = this.projectListErrorMessage(err);
+      this.projectRetryBtn.classList.remove('hidden');
+      // Без проекта показываем значения по умолчанию из каталога правил
+      this.loadSettings();
+    }
+  }
+
+  renderProjectOptions() {
+    const options = ['<option value="">Выберите проект</option>'];
+    this.projects.forEach(project => {
+      options.push(
+        `<option value="${Dom.escapeHtml(project.id)}">` +
+        `${Dom.escapeHtml(project.name)} — ${Dom.escapeHtml(project.repo_full_name)}</option>`
+      );
+    });
+    options.push('<option value="new">+ Новый проект</option>');
+    this.projectSelect.innerHTML = options.join('');
+  }
+
+  // Реакция на выбор проекта: форма нового проекта, список PR и настройки
+  handleProjectChange() {
+    const value = this.projectSelect?.value ?? '';
     const isNewProject = value === 'new';
-    const hasProject = Boolean(value) && !isNewProject;
-
+    this.projectRetryBtn?.classList.add('hidden');
     this.newProjectForm?.classList.toggle('hidden', !isNewProject);
-    this.prFieldGroup?.classList.remove('hidden');
+    if (!isNewProject) this.repoRequestId++;
 
-    if (!this.prSelect) return;
-
-    if (hasProject) {
-      this.prSelect.disabled = false;
-      this.prSelect.innerHTML = this.prOptionsHtml;
-      if (this.prHint) this.prHint.textContent = this.prHintDefault;
+    if (isNewProject) {
+      this.resetPullRequestState('Сначала создайте проект');
+      this.prHint.textContent = 'Список появится после создания проекта.';
+      this.loadRepositories();
+      this.loadSettings();
       return;
     }
 
-    this.prSelect.disabled = true;
-    this.prSelect.innerHTML = isNewProject
-      ? '<option value="">Сначала создайте проект</option>'
-      : '<option value="">Сначала выберите проект</option>';
-    if (this.prHint) {
-      this.prHint.textContent = isNewProject
-        ? 'Список появится после создания проекта.'
-        : 'Список появится после выбора проекта.';
+    const projectId = this.selectedProjectId();
+    if (!projectId) {
+      this.resetPullRequestState('Сначала выберите проект');
+      this.prHint.textContent = 'Список появится после выбора проекта.';
+      this.loadSettings();
+      return;
     }
+
+    this.loadPullRequests(projectId);
+    this.loadSettings();
+  }
+
+  // Список открытых/draft PR выбранного проекта: GET /projects/{id}/pull-requests
+  async loadPullRequests(projectId) {
+    const requestId = ++this.prRequestId;
+
+    this.pullRequests = [];
+    this.selectedPrNumber = null;
+    this.prSelect.disabled = true;
+    this.prSelect.innerHTML = '<option value="">Загрузка Pull Request…</option>';
+    this.prHint.textContent = 'Загружаем открытые Pull Request…';
+    this.prAlert.classList.add('hidden');
+    this.prRetryBtn.classList.add('hidden');
+
+    try {
+      const { items } = await Api.getPullRequests(projectId);
+      if (requestId !== this.prRequestId) return;
+
+      this.pullRequests = Array.isArray(items) ? items : [];
+      if (this.pullRequests.length === 0) {
+        this.prSelect.innerHTML = '<option value="">Нет открытых Pull Request</option>';
+        this.prHint.textContent = 'В репозитории нет открытых или draft Pull Request.';
+        return;
+      }
+
+      this.renderPullRequestOptions();
+      this.prSelect.disabled = false;
+      this.prSelect.value = String(this.pullRequests[0].number);
+      this.handlePullRequestChange();
+    } catch (err) {
+      if (requestId !== this.prRequestId) return;
+      console.error('Не удалось загрузить Pull Request:', err);
+      this.prSelect.innerHTML = '<option value="">Не удалось загрузить Pull Request</option>';
+      this.prHint.textContent = 'Список Pull Request недоступен.';
+      this.showPullRequestError(
+        this.pullRequestErrorMessage(err),
+        err?.status !== 401
+      );
+    }
+  }
+
+  renderPullRequestOptions() {
+    const options = ['<option value="">Выберите Pull Request</option>'];
+    this.pullRequests.forEach(pr => {
+      const author = pr.author || 'ghost';
+      const draft = pr.state === 'draft' ? ' · draft' : '';
+      options.push(
+        `<option value="${pr.number}">#${pr.number} ${Dom.escapeHtml(pr.title)}${draft}` +
+        ` · ${Dom.escapeHtml(pr.head_ref)} → ${Dom.escapeHtml(pr.base_ref)} · ${Dom.escapeHtml(author)}</option>`
+      );
+    });
+    this.prSelect.innerHTML = options.join('');
+  }
+
+  handlePullRequestChange() {
+    const number = Number(this.prSelect?.value);
+    this.selectedPrNumber = Number.isFinite(number) && number > 0 ? number : null;
+
+    const pr = this.pullRequests.find(item => item.number === this.selectedPrNumber);
+    if (!pr) {
+      this.prHint.textContent = this.pullRequests.length
+        ? 'Выберите Pull Request из списка.'
+        : 'Список появится после выбора проекта.';
+      return;
+    }
+
+    const project = this.projects.find(project => project.id === this.selectedProjectId());
+    const repo = project ? ` · ${project.repo_full_name}` : '';
+    const author = pr.author || 'ghost';
+    this.prHint.textContent =
+      `#${pr.number} ${pr.title}${repo} · ${pr.head_ref} → ${pr.base_ref}` +
+      ` · ${author} · обновлён ${Format.dateTime(pr.updated_at)}`;
+  }
+
+  selectedPullRequestNumber() {
+    return this.selectedPrNumber;
+  }
+
+  resetPullRequestState(placeholder) {
+    this.prRequestId++;
+    this.pullRequests = [];
+    this.selectedPrNumber = null;
+    if (this.prSelect) {
+      this.prSelect.disabled = true;
+      this.prSelect.innerHTML = `<option value="">${Dom.escapeHtml(placeholder)}</option>`;
+    }
+    if (this.prHint) this.prHint.textContent = 'Список появится после выбора проекта.';
+    this.prAlert?.classList.add('hidden');
+    this.prRetryBtn?.classList.add('hidden');
+  }
+
+  showPullRequestError(message, canRetry) {
+    if (this.prAlert) {
+      this.prAlert.textContent = message;
+      this.prAlert.classList.remove('hidden');
+      this.prAlert.classList.add('error');
+    }
+    this.prRetryBtn?.classList.toggle('hidden', !canRetry);
+  }
+
+  // Репозитории для формы нового проекта: GET /github/repositories
+  async loadRepositories(force = false) {
+    if (this.repositories && !force) {
+      this.hideNewProjectAlert();
+      this.renderRepositories();
+      return;
+    }
+
+    const requestId = ++this.repoRequestId;
+    this.repositories = null;
+    this.newProjectRepo.disabled = true;
+    this.newProjectRepo.innerHTML = '<option value="">Загрузка репозиториев…</option>';
+    this.repoHint.textContent = 'Загружаем доступные репозитории…';
+    this.repoRetryBtn.classList.add('hidden');
+    this.githubInstallLink.classList.add('hidden');
+    this.hideNewProjectAlert();
+    this.updateCreateButton();
+
+    try {
+      const data = await Api.getGithubRepositories();
+      if (requestId !== this.repoRequestId) return;
+
+      this.repositories = {
+        items: Array.isArray(data?.items) ? data.items : [],
+        installUrl: data?.install_url ?? null
+      };
+      this.renderRepositories();
+    } catch (err) {
+      if (requestId !== this.repoRequestId) return;
+      console.error('Не удалось загрузить репозитории:', err);
+      this.newProjectRepo.innerHTML = '<option value="">Не удалось загрузить репозитории</option>';
+      this.repoHint.textContent = this.repositoriesErrorMessage(err);
+      this.repoRetryBtn.classList.remove('hidden');
+      this.updateCreateButton();
+    }
+  }
+
+  renderRepositories() {
+    if (!this.repositories) return;
+
+    const { items, installUrl } = this.repositories;
+    if (installUrl) {
+      this.githubInstallLink.href = installUrl;
+      this.githubInstallLink.classList.remove('hidden');
+    } else {
+      this.githubInstallLink.classList.add('hidden');
+    }
+
+    if (items.length === 0) {
+      this.newProjectRepo.disabled = true;
+      this.newProjectRepo.innerHTML = '<option value="">Нет доступных репозиториев</option>';
+      this.repoHint.textContent = 'Нет доступных репозиториев. Подключите GitHub App авторевьюера.';
+      this.repoRetryBtn.classList.add('hidden');
+      this.updateCreateButton();
+      return;
+    }
+
+    const options = ['<option value="">Выберите репозиторий</option>'];
+    items.forEach(repository => {
+      const suffix = repository.private ? ' · приватный' : '';
+      options.push(
+        `<option value="${Dom.escapeHtml(repository.full_name)}">` +
+        `${Dom.escapeHtml(repository.full_name)}${suffix}</option>`
+      );
+    });
+    this.newProjectRepo.innerHTML = options.join('');
+    this.newProjectRepo.disabled = false;
+    this.repoHint.textContent = 'Только репозитории, к которым подключён GitHub App авторевьюера.';
+    this.repoRetryBtn.classList.add('hidden');
+    this.updateCreateButton();
+  }
+
+  updateCreateButton() {
+    if (!this.createProjectBtn) return;
+    const name = this.newProjectName?.value.trim() ?? '';
+    const repo = this.newProjectRepo?.value ?? '';
+    const canCreate = !this.projectCreating
+      && Boolean(name)
+      && Boolean(repo)
+      && !this.newProjectRepo?.disabled;
+    this.createProjectBtn.disabled = !canCreate;
+    this.createProjectBtn.textContent = this.projectCreating ? 'Создание…' : 'Создать проект';
+  }
+
+  // POST /api/v1/projects с CSRF: создать проект и сразу выбрать его
+  async createProject() {
+    if (this.projectCreating) return;
+
+    const name = this.newProjectName?.value.trim() ?? '';
+    const repoFullName = this.newProjectRepo?.value ?? '';
+    this.hideNewProjectAlert();
+
+    if (!name) {
+      this.showNewProjectAlert('Введите название проекта.');
+      this.newProjectName?.focus();
+      return;
+    }
+    if (!repoFullName) {
+      this.showNewProjectAlert('Выберите репозиторий GitHub.');
+      return;
+    }
+
+    this.projectCreating = true;
+    this.updateCreateButton();
+    try {
+      const created = await Api.createProject(name, repoFullName);
+      this.newProjectName.value = '';
+      this.newProjectRepo.value = '';
+      this.hideNewProjectAlert();
+      await this.loadProjects(created?.id ?? null);
+    } catch (err) {
+      console.error('Не удалось создать проект:', err);
+      this.showNewProjectAlert(this.createProjectErrorMessage(err));
+
+      if (err?.code === 'app_not_installed' && this.repositories?.installUrl) {
+        this.githubInstallLink.href = this.repositories.installUrl;
+        this.githubInstallLink.classList.remove('hidden');
+      }
+
+      const field = Array.isArray(err?.details?.fields) ? err.details.fields[0]?.path : null;
+      if (field === 'name') this.newProjectName?.focus();
+      if (field === 'repo_full_name') this.newProjectRepo?.focus();
+      if (err?.code === 'conflict') this.newProjectName?.focus();
+    } finally {
+      this.projectCreating = false;
+      this.updateCreateButton();
+    }
+  }
+
+  showNewProjectAlert(message) {
+    if (!this.newProjectAlert) return;
+    this.newProjectAlert.textContent = message;
+    this.newProjectAlert.classList.remove('hidden');
+    this.newProjectAlert.classList.add('error');
+  }
+
+  hideNewProjectAlert() {
+    this.newProjectAlert?.classList.add('hidden');
+  }
+
+  projectListErrorMessage(err) {
+    if (err?.status === 401) return 'Сессия истекла. Войдите заново.';
+    return 'Не удалось загрузить проекты. Попробуйте ещё раз.';
+  }
+
+  pullRequestErrorMessage(err) {
+    if (err?.code === 'app_not_installed') {
+      return 'GitHub App не установлен или нет доступа к репозиторию. Подключите приложение и повторите.';
+    }
+    if (err?.status === 401) return 'Сессия истекла. Войдите заново.';
+    if (err?.status === 404) return 'Проект не найден. Обновите список проектов.';
+    if (err?.status === 502) return 'GitHub недоступен. Повторите попытку.';
+    return err?.message || 'Не удалось загрузить Pull Request.';
+  }
+
+  repositoriesErrorMessage(err) {
+    if (err?.status === 401) return 'Сессия истекла. Войдите заново.';
+    if (err?.status === 502) return 'GitHub недоступен: не удалось получить репозитории.';
+    return err?.message || 'Не удалось загрузить репозитории.';
+  }
+
+  createProjectErrorMessage(err) {
+    if (err?.code === 'app_not_installed') {
+      return 'GitHub App не установлен или нет доступа к репозиторию. Подключите приложение и повторите.';
+    }
+    if (err?.status === 502) return 'GitHub недоступен. Повторите попытку.';
+    if (err?.status === 409 && err?.code === 'conflict') {
+      return err.message || 'Проект с таким названием уже существует.';
+    }
+    if (err?.status === 422 && Array.isArray(err?.details?.fields) && err.details.fields[0]?.message) {
+      return err.details.fields[0].message;
+    }
+    return err?.message || 'Не удалось создать проект.';
+  }
+
+  resetProjectState() {
+    this.projectRequestId++;
+    this.repoRequestId++;
+    this.projects = [];
+    this.repositories = null;
+    this.projectCreating = false;
+
+    if (this.projectSelect) {
+      this.projectSelect.disabled = true;
+      this.projectSelect.innerHTML = '<option value="">Выберите проект</option>';
+    }
+    this.projectHint.textContent = 'Загружайте проекты после входа в аккаунт.';
+    this.projectRetryBtn.classList.add('hidden');
+
+    this.newProjectForm?.classList.add('hidden');
+    if (this.newProjectName) this.newProjectName.value = '';
+    if (this.newProjectRepo) {
+      this.newProjectRepo.disabled = true;
+      this.newProjectRepo.innerHTML = '<option value="">Выберите репозиторий</option>';
+    }
+    this.repoHint.textContent = 'Только репозитории, к которым подключён GitHub App авторевьюера.';
+    this.repoRetryBtn.classList.add('hidden');
+    this.githubInstallLink.classList.add('hidden');
+    this.hideNewProjectAlert();
+
+    this.resetPullRequestState('Сначала выберите проект');
+    this.prHint.textContent = 'Список появится после выбора проекта.';
+    this.updateCreateButton();
   }
 
   // --- Файлы ---
@@ -250,15 +633,13 @@ class NewCheckPage extends BasePage {
 
   // UUID своего проекта: из data-project-id варианта списка, значения select
   // или параметра ?project= (пока список проектов в вебе демонстрационный).
+  // UUID выбранного проекта; для «+ Новый проект» и пустого списка — null
   selectedProjectId() {
     const option = this.projectSelect?.selectedOptions?.[0];
-    const candidates = [
-      option?.dataset?.projectId,
-      this.projectSelect?.value,
-      new URLSearchParams(window.location.search).get('project')
-    ];
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    return candidates.find(value => uuid.test(value ?? '')) ?? null;
+    const candidates = [this.projectSelect?.value, option?.dataset?.projectId];
+    const value = candidates.find(candidate => uuid.test(candidate ?? ''));
+    return value ?? null;
   }
 
   // Сохранение выбора категорий: PUT /check-settings.
@@ -516,16 +897,19 @@ class NewCheckPage extends BasePage {
     if (loggedIn) {
       if (this.startCheckBtn) this.startCheckBtn.textContent = 'Запустить проверку';
       if (this.noFilesHint) this.noFilesHint.textContent = 'Добавьте файлы, чтобы запустить проверку';
-      // Сессия появилась — подтягиваем настройки проекта с бэкенда
-      if (!this.wasLoggedIn) this.loadSettings();
+      // Сессия появилась — загружаем проекты, затем PR и настройки
+      if (!this.wasLoggedIn) this.loadProjects();
     } else {
       if (this.startCheckBtn) {
         this.startCheckBtn.textContent = 'Войти и запустить проверку';
         this.startCheckBtn.disabled = false;
       }
       if (this.noFilesHint) this.noFilesHint.textContent = 'Войдите и добавьте файлы, чтобы запустить проверку';
-      // Без сессии настройки проекта недоступны
-      if (this.wasLoggedIn) this.resetSettings();
+      // Без сессии проекты, PR и настройки недоступны
+      if (this.wasLoggedIn) {
+        this.resetProjectState();
+        this.resetSettings();
+      }
     }
 
     this.wasLoggedIn = loggedIn;

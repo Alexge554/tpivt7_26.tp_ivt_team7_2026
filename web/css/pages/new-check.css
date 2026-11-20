@@ -398,6 +398,15 @@
   color: #b91c1c;
 }
 
+/* Повтор загрузки проектов/репозиториев/PR и ссылка «Подключить ещё» */
+#project-retry-btn,
+#repo-retry-btn,
+#pr-retry-btn,
+#github-install-link {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
 .action-bar-bottom {
   display: flex;
   justify-content: flex-end;
