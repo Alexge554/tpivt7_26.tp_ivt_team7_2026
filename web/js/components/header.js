@@ -11,9 +11,13 @@ class Header {
     this.projectsWrapper = Dom.byId('projects-dropdown-wrapper');
     this.projectsBtn = Dom.byId('projects-dropdown-btn');
     this.projectsMenu = Dom.byId('projects-dropdown');
+    this.addProjectBtn = Dom.byId('add-project-btn');
     this.userWrapper = Dom.byId('user-dropdown-wrapper');
     this.userLogin = Dom.byId('user-github-login');
     this.logoutBtn = Dom.byId('logout-btn');
+
+    // Задаётся в app.js: открыть «Новую проверку» с формой создания проекта
+    this.onAddProject = () => {};
 
     this.mobileMenuBtn = Dom.byId('mobile-menu-btn');
     this.mobileDrawer = Dom.byId('mobile-drawer');
@@ -43,6 +47,13 @@ class Header {
     this.projectsBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.projectsMenu?.classList.toggle('hidden');
+    });
+    this.addProjectBtn?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.projectsMenu?.classList.add('hidden');
+      if (!this.requireLogin()) return;
+      this.onAddProject();
     });
     document.addEventListener('click', () => this.projectsMenu?.classList.add('hidden'));
   }
