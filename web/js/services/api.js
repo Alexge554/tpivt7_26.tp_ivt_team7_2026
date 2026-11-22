@@ -6,10 +6,18 @@ const BACKEND_CONFIG = {
   LOGOUT_ENDPOINTS: ['/api/v1/auth/logout', '/logout', '/api/auth/logout', '/auth/logout'],
   HEALTH_ENDPOINT: '/health',
   RULES_ENDPOINT: '/api/v1/rules',
+  PROJECTS_ENDPOINT: '/api/v1/projects',
+  REPOSITORIES_ENDPOINT: '/api/v1/github/repositories',
   GITHUB_OAUTH_URL: '/oauth2/authorization/github',
   // Настройки проверки принадлежат проекту: GET /api/v1/projects/{id}/check-settings
-  checkSettingsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/check-settings`
+  checkSettingsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/check-settings`,
+  pullRequestsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests`,
+  // Предпросмотр файлов выбранного PR: GET /api/v1/projects/{id}/pull-requests/{number}/files
+  pullRequestFilesPath: (projectId, number) =>
+    `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests/${encodeURIComponent(number)}/files`
 };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Категории в порядке отображения: ключ RuleCategory на бэкенде → русское название
 const CHECK_CATEGORIES = [
@@ -65,6 +73,8 @@ function defaultCheckSettings(items) {
 const Api = {
   csrfToken: null,
   csrfHeaderName: 'X-XSRF-TOKEN',
+  // Проекты, загруженные для выбора: нужны отчёту, чтобы показать название проекта
+  projectsById: null,
 
   // 1. Проверка доступности бэкенда (GET /health -> {"status":"ok"})
   async isBackendAvailable() {
@@ -193,15 +203,47 @@ const Api = {
     return defaultCheckSettings(Array.isArray(items) ? items : []);
   },
 
+  // 6в. Проекты, репозитории и Pull Request.
+  async getProjects() {
+    const data = await this.requestJson(`${BACKEND_CONFIG.PROJECTS_ENDPOINT}?page_size=100`);
+    const items = Array.isArray(data?.items) ? data.items : [];
+    this.projectsById = new Map(items.map(project => [project.id, project]));
+    return data;
+  },
+
+  async getGithubRepositories() {
+    return this.requestJson(BACKEND_CONFIG.REPOSITORIES_ENDPOINT);
+  },
+
+  // q — поиск по номеру/названию PR; пустой запрос означает весь список
+  async getPullRequests(projectId, query = '') {
+    const params = new URLSearchParams();
+    const search = String(query ?? '').trim();
+    if (search) params.set('q', search);
+    const suffix = params.toString() ? `?${params}` : '';
+    return this.requestJson(`${BACKEND_CONFIG.pullRequestsPath(projectId)}${suffix}`);
+  },
+
+  // POST /api/v1/projects — создать проект с привязкой к репозиторию
+  async createProject(name, repoFullName) {
+    return this.sendJson('POST', BACKEND_CONFIG.PROJECTS_ENDPOINT, {
+      name,
+      repo_full_name: repoFullName
+    });
+  },
+
   // 6б. Сохранение выбора категорий: PUT /check-settings.
-  // Требует CSRF-токен; тело — {"categories":["Security", ...]}.
   // PUT сбрасывает индивидуальный выбор правил, поэтому ответ нужно отрисовать заново.
   async saveCheckSettings(projectId, categories) {
-    // Токен мог устареть (другая вкладка обновила cookie) — берём свежий перед запросом
+    return this.sendJson('PUT', BACKEND_CONFIG.checkSettingsPath(projectId), { categories });
+  },
+
+  // Запрос с CSRF-токеном: перед отправкой берём свежий токен,
+  // при 403 обновляем пару cookie/header и повторяем один раз.
+  async sendJson(method, path, payload) {
     this.csrfToken = null;
     await this.fetchCsrfToken();
 
-    const path = BACKEND_CONFIG.checkSettingsPath(projectId);
     const send = () => {
       const headers = {
         'Accept': 'application/json',
@@ -210,21 +252,36 @@ const Api = {
       if (this.csrfToken) headers[this.csrfHeaderName] = this.csrfToken;
 
       return fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
-        method: 'PUT',
+        method,
         credentials: 'include',
         headers,
-        body: JSON.stringify({ categories })
+        body: JSON.stringify(payload)
       });
     };
 
     let response = await send();
     if (response.status === 403) {
-      // Cookie и заголовок разошлись — обновляем пару и повторяем один раз
       this.csrfToken = null;
       await this.fetchCsrfToken();
       response = await send();
     }
-    return this.readJson(response, `PUT ${path}`);
+    return this.readJson(response, `${method} ${path}`);
+  },
+
+  // 6в. Файлы выбранного Pull Request для блока «Файлы Pull Request».
+  // Для своего проекта (UUID) — GET /projects/{id}/pull-requests/{number}/files в core.
+  // Пока список проектов в вебе демонстрационный (без UUID) или в адресе задан ?pr_files=…,
+  // ответ берётся из PrFilesMock (pr-files-mock.js) в том же формате.
+  // Ошибка — Error с полями status и code из {"error":{"code","message"}} бэкенда.
+  async getPullRequestFiles(projectId, number) {
+    const mockState = typeof PrFilesMock !== 'undefined' && PrFilesMock.state();
+    if (!UUID_PATTERN.test(projectId ?? '') || mockState) {
+      if (typeof PrFilesMock === 'undefined') {
+        throw new Error('Предпросмотр файлов PR недоступен');
+      }
+      return PrFilesMock.get(number);
+    }
+    return this.requestJson(BACKEND_CONFIG.pullRequestFilesPath(projectId, number));
   },
 
   // Общий разбор ответа: успешный JSON или ошибка в формате бэкенда
@@ -237,6 +294,7 @@ const Api = {
     const error = new Error(body?.error?.message ?? `${action}: ${response.status}`);
     error.status = response.status;
     error.code = body?.error?.code ?? null;
+    error.details = body?.error?.details ?? null;
     throw error;
   },
 
@@ -293,7 +351,7 @@ const Api = {
   },
 
   async getProject(projectId) {
-    return ReportMock.getProject(projectId);
+    return this.projectsById?.get(projectId) ?? ReportMock.getProject(projectId);
   },
 
   // Названия правил для отчёта: из каталога (GET /rules) с запасным списком спецификации
