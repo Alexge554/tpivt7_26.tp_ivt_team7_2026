@@ -127,36 +127,38 @@
         <div class="project-pr-grid" id="project-pr-fields">
           <div class="field-group" id="project-field-group">
             <label for="project-select">Проект</label>
-            <select class="custom-select" id="project-select">
-              <option value="">Выберите проект</option>
-              <option value="shop-backend" selected>shop-backend — acme/shop-backend</option>
-              <option value="new">+ Новый проект</option>
+            <select class="custom-select" id="project-select" disabled>
+              <option value="">Загрузка проектов…</option>
             </select>
-            <span class="field-hint" id="project-hint">Проект связан с репозиторием GitHub, к которому подключён GitHub App авторевьюера.</span>
+            <span class="field-hint" id="project-hint">Загружаем проекты…</span>
+            <button class="secondary-btn small hidden" id="project-retry-btn" type="button">Повторить</button>
 
             <div class="new-project-form hidden" id="new-project-form">
               <div class="field-group">
                 <label for="new-project-name">Название проекта</label>
-                <input type="text" id="new-project-name" placeholder="billing">
+                <input type="text" id="new-project-name" placeholder="billing" maxlength="100">
               </div>
               <div class="field-group">
                 <label for="new-project-repo">Репозиторий GitHub</label>
-                <select class="custom-select" id="new-project-repo">
-                  <option value="acme/billing">acme/billing</option>
+                <select class="custom-select" id="new-project-repo" disabled>
+                  <option value="">Загрузка репозиториев…</option>
                 </select>
-                <span class="field-hint">Только репозитории, к которым подключён GitHub App авторевьюера.</span>
+                <span class="field-hint" id="repo-hint">Только репозитории, к которым подключён GitHub App авторевьюера.</span>
+                <a href="#" class="link-more-green hidden" id="github-install-link" target="_blank" rel="noopener">Подключить ещё</a>
+                <button class="secondary-btn small hidden" id="repo-retry-btn" type="button">Повторить</button>
               </div>
-              <button class="primary-btn" type="button" id="create-project-btn">Создать проект</button>
+              <div class="form-alert error hidden" id="new-project-alert"></div>
+              <button class="primary-btn" type="button" id="create-project-btn" disabled>Создать проект</button>
             </div>
           </div>
           <!-- Второй столбец карточки: остаётся на месте и при выборе «+ Новый проект» -->
           <div class="field-group" id="pr-field-group">
             <label for="pr-select">Pull Request</label>
-            <select class="custom-select" id="pr-select">
+            <select class="custom-select" id="pr-select" disabled>
               <option value="">Сначала выберите проект</option>
-              <option value="128" selected>#128 Оплата заказа картой · feature/card-payment → main · ivanov</option>
             </select>
-            <span class="field-hint" id="pr-hint">Открытые Pull Request репозитория acme/shop-backend, недавно обновлённые сверху.</span>
+            <span class="field-hint" id="pr-hint">Список появится после выбора проекта.</span>
+            <button class="secondary-btn small hidden" id="pr-retry-btn" type="button">Повторить</button>
           </div>
         </div>
 

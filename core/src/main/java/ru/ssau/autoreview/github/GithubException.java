@@ -13,6 +13,18 @@ public class GithubException extends RuntimeException {
     public int status() { return status; }
     public String code() { return code; }
 
+    public static GithubException prNotFound() {
+        return new GithubException(404, "pull_request_not_found", "Открытый Pull Request не найден.");
+    }
+
+    public static GithubException prTooLarge() {
+        return new GithubException(413, "pr_too_large", "В Pull Request больше 3000 файлов.");
+    }
+
+    public static GithubException prChanged() {
+        return new GithubException(409, "pull_request_changed", "Pull Request изменился. Обновите список файлов.");
+    }
+
     public static GithubException unavailable() {
         return new GithubException(502, "github_unavailable",
                 "Не удалось получить данные из GitHub. Попробуйте ещё раз через минуту.");

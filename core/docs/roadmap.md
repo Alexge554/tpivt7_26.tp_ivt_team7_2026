@@ -19,7 +19,6 @@
 | Метод | Назначение |
 |---|---|
 | `GET, PATCH /projects/{id}` | Проект и переименование |
-| `GET /projects/{id}/pull-requests/{number}/files` | Карточка PR и предпросмотр файлов |
 | `POST /analyses` | Запуск по project_id, pull_request_number, settings.rules |
 | `GET /analyses/{id}` | Статус, прогресс и сводка |
 | `POST /analyses/{id}/cancel` | Отмена своего анализа |

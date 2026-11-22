@@ -16,4 +16,13 @@ public class ProjectPullRequestService {
         // Finish the DB transaction before any potentially slow GitHub request.
         return github.list(access.ownedRepository(projectId, userId), query);
     }
+
+    public ru.ssau.autoreview.dto.github.PullRequestFiles files(UUID projectId, UUID userId, int number) {
+        return github.files(access.ownedRepository(projectId, userId), number);
+    }
+
+    public ru.ssau.autoreview.dto.github.PullRequestSource source(UUID projectId, UUID userId, int number,
+            String headSha, String path) {
+        return github.source(access.ownedRepository(projectId, userId), number, headSha, path);
+    }
 }
