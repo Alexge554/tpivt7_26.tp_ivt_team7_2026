@@ -36,8 +36,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   newCheckPage.onStartCheck = () => {
-    // settings — объект из ответа GET/PUT /check-settings (контракт запуска анализа)
-    return startAnalysis({ settings: newCheckPage.getLaunchSettings() });
+    // project_id и pull_request_number — из выбранных в интерфейсе значений;
+    // settings — объект из ответа GET/PUT /check-settings
+    return startAnalysis({
+      project_id: newCheckPage.selectedProjectId() ?? undefined,
+      pull_request_number: newCheckPage.selectedPullRequestNumber() ?? undefined,
+      settings: newCheckPage.getLaunchSettings()
+    });
   };
 
   // «Запустить снова» после ошибки: тот же проект, Pull Request и правила
