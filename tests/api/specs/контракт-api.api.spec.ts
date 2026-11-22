@@ -103,6 +103,17 @@ test.describe('Контракт API (GET /v3/api-docs)', () => {
     expectSecurityError(res, AUTH_REQUIRED);
   });
 
+  test('Создание проекта без сессии возвращает 401 при действующем CSRF (API-CONTRACT-07, tpivt7_26-93)', async ({ api }) => {
+    const csrf = await api.csrf();
+
+    const res = await api.post('/projects', {
+      headers: { [csrf.headerName]: csrf.token },
+      data: { name: 'auth-check', repo_full_name: 'acme/auth-check' },
+    });
+
+    expectSecurityError(res, AUTH_REQUIRED);
+  });
+
   // Известный дефект: springdoc объявляет csrfToken аргументом контроллера как required query-параметр,
   // из-за чего сгенерированные клиенты будут требовать его в каждом запросе. Станет зелёным после фикса.
   test.fail('В OpenAPI у /auth/csrf нет обязательного query-параметра (API-CONTRACT-05)', async ({ api }) => {

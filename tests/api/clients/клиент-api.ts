@@ -27,6 +27,7 @@ export interface ApiResponse {
 
 export interface RequestOptions {
   headers?: Record<string, string>;
+  data?: Record<string, unknown>;
   /** 0 — не следовать редиректу: нужно для OAuth, где Location ведёт на github.com */
   maxRedirects?: number;
 }
@@ -172,6 +173,7 @@ export class ApiClient {
       response = await this.context.fetch(url, {
         method,
         headers: options.headers,
+        data: options.data,
         maxRedirects: options.maxRedirects,
         failOnStatusCode: false,
       });
