@@ -30,6 +30,23 @@ class NewCheckPage extends BasePage {
     this.prHint = this.$('pr-hint');
     this.prRetryBtn = this.$('pr-retry-btn');
     this.prAlert = this.$('pr-alert');
+
+    // Блок «Файлы Pull Request» (GET /projects/{id}/pull-requests/{number}/files)
+    this.prFilesPlaceholder = this.$('pr-files-placeholder');
+    this.prFilesLoading = this.$('pr-files-loading');
+    this.prFilesError = this.$('pr-files-error');
+    this.prFilesErrorTitle = this.$('pr-files-error-title');
+    this.prFilesErrorText = this.$('pr-files-error-text');
+    this.prFilesRetryBtn = this.$('pr-files-retry-btn');
+    this.prFilesContent = this.$('pr-files-content');
+    this.prFilesTitle = this.$('pr-files-title');
+    this.prFilesMeta = this.$('pr-files-meta');
+    this.prFilesNothing = this.$('pr-files-nothing');
+    this.prFilesSummary = this.$('pr-files-summary');
+    this.prFilesSkipped = this.$('pr-files-skipped');
+    this.prFilesList = this.$('pr-files-list');
+    this.prFilesMore = this.$('pr-files-more');
+    this.prFilesMoreBtn = this.$('pr-files-more-btn');
     this.dropzone = this.$('dropzone');
     this.fileInput = this.$('file-input');
     this.browseFilesBtn = this.$('browse-files-btn');
@@ -67,6 +84,11 @@ class NewCheckPage extends BasePage {
     this.projectCreating = false;
     this.selectedPrNumber = null;
 
+    // Ответ последнего запроса файлов; null — PR не выбран, идёт загрузка или ошибка
+    this.prFiles = null;
+    this.prFilesShown = NewCheckPage.PREVIEW_FILES;
+    this.prFilesRequestId = 0;
+
     // Текущая загрузка настроек: ответ устаревшего запроса не должен перерисовать панель
     this.settingsRequestId = 0;
     this.wasLoggedIn = false;
@@ -75,6 +97,7 @@ class NewCheckPage extends BasePage {
     this.projectSettings = null;
     this.saving = false;
 
+    this.bindPrFilesEvents();
     this.bindProjectEvents();
     this.bindFileEvents();
     this.bindRuleEvents();
@@ -103,7 +126,10 @@ class NewCheckPage extends BasePage {
       const projectId = this.selectedProjectId();
       if (projectId) this.loadPullRequests(projectId);
     });
-    this.prSelect?.addEventListener('change', () => this.handlePullRequestChange());
+    this.prSelect?.addEventListener('change', () => {
+      this.handlePullRequestChange();
+      this.loadPrFiles();
+    });
   }
 
   // Список своих проектов: GET /api/v1/projects
@@ -116,6 +142,7 @@ class NewCheckPage extends BasePage {
     this.projectHint.textContent = 'Загружаем проекты…';
     this.projectRetryBtn.classList.add('hidden');
     this.resetPullRequestState('Сначала выберите проект');
+    this.loadPrFiles();
 
     try {
       const { items } = await Api.getProjects();
@@ -148,6 +175,7 @@ class NewCheckPage extends BasePage {
       this.projectRetryBtn.classList.remove('hidden');
       // Без проекта показываем значения по умолчанию из каталога правил
       this.loadSettings();
+      this.loadPrFiles();
     }
   }
 
@@ -176,6 +204,7 @@ class NewCheckPage extends BasePage {
       this.prHint.textContent = 'Список появится после создания проекта.';
       this.loadRepositories();
       this.loadSettings();
+      this.loadPrFiles();
       return;
     }
 
@@ -184,9 +213,13 @@ class NewCheckPage extends BasePage {
       this.resetPullRequestState('Сначала выберите проект');
       this.prHint.textContent = 'Список появится после выбора проекта.';
       this.loadSettings();
+      this.loadPrFiles();
       return;
     }
 
+    this.pullRequests = [];
+    this.selectedPrNumber = null;
+    this.loadPrFiles();
     this.loadPullRequests(projectId);
     this.loadSettings();
   }
@@ -202,6 +235,7 @@ class NewCheckPage extends BasePage {
     this.prHint.textContent = 'Загружаем открытые Pull Request…';
     this.prAlert.classList.add('hidden');
     this.prRetryBtn.classList.add('hidden');
+    this.loadPrFiles();
 
     try {
       const { items } = await Api.getPullRequests(projectId);
@@ -218,6 +252,7 @@ class NewCheckPage extends BasePage {
       this.prSelect.disabled = false;
       this.prSelect.value = String(this.pullRequests[0].number);
       this.handlePullRequestChange();
+      this.loadPrFiles();
     } catch (err) {
       if (requestId !== this.prRequestId) return;
       console.error('Не удалось загрузить Pull Request:', err);
@@ -492,6 +527,179 @@ class NewCheckPage extends BasePage {
     this.resetPullRequestState('Сначала выберите проект');
     this.prHint.textContent = 'Список появится после выбора проекта.';
     this.updateCreateButton();
+    this.loadPrFiles();
+  }
+
+  // --- Файлы Pull Request: предпросмотр перед запуском (макеты «01» и «01б») ---
+  bindPrFilesEvents() {
+    this.prFilesRetryBtn?.addEventListener('click', () => this.loadPrFiles());
+    this.prFilesMoreBtn?.addEventListener('click', () => {
+      this.prFilesShown += NewCheckPage.PREVIEW_FILES;
+      this.renderPrFileRows();
+    });
+  }
+
+  // Проект (UUID, если есть, иначе значение демонстрационного списка) — для запроса файлов
+  selectedProjectKey() {
+    const value = this.projectSelect?.value;
+    if (!value || value === 'new') return null;
+    return this.selectedProjectId() ?? value;
+  }
+
+  // Загружает файлы выбранного PR. Ответ устаревшего запроса (сменили PR/проект/вышли) игнорируется.
+  async loadPrFiles() {
+    const requestId = ++this.prFilesRequestId;
+    // ?pr_files=… — демонстрационные состояния без реального проекта/PR
+    const mockState = typeof PrFilesMock !== 'undefined' && PrFilesMock.state();
+    const projectKey = this.selectedProjectKey() ?? (mockState ? 'demo' : null);
+    const number = this.selectedPrNumber ?? (mockState ? 128 : null);
+    this.prFiles = null;
+    this.prFilesShown = NewCheckPage.PREVIEW_FILES;
+
+    if (!this.auth?.isLoggedIn || !projectKey || !number) {
+      this.showPrFilesState('placeholder');
+      this.updateLaunchState();
+      return;
+    }
+
+    this.showPrFilesState('loading');
+    this.updateLaunchState();
+    try {
+      const data = await Api.getPullRequestFiles(projectKey, number);
+      if (requestId !== this.prFilesRequestId) return;
+      if (!data || !Array.isArray(data.files)) throw new Error('Некорректный ответ сервера');
+      this.prFiles = data;
+      this.renderPrFiles(data);
+      this.showPrFilesState('content');
+    } catch (err) {
+      if (requestId !== this.prFilesRequestId) return;
+      console.error('Не удалось загрузить файлы Pull Request:', err);
+      this.renderPrFilesError(err);
+      this.showPrFilesState('error');
+    } finally {
+      if (requestId === this.prFilesRequestId) this.updateLaunchState();
+    }
+  }
+
+  showPrFilesState(state) {
+    this.prFilesPlaceholder?.classList.toggle('hidden', state !== 'placeholder');
+    this.prFilesLoading?.classList.toggle('hidden', state !== 'loading');
+    this.prFilesError?.classList.toggle('hidden', state !== 'error');
+    this.prFilesContent?.classList.toggle('hidden', state !== 'content');
+  }
+
+  // Тексты ошибок — «11. Новая проверка: требования»; для неизвестного кода — message с бэкенда
+  renderPrFilesError(err) {
+    const known = {
+      pull_request_not_found: ['Pull Request не найден', 'Возможно, он закрыт, слит или удалён. Выберите другой Pull Request.', false],
+      app_not_installed: ['Нет доступа к репозиторию', 'GitHub App авторевьюера отключён от репозитория или у вас больше нет к нему доступа. Подключите приложение и обновите страницу.', false],
+      pr_too_large: ['Pull Request слишком большой', 'В нём больше 3000 файлов. Разбейте изменения на несколько Pull Request.', false],
+      github_unavailable: ['GitHub недоступен', 'Не удалось получить файлы из GitHub. Попробуйте ещё раз через минуту.', true],
+      not_found: ['Проект не найден', 'Проект удалён или принадлежит другому пользователю. Выберите другой проект.', false]
+    };
+    const [title, text, retry] = known[err?.code]
+      ?? ['Не удалось загрузить файлы', err?.message || 'Проверьте соединение и попробуйте ещё раз.', true];
+    if (this.prFilesErrorTitle) this.prFilesErrorTitle.textContent = title;
+    if (this.prFilesErrorText) this.prFilesErrorText.textContent = text;
+    this.prFilesRetryBtn?.classList.toggle('hidden', !retry);
+  }
+
+  renderPrFiles(data) {
+    const url = `https://github.com/${data.repo}/pull/${data.number}`;
+    this.prFilesTitle.textContent = `#${data.number} ${data.title ?? ''}`;
+    this.prFilesTitle.href = /^[\w.-]+\/[\w.-]+$/.test(data.repo ?? '') ? url : '#';
+
+    const updated = data.updated_at ? ` · обновлён ${Format.dateTime(data.updated_at)}` : '';
+    const draft = data.state === 'draft' ? ' · черновик' : '';
+    this.prFilesMeta.textContent =
+      `${data.repo} · ${data.head_ref} → ${data.base_ref} · автор ${data.author}${updated}${draft}`;
+
+    const files = data.files;
+    const changed = data.totals?.changed ?? files.length;
+    const toCheck = data.totals?.to_check ?? files.filter(file => !file.skip_reason).length;
+    this.prFilesSummary.innerHTML =
+      `<strong>Изменено ${changed} ${Format.plural(changed, 'файл', 'файла', 'файлов')}</strong> · будет проверено ${toCheck}`;
+
+    // Причины пропуска считаем по самим файлам: так текст совпадает со строками списка
+    const counts = {};
+    files.filter(file => file.skip_reason).forEach(file => {
+      const label = NewCheckPage.SKIP_SHORT[file.skip_reason] ?? 'другое';
+      counts[label] = (counts[label] ?? 0) + 1;
+    });
+    const skipped = Object.values(counts).reduce((sum, n) => sum + n, 0);
+    this.prFilesSkipped.textContent = skipped
+      ? `Пропущено ${skipped}: ${Object.entries(counts).map(([label, n]) => `${label} — ${n}`).join(', ')}`
+      : '';
+
+    this.prFilesNothing?.classList.toggle('hidden', toCheck > 0);
+    this.renderPrFileRows();
+  }
+
+  // Первые prFilesShown файлов (по 50) и кнопка «Показать ещё N файлов»
+  renderPrFileRows() {
+    const files = this.prFiles?.files ?? [];
+    const visible = files.slice(0, this.prFilesShown);
+    this.prFilesList.innerHTML = visible.map(file => this.prFileRowTemplate(file)).join('');
+
+    const rest = files.length - visible.length;
+    this.prFilesMore?.classList.toggle('hidden', rest <= 0);
+    if (rest > 0 && this.prFilesMoreBtn) {
+      this.prFilesMoreBtn.textContent = `Показать ещё ${rest} ${Format.plural(rest, 'файл', 'файла', 'файлов')}`;
+    }
+  }
+
+  prFileRowTemplate(file) {
+    const path = Dom.escapeHtml(file.path ?? '');
+    // «+2 103 -7»: нулевую часть не показываем, тысячи разделяем пробелом
+    const num = (n) => Number(n ?? 0).toLocaleString('ru-RU');
+    const lines = [file.additions ? `+${num(file.additions)}` : '', file.deletions ? `-${num(file.deletions)}` : '']
+      .filter(Boolean).join(' ');
+    const label = { added: 'добавлен', removed: 'удалён', renamed: 'переименован' }[file.change] ?? 'изменён';
+    const cls = { added: 'text-success', removed: 'text-danger' }[file.change] ?? 'muted-text';
+    const change = `<span class="${cls} text-sm">${label}${lines ? ' ' + lines : ''}</span>`;
+
+    let badge;
+    if (!file.skip_reason) {
+      const platform = NewCheckPage.PLATFORMS[file.platform] ?? 'Java/TS';
+      badge = `<span class="badge badge-tech-green">${Dom.escapeHtml(platform)}</span>`;
+    } else {
+      const skipLabel = NewCheckPage.SKIP_LABELS[file.skip_reason] ?? 'пропущен';
+      const clsName = file.skip_reason === 'file_too_large' ? 'badge-skipped-warning' : 'badge-skipped';
+      badge = `<span class="badge ${clsName}">${Dom.escapeHtml(skipLabel)}</span>`;
+    }
+
+    return `
+      <div class="file-list-item ${file.skip_reason ? 'disabled-row' : ''} border-bottom py-2 flex-between align-center">
+        <span class="file-path" title="${path}"><bdi>${path}</bdi></span>
+        <span class="file-meta flex-align-center gap-3">${change} ${badge}</span>
+      </div>
+    `;
+  }
+
+  // Кнопка запуска и подсказка рядом: «Будет проверено N файлов по M правилам»
+  updateLaunchState() {
+    if (!this.startCheckBtn || !this.auth?.isLoggedIn) return;
+    const toCheck = this.prFiles
+      ? (this.prFiles.totals?.to_check ?? this.prFiles.files.filter(file => !file.skip_reason).length)
+      : 0;
+    const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:checked').length ?? 0;
+    const ready = Boolean(this.prFiles) && toCheck > 0 && rules > 0;
+    this.startCheckBtn.disabled = !ready;
+
+    if (!this.noFilesHint) return;
+    if (!this.prFiles) {
+      this.noFilesHint.textContent = this.prFilesError && !this.prFilesError.classList.contains('hidden')
+        ? 'Не удалось получить файлы Pull Request'
+        : 'Выберите проект и Pull Request, чтобы запустить проверку';
+    } else if (toCheck === 0) {
+      this.noFilesHint.textContent = 'В Pull Request нет файлов Java или TypeScript для проверки';
+    } else if (rules === 0) {
+      this.noFilesHint.textContent = 'Включите хотя бы одно правило';
+    } else {
+      this.noFilesHint.textContent =
+        `Будет проверено ${toCheck} ${Format.plural(toCheck, 'файл', 'файла', 'файлов')} ` +
+        `по ${rules} ${Format.plural(rules, 'правилу', 'правилам', 'правилам')}`;
+    }
   }
 
   // --- Файлы ---
@@ -829,6 +1037,7 @@ class NewCheckPage extends BasePage {
     if (this.staticCheckMeta) {
       this.staticCheckMeta.textContent = `${total} ${this.pluralRules(total)} · включено ${checked.length}`;
     }
+    this.updateLaunchState();
   }
 
   // «24 правила», «21 правило», «22 правила» — согласование числительного
@@ -894,22 +1103,55 @@ class NewCheckPage extends BasePage {
 
     if (loggedIn) {
       if (this.startCheckBtn) this.startCheckBtn.textContent = 'Запустить проверку';
-      if (this.noFilesHint) this.noFilesHint.textContent = 'Добавьте файлы, чтобы запустить проверку';
-      // Сессия появилась — загружаем проекты, затем PR и настройки
-      if (!this.wasLoggedIn) this.loadProjects();
+      // Сессия появилась — загружаем проекты, затем PR, файлы и настройки
+      if (!this.wasLoggedIn) {
+        this.loadProjects();
+        this.loadPrFiles();
+      }
+      this.updateLaunchState();
     } else {
       if (this.startCheckBtn) {
         this.startCheckBtn.textContent = 'Войти и запустить проверку';
         this.startCheckBtn.disabled = false;
       }
-      if (this.noFilesHint) this.noFilesHint.textContent = 'Войдите и добавьте файлы, чтобы запустить проверку';
-      // Без сессии проекты, PR и настройки недоступны
+      if (this.noFilesHint) this.noFilesHint.textContent = 'Войдите, чтобы выбрать Pull Request и запустить проверку';
+      // Без сессии проекты, PR, файлы и настройки недоступны
       if (this.wasLoggedIn) {
         this.resetProjectState();
         this.resetSettings();
       }
+      this.loadPrFiles();
+      this.updateLaunchState();
     }
 
     this.wasLoggedIn = loggedIn;
   }
 }
+
+// Сколько файлов PR показывать сразу и добавлять по «Показать ещё» (limits.preview_files в GET /config)
+NewCheckPage.PREVIEW_FILES = 50;
+
+// platform из ответа → метка в строке файла
+NewCheckPage.PLATFORMS = { java: 'Java', ts_backend: 'TS-бэкенд', react: 'React', angular: 'Angular' };
+
+// skip_reason → метка в строке файла (макет «01 Новая проверка»)
+NewCheckPage.SKIP_LABELS = {
+  not_java_ts: 'пропущен: не Java/TS',
+  file_too_large: 'пропущен: больше 1 МБ',
+  removed: 'пропущен: файл удалён',
+  service_file: 'служебный: определение платформы',
+  declaration_file: 'пропущен: файл объявлений .d.ts',
+  no_changes: 'пропущен: нет изменённых строк',
+  excluded: 'пропущен: служебный каталог'
+};
+
+// skip_reason → короткая причина для строки «Пропущено N: …»
+NewCheckPage.SKIP_SHORT = {
+  not_java_ts: 'не Java/TS',
+  file_too_large: 'больше 1 МБ',
+  removed: 'удалён',
+  service_file: 'служебный',
+  declaration_file: 'файл объявлений',
+  no_changes: 'без изменений',
+  excluded: 'служебный каталог'
+};

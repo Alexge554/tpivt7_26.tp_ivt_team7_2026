@@ -11,8 +11,13 @@ const BACKEND_CONFIG = {
   GITHUB_OAUTH_URL: '/oauth2/authorization/github',
   // Настройки проверки принадлежат проекту: GET /api/v1/projects/{id}/check-settings
   checkSettingsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/check-settings`,
-  pullRequestsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests`
+  pullRequestsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests`,
+  // Предпросмотр файлов выбранного PR: GET /api/v1/projects/{id}/pull-requests/{number}/files
+  pullRequestFilesPath: (projectId, number) =>
+    `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests/${encodeURIComponent(number)}/files`
 };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Категории в порядке отображения: ключ RuleCategory на бэкенде → русское название
 const CHECK_CATEGORIES = [
@@ -261,6 +266,22 @@ const Api = {
       response = await send();
     }
     return this.readJson(response, `${method} ${path}`);
+  },
+
+  // 6в. Файлы выбранного Pull Request для блока «Файлы Pull Request».
+  // Для своего проекта (UUID) — GET /projects/{id}/pull-requests/{number}/files в core.
+  // Пока список проектов в вебе демонстрационный (без UUID) или в адресе задан ?pr_files=…,
+  // ответ берётся из PrFilesMock (pr-files-mock.js) в том же формате.
+  // Ошибка — Error с полями status и code из {"error":{"code","message"}} бэкенда.
+  async getPullRequestFiles(projectId, number) {
+    const mockState = typeof PrFilesMock !== 'undefined' && PrFilesMock.state();
+    if (!UUID_PATTERN.test(projectId ?? '') || mockState) {
+      if (typeof PrFilesMock === 'undefined') {
+        throw new Error('Предпросмотр файлов PR недоступен');
+      }
+      return PrFilesMock.get(number);
+    }
+    return this.requestJson(BACKEND_CONFIG.pullRequestFilesPath(projectId, number));
   },
 
   // Общий разбор ответа: успешный JSON или ошибка в формате бэкенда
