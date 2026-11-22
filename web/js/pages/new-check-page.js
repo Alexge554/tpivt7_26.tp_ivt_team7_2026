@@ -83,6 +83,8 @@ class NewCheckPage extends BasePage {
     this.repoRequestId = 0;
     this.projectCreating = false;
     this.selectedPrNumber = null;
+    // Клик по «+ Новый проект» в шапке во время загрузки списка проектов
+    this.pendingNewProject = false;
 
     // Ответ последнего запроса файлов; null — PR не выбран, идёт загрузка или ошибка
     this.prFiles = null;
@@ -132,6 +134,30 @@ class NewCheckPage extends BasePage {
     });
   }
 
+  // «+ Новый проект» в шапке: показать форму, даже если список проектов ещё грузится
+  openNewProjectForm() {
+    if (!this.auth.isLoggedIn) {
+      this.authModal.open();
+      return;
+    }
+    if (!this.projectSelect) return;
+
+    // Если список ещё загружается, после ответа не выбираем первый проект
+    this.pendingNewProject = this.projectSelect.disabled;
+
+    let option = [...this.projectSelect.options].find(item => item.value === 'new');
+    if (!option) {
+      option = document.createElement('option');
+      option.value = 'new';
+      option.textContent = '+ Новый проект';
+      this.projectSelect.appendChild(option);
+    }
+
+    this.projectSelect.value = 'new';
+    this.handleProjectChange();
+    this.newProjectName?.focus();
+  }
+
   // Список своих проектов: GET /api/v1/projects
   async loadProjects(selectId = null) {
     const requestId = ++this.projectRequestId;
@@ -152,7 +178,13 @@ class NewCheckPage extends BasePage {
       this.renderProjectOptions();
       this.projectSelect.disabled = false;
 
-      if (this.projects.length === 0) {
+      if (this.pendingNewProject) {
+        // Пока грузились проекты, пользователь нажал «+ Новый проект» в шапке
+        this.pendingNewProject = false;
+        this.projectSelect.value = 'new';
+        this.projectHint.textContent =
+          'Проект связан с репозиторием GitHub, к которому подключён GitHub App авторевьюера.';
+      } else if (this.projects.length === 0) {
         this.projectHint.textContent = 'У вас пока нет проектов. Создайте первый проект.';
         this.projectSelect.value = 'new';
       } else {
@@ -173,9 +205,15 @@ class NewCheckPage extends BasePage {
         '<option value="">Не удалось загрузить проекты</option><option value="new">+ Новый проект</option>';
       this.projectHint.textContent = this.projectListErrorMessage(err);
       this.projectRetryBtn.classList.remove('hidden');
-      // Без проекта показываем значения по умолчанию из каталога правил
-      this.loadSettings();
-      this.loadPrFiles();
+      if (this.pendingNewProject) {
+        this.pendingNewProject = false;
+        this.projectSelect.value = 'new';
+        this.handleProjectChange();
+      } else {
+        // Без проекта показываем значения по умолчанию из каталога правил
+        this.loadSettings();
+        this.loadPrFiles();
+      }
     }
   }
 
