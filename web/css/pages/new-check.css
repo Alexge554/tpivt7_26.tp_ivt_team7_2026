@@ -508,3 +508,54 @@
 .border-top { border-top: 1px solid var(--border-color); }
 .border-bottom { border-bottom: 1px solid var(--border-color); }
 .card-border { border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
+/* --- Блок «Файлы Pull Request»: состояния загрузки, ошибки и «Показать ещё» --- */
+.pr-files-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+.pr-files-loading.hidden { display: none; }
+.pr-files-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border-color);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: pr-files-spin 0.8s linear infinite;
+}
+@keyframes pr-files-spin { to { transform: rotate(360deg); } }
+
+.pr-files-error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-top: 0;
+}
+.pr-files-error.hidden { display: none; }
+
+.form-alert.warning {
+  background: #fffbeb;
+  color: #92400e;
+  margin: 0 0 12px;
+}
+
+#pr-files-list .file-list-item:last-child { border-bottom: none; }
+.file-list-item .file-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;          /* длинный путь обрезается в начале: «…/orders/Service.java» */
+  text-align: left;
+}
+.file-list-item .file-meta { flex-shrink: 0; margin-left: 12px; }
+
+.pr-files-more {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-color);
+  text-align: center;
+}
+.pr-files-more.hidden { display: none; }
