@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   // Передаем нашу пустышку вместо настоящей модалки
-  new Header(router, auth, fakeModal);
+  const header = new Header(router, auth, fakeModal);
 
   // Страницы (Page Objects)
   const newCheckPage = new NewCheckPage(auth, fakeModal);
@@ -27,6 +27,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   router.register('report', reportPage);
   router.register('rulesCatalog', rulesCatalogPage);
   router.register('ruleDetail', ruleDetailPage);
+
+  // «+ Новый проект» в шапке: открываем «Новую проверку» с формой создания проекта
+  header.onAddProject = () => {
+    router.show('newCheck');
+    newCheckPage.openNewProjectForm();
+  };
 
   // Сценарий: Новая проверка → Анализ и Отчёт (один адрес #/analyses/:id) → Замечание.
   // POST /analyses → 202 { id }; дальше страница анализа сама опрашивает статус (см. раздел 3а)
