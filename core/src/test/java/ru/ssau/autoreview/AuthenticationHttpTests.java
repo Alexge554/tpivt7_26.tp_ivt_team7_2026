@@ -1,6 +1,7 @@
 package ru.ssau.autoreview;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +25,24 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import jakarta.servlet.http.Cookie;
+import org.springframework.beans.BeanUtils;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.ContentDisposition;
+import ru.ssau.autoreview.entity.Analysis;
+import ru.ssau.autoreview.entity.AnalysisFile;
+import ru.ssau.autoreview.entity.Finding;
+import ru.ssau.autoreview.entity.Project;
+import ru.ssau.autoreview.entity.Rule;
+import ru.ssau.autoreview.entity.enums.AnalysisSource;
+import ru.ssau.autoreview.entity.enums.AnalysisStatus;
+import ru.ssau.autoreview.entity.enums.RuleCategory;
+import ru.ssau.autoreview.entity.enums.Severity;
+import ru.ssau.autoreview.repository.AnalysisRepository;
+import ru.ssau.autoreview.repository.FeedbackRepository;
+import ru.ssau.autoreview.repository.FindingRepository;
+import ru.ssau.autoreview.service.AnalysisSourceStorage;
 import ru.ssau.autoreview.entity.User;
 import ru.ssau.autoreview.entity.UserSession;
 import ru.ssau.autoreview.repository.UserRepository;
@@ -70,6 +89,10 @@ class AuthenticationHttpTests {
     @MockitoBean private UserSessionRepository sessions;
     @MockitoBean private ru.ssau.autoreview.github.GithubPullRequestClient pullRequests;
     @MockitoBean private ru.ssau.autoreview.repository.RuleRepository rules;
+    @MockitoBean private AnalysisRepository analyses;
+    @MockitoBean private FindingRepository findings;
+    @MockitoBean private FeedbackRepository feedback;
+    @MockitoBean private AnalysisSourceStorage analysisSourceStorage;
 
     private User user;
 
@@ -473,6 +496,145 @@ class AuthenticationHttpTests {
                 "default_severity", "enabled_by_default", "available")) assertTrue(properties.has(field), field);
         assertEquals("boolean", properties.path("available").path("type").asText());
         assertEquals(jsonMapper.readTree("[\"static\",\"llm\"]"), properties.path("check_type").path("enum"));
+    }
+
+    @Test
+    void reportRoutesRequireSessionAndHideMissingOrForeignResults() throws Exception {
+        var id = UUID.randomUUID();
+        var paths = List.of("/api/v1/analyses/" + id, "/api/v1/analyses/" + id + "/findings",
+                "/api/v1/analyses/" + id + "/report.json", "/api/v1/findings/" + id);
+        for (String path : paths) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error.code").value("auth_required"));
+        }
+        verifyNoInteractions(analyses, findings);
+        activeSession();
+        for (String path : paths) {
+            mvc.perform(get(path).cookie(sessionCookie())).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("not_found"));
+        }
+        verify(analyses, times(3)).findByIdAndOwner_IdAndExpiresAtAfter(eq(id), eq(USER_ID), any(Instant.class));
+        verify(findings).findByIdAndAnalysis_Owner_IdAndAnalysis_ExpiresAtAfter(eq(id), eq(USER_ID), any(Instant.class));
+        verifyNoInteractions(analysisSourceStorage, feedback);
+    }
+
+    @Test
+    void reportsShareStatusExportEverythingAndOnlyCardContainsContext() throws Exception {
+        activeSession();
+        Analysis analysis = reportAnalysis();
+        Finding visible = reportFinding(analysis, false, "0.85");
+        Finding suppressed = reportFinding(analysis, true, "0.20");
+        when(findings.findAllByAnalysis_Id(eq(analysis.getId()), any(Sort.class))).thenReturn(List.of(visible, suppressed));
+        when(findings.findByIdAndAnalysis_Owner_IdAndAnalysis_ExpiresAtAfter(eq(visible.getId()), eq(USER_ID), any()))
+                .thenReturn(Optional.of(visible));
+        when(analysisSourceStorage.read(visible.getFile())).thenReturn("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\r\n11\r\n12\r\n13\r\n14\r\n");
+        String path = "/api/v1/analyses/" + analysis.getId();
+        var statusResponse = mvc.perform(get(path).cookie(sessionCookie())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("completed"))
+                .andExpect(jsonPath("$.pull_request.title").value("Saved PR title"))
+                .andExpect(jsonPath("$.summary.rules_disabled[0]").value("SEC-005"))
+                .andReturn();
+        var export = mvc.perform(get(path + "/report.json").cookie(sessionCookie()).header("Origin", FRONTEND)
+                        .param("page", "200").param("severity", "LOW"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Access-Control-Expose-Headers", "Content-Disposition"))
+                .andExpect(jsonPath("$.findings.length()").value(2))
+                .andExpect(jsonPath("$.findings[1].suppressed").value(true))
+                .andExpect(jsonPath("$.findings[1].confidence").value(0.20))
+                .andExpect(jsonPath("$.findings[0].code").doesNotHaveJsonPath()).andReturn();
+        var disposition = ContentDisposition.parse(export.getResponse().getHeader("Content-Disposition"));
+        assertEquals("attachment", disposition.getType());
+        assertEquals("report-example-project-pr128-2026-10-05.json", disposition.getFilename());
+        assertEquals(jsonMapper.readTree(statusResponse.getResponse().getContentAsByteArray()),
+                jsonMapper.readTree(export.getResponse().getContentAsByteArray()).get("analysis"));
+        mvc.perform(get("/api/v1/findings/{id}", visible.getId()).cookie(sessionCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(visible.getId().toString()))
+                .andExpect(jsonPath("$.recommendation").value("Use a safer alternative"))
+                .andExpect(jsonPath("$.code.start_line").value(2))
+                .andExpect(jsonPath("$.code.lines[0]").value("2"))
+                .andExpect(jsonPath("$.code.lines[11]").value("13"));
+        analysis.setFinishedAt(Instant.now().minusSeconds(8 * 86400));
+        mvc.perform(get("/api/v1/findings/{id}", visible.getId()).cookie(sessionCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").hasJsonPath())
+                .andExpect(jsonPath("$.code").isEmpty()).andExpect(jsonPath("$.snippet").value("sample"));
+        verify(analysisSourceStorage, times(1)).read(visible.getFile());
+        analysis.setStatus(AnalysisStatus.running);
+        mvc.perform(get(path + "/report.json").cookie(sessionCookie()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+    }
+
+    @Test
+    void findingsBindFiltersAndExposeUnpaginatedTotalAndDefaults() throws Exception {
+        activeSession();
+        Analysis analysis = reportAnalysis();
+        analysis.setSettings(Map.of("llm", Map.of("min_confidence", 0.7)));
+        var item = reportFinding(analysis, true, "0.70");
+        var sort = Sort.by("file.path", "lineStart", "id");
+        var page = PageRequest.of(1, 1, sort);
+        when(findings.searchReport(analysis.getId(), new BigDecimal("0.7"), true, java.util.Set.of(Severity.HIGH, Severity.LOW),
+                RuleCategory.Security, "SEC-001", "%_literal", page)).thenReturn(new PageImpl<>(List.of(item), page, 3));
+        String path = "/api/v1/analyses/" + analysis.getId() + "/findings";
+        mvc.perform(get(path).cookie(sessionCookie()).param("severity", "HIGH", "LOW")
+                        .param("category", "Security").param("rule_id", "SEC-001").param("file", "%_literal")
+                        .param("include_suppressed", "true").param("sort", "file").param("page", "2").param("page_size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.page").value(2)).andExpect(jsonPath("$.page_size").value(1))
+                .andExpect(jsonPath("$.items[0].suppressed").value(true));
+        analysis.setSettings(Map.of());
+        var defaultPage = PageRequest.of(0, 50, Sort.by("severityRank").and(sort));
+        when(findings.searchReport(analysis.getId(), new BigDecimal("0.60"), false,
+                java.util.EnumSet.allOf(Severity.class), null, null, "", defaultPage))
+                .thenReturn(org.springframework.data.domain.Page.empty(defaultPage));
+        mvc.perform(get(path).cookie(sessionCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.total").value(0)).andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.page_size").value(50));
+        mvc.perform(get(path).cookie(sessionCookie()).param("page_size", "101"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    private Analysis reportAnalysis() {
+        var project = BeanUtils.instantiateClass(Project.class);
+        project.setId(UUID.randomUUID());
+        project.setName("example project");
+        project.setRepoFullName("acme/test");
+        var analysis = BeanUtils.instantiateClass(Analysis.class);
+        analysis.setId(UUID.randomUUID());
+        analysis.setProject(project);
+        analysis.setOwner(user);
+        analysis.setStatus(AnalysisStatus.completed);
+        analysis.setSource(AnalysisSource.web);
+        analysis.setRepoFullName("acme/test");
+        analysis.setPrNumber(128);
+        analysis.setPrTitle("Saved PR title");
+        analysis.setHeadSha("a".repeat(40));
+        analysis.setCreatedAt(Instant.parse("2026-10-05T00:00:00Z"));
+        analysis.setFinishedAt(Instant.now().minusSeconds(60));
+        analysis.setSummary(Map.of("rules_disabled", List.of("SEC-005"), "findings_total", 2));
+        when(analyses.findByIdAndOwner_IdAndExpiresAtAfter(eq(analysis.getId()), eq(USER_ID), any()))
+                .thenReturn(Optional.of(analysis));
+        return analysis;
+    }
+
+    private Finding reportFinding(Analysis analysis, boolean suppressed, String confidence) {
+        var file = BeanUtils.instantiateClass(AnalysisFile.class);
+        file.setPath("src/Main.java");
+        var rule = BeanUtils.instantiateClass(Rule.class);
+        rule.setId("SEC-001");
+        rule.setCategory(RuleCategory.Security);
+        var finding = BeanUtils.instantiateClass(Finding.class);
+        finding.setId(UUID.randomUUID());
+        finding.setAnalysis(analysis);
+        finding.setFile(file);
+        finding.setRule(rule);
+        finding.setSeverity(Severity.HIGH);
+        finding.setConfidence(new BigDecimal(confidence));
+        finding.setSnippet("sample");
+        finding.setRecommendation("Use a safer alternative");
+        finding.setLineStart(7);
+        finding.setLineEnd(8);
+        finding.setSuppressed(suppressed);
+        return finding;
     }
 
     private void activeSession() {
