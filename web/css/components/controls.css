@@ -2,8 +2,8 @@
 
 /* --- ОБЩИЕ ЭЛЕМЕНТЫ --- */
 .primary-btn {
-  background-color: var(--primary);
-  color: #fff;
+  background-color: var(--primary-solid);
+  color: var(--on-primary);
   border: none;
   padding: 8px 18px;
   border-radius: var(--radius);
@@ -12,13 +12,13 @@
   transition: background-color 0.2s;
 }
 
-.primary-btn:hover { background-color: var(--primary-hover); }
-.primary-btn:disabled { background-color: #94a3b8; cursor: not-allowed; }
+.primary-btn:hover { background-color: var(--primary-solid-hover); }
+.primary-btn:disabled { background-color: var(--control-disabled-bg); color: var(--control-disabled-text); cursor: not-allowed; }
 .primary-btn.full-width { width: 100%; }
 .primary-btn.large-btn { padding: 12px 28px; font-size: 1rem; }
 
 .secondary-btn {
-  background-color: #fff;
+  background-color: var(--card-bg);
   border: 1px solid var(--border-color);
   color: var(--text-dark);
   padding: 8px 14px;
@@ -58,8 +58,8 @@
 
 .danger-outline-btn {
   background: none;
-  border: 1px solid #ef4444;
-  color: #ef4444;
+  border: 1px solid var(--danger-outline);
+  color: var(--danger-outline);
   padding: 6px 12px;
   border-radius: var(--radius);
   cursor: pointer;
@@ -68,7 +68,9 @@
 .custom-select, input[type="text"], textarea {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-dark);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
   outline: none;
   font-size: 0.88rem;
@@ -79,9 +81,13 @@
 }
 
 .custom-select:disabled {
-  background-color: #f9fafb;
+  background-color: var(--surface-subtle);
   color: var(--text-muted);
   cursor: not-allowed;
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--text-muted);
 }
 
 .field-group {

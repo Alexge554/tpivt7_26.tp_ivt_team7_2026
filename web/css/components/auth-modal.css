@@ -81,8 +81,8 @@
 }
 
 .auth-form .form-group input {
-  background-color: #fff;
-  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  border: 1px solid var(--field-border);
   color: var(--text-dark);
   padding: 8px 10px;
   border-radius: var(--radius);
@@ -97,7 +97,7 @@
 
 .info-box {
   background-color: var(--primary-light);
-  border: 1px solid rgba(27, 94, 80, 0.2);
+  border: 1px solid var(--primary-border);
   color: var(--primary);
   padding: 8px 10px;
   border-radius: var(--radius);

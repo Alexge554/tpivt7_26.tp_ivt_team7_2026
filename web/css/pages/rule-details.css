@@ -1,30 +1,35 @@
 /* Экран гостя */
 #view-guest-login {
   min-height: calc(100vh - 64px);
-  background-color: #f4f6f5;
+  background-color: var(--bg-main);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .guest-login-wrapper { width: 100%; padding: 20px; display: flex; justify-content: center; }
 .guest-login-card {
-  background: #ffffff; border-radius: 8px; border: 1px solid #e5e7eb;
+  background: var(--card-bg); border-radius: 8px; border: 1px solid var(--border-color);
   padding: 48px 40px; text-align: center; width: 100%; max-width: 560px;
 }
-.guest-login-card h1 { font-size: 24px; margin-bottom: 16px; color: #111827; }
-.guest-login-card .subtitle { color: #6b7280; margin-bottom: 32px; }
+.guest-login-card h1 { font-size: 24px; margin-bottom: 16px; color: var(--text-dark); }
+.guest-login-card .subtitle { color: var(--text-muted); margin-bottom: 32px; }
 .github-login-btn {
   display: inline-flex; align-items: center; justify-content: center;
   background-color: #1a1e22; color: #fff; border: none; border-radius: 6px;
   padding: 12px 24px; font-weight: 600; cursor: pointer; margin-bottom: 24px; width: 100%;
 }
 .github-login-btn:hover { background-color: #000000; }
+[data-theme="dark"] .github-login-btn {
+  background-color: var(--badge-neutral-bg);
+  color: var(--text-dark);
+}
+[data-theme="dark"] .github-login-btn:hover { background-color: var(--surface-hover); }
 .github-login-btn svg { flex: 0 0 auto; }
-.guest-login-card .disclaimer { font-size: 13px; color: #9ca3af; }
+.guest-login-card .disclaimer { font-size: 13px; color: var(--text-muted); }
 
 /* Общая ссылка «назад»: этот блок действует и на других страницах (анализ, отчёт) — не менять */
 .back-link {
-  color: var(--primary-green);
+  color: var(--primary);
   text-decoration: none;
   font-size: 0.95rem;
   font-weight: 500;
@@ -33,14 +38,6 @@
 
 /* ===== Страница правила (#/rules/:ruleId) — по макету «06 Страница правила» ===== */
 #view-rule-detail {
-  --rule-text: #16201E;
-  --rule-muted: #4A5654;
-  --rule-border: #D5DDDB;
-  --rule-border-light: #E6EBEA;
-  --rule-accent: #1E5E56;
-  --rule-accent-hover: #174A44;
-  --rule-pill-bg: #EEF1F0;
-  --rule-code-bg: #F2F4F3;
   --rule-sans: 'IBM Plex Sans', 'Segoe UI', 'Helvetica Neue', sans-serif;
   --rule-mono: 'IBM Plex Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
 }
@@ -62,7 +59,7 @@
   flex-direction: column;
   gap: 20px;
   padding: 8px 0 40px;
-  color: var(--rule-text);
+  color: var(--content-text);
   font-size: 15px;
   line-height: 1.5;
 }
@@ -85,11 +82,11 @@
   min-height: 44px;
   display: inline-flex;
   align-items: center;
-  color: var(--rule-accent);
+  color: var(--content-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-#view-rule-detail .rule-back-link:hover { color: var(--rule-accent-hover); }
+#view-rule-detail .rule-back-link:hover { color: var(--content-accent-hover); }
 
 .rule-pagination {
   display: flex;
@@ -102,18 +99,18 @@
   font-weight: 600;
   font-size: 13px;
   background: transparent;
-  color: var(--rule-text);
-  border: 1px solid var(--rule-border);
+  color: var(--content-text);
+  border: 1px solid var(--content-border);
   display: inline-flex;
   align-items: center;
   text-decoration: none;
 }
-.rule-nav-btn:hover { background: #FFFFFF; }
+.rule-nav-btn:hover { background: var(--card-bg); }
 
 /* Карточки */
 .rule-card {
-  background: #FFFFFF;
-  border: 1px solid var(--rule-border);
+  background: var(--card-bg);
+  border: 1px solid var(--content-border);
   border-radius: 8px;
   padding: 24px;
   display: flex;
@@ -143,10 +140,10 @@
   font-size: 26px;
   line-height: 1.25;
   font-weight: 700;
-  color: var(--rule-text);
+  color: var(--content-text);
 }
 .rule-title-id {
-  color: var(--rule-muted);
+  color: var(--content-muted);
   font-size: 26px;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -157,10 +154,10 @@
 /* Плашка LLM-правила «После MVP» */
 .rule-llm-banner {
   padding: 10px 14px;
-  border: 1px solid #EBD58A;
+  border: 1px solid var(--warning-border);
   border-radius: 6px;
-  background: #FFF8E1;
-  color: var(--rule-text);
+  background: var(--warning-bg);
+  color: var(--content-text);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -171,7 +168,7 @@
   display: grid;
   grid-template-columns: 140px 132px 292px minmax(0, 1fr) 140px;
   padding-top: 16px;
-  border-top: 1px solid var(--rule-border-light);
+  border-top: 1px solid var(--content-border-subtle);
   margin-top: 2px;
 }
 .rule-meta-item {
@@ -182,14 +179,14 @@
 .rule-meta-label {
   display: block;
   margin-bottom: 6px;
-  color: var(--rule-muted);
+  color: var(--content-muted);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 .rule-meta-value {
-  color: var(--rule-text);
+  color: var(--content-text);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -224,7 +221,7 @@
 .rule-severity-note {
   flex: 1 1 150px;
   max-width: 330px;
-  color: var(--rule-muted);
+  color: var(--content-muted);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -233,13 +230,13 @@
   line-height: 1.5;
 }
 .rule-cwe-link {
-  color: var(--rule-accent);
+  color: var(--content-accent);
   font-size: 14px;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.rule-cwe-link:hover { color: var(--rule-accent-hover); }
-.rule-meta-empty { color: var(--rule-muted); }
+.rule-cwe-link:hover { color: var(--content-accent-hover); }
+.rule-meta-empty { color: var(--content-muted); }
 
 /* Списки условий и исключений */
 .rule-list {
@@ -253,7 +250,7 @@
 /* Встроенный код */
 code.rule-inline-code {
   font-size: 13px;
-  background: var(--rule-code-bg);
+  background: var(--surface-hover);
   padding: 1px 5px;
   border-radius: 4px;
   overflow-wrap: anywhere;
@@ -269,7 +266,7 @@ code.rule-inline-code {
 .example-lang {
   font-weight: 600;
   font-size: 14px;
-  color: var(--rule-muted);
+  color: var(--content-muted);
 }
 .example-grid {
   display: grid;
@@ -277,25 +274,25 @@ code.rule-inline-code {
   gap: 16px;
 }
 .example-box {
-  border: 1px solid var(--rule-border);
+  border: 1px solid var(--content-border);
   border-radius: 8px;
   overflow: hidden;
 }
 .example-box.bad {
-  border-left: 4px solid #B3261E;
-  background: #FDF1F0;
+  border-left: 4px solid var(--high);
+  background: var(--critical-bg);
 }
 .example-box.good {
-  border-left: 4px solid var(--rule-accent);
-  background: #EEF7F5;
+  border-left: 4px solid var(--content-accent);
+  background: var(--content-highlight);
 }
 .example-header {
   padding: 6px 14px;
   font-size: 13px;
   font-weight: 600;
 }
-.example-box.bad .example-header { color: #B3261E; }
-.example-box.good .example-header { color: var(--rule-accent); }
+.example-box.bad .example-header { color: var(--high); }
+.example-box.good .example-header { color: var(--content-accent); }
 
 .example-code {
   margin: 0;
@@ -303,24 +300,24 @@ code.rule-inline-code {
   line-height: 1.7;
   padding: 12px 16px 14px;
   overflow-x: auto;
-  background: #F7F9F8;
-  border-top: 1px solid var(--rule-border);
+  background: var(--content-surface);
+  border-top: 1px solid var(--content-border);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--rule-text);
+  color: var(--content-text);
 }
-.example-code .code-string { color: #7A4B00; }
+.example-code .code-string { color: var(--warning); }
 
 .example-note {
   font-size: 14px;
-  color: var(--rule-muted);
+  color: var(--content-muted);
 }
 
 /* Таблица «Известные форматы ключей» (SEC-001) */
 .rule-table-title {
   font-weight: 600;
   font-size: 14px;
-  color: var(--rule-muted);
+  color: var(--content-muted);
   margin-top: 4px;
 }
 .rule-table-wrapper { overflow-x: auto; }
@@ -334,18 +331,18 @@ code.rule-inline-code {
   text-align: left;
   vertical-align: top;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--rule-border-light);
+  border-bottom: 1px solid var(--content-border-subtle);
 }
 .rule-table th {
   font-weight: 600;
-  color: var(--rule-muted);
+  color: var(--content-muted);
 }
 .rule-table tr:last-child td { border-bottom: none; }
 
 /* Рекомендация */
 .rule-recommendation-card {
-  background: #EEF7F5;
-  border-color: #B9D9D3;
+  background: var(--content-highlight);
+  border-color: var(--primary-border);
 }
 
 /* Правило не найдено */
@@ -356,7 +353,7 @@ code.rule-inline-code {
   gap: 8px;
 }
 .rule-not-found-icon {
-  color: #B9C4C1;
+  color: var(--text-muted);
   margin-bottom: 2px;
 }
 #view-rule-detail .rule-not-found-title {
@@ -364,11 +361,11 @@ code.rule-inline-code {
   font-size: 22px;
   line-height: 1.3;
   font-weight: 700;
-  color: var(--rule-text);
+  color: var(--content-text);
 }
 #view-rule-detail .rule-description {
   font-size: 14px;
-  color: var(--rule-muted);
+  color: var(--content-muted);
 }
 .rule-not-found-text {
   max-width: 480px;
@@ -383,13 +380,13 @@ code.rule-inline-code {
   margin-top: 8px;
   padding: 8px 18px;
   border-radius: 4px;
-  background: var(--rule-accent);
-  color: #FFFFFF;
+  background: var(--primary-solid);
+  color: var(--on-primary);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
 }
-.rule-not-found-btn:hover { background: var(--rule-accent-hover); }
+.rule-not-found-btn:hover { background: var(--primary-solid-hover); }
 
 /* Узкий экран */
 @media (max-width: 1000px) {

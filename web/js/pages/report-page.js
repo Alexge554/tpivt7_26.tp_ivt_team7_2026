@@ -256,7 +256,7 @@ class ReportPage extends BasePage {
 
     this.warningBanner.classList.toggle('hidden', parts.length === 0);
     this.warningBanner.innerHTML = parts.length ? `
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="7.5" stroke="#9A4A00" stroke-width="1.6"></circle><path d="M9 5v5M9 12.5v.5" stroke="#9A4A00" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="7.5" stroke-width="1.6"></circle><path d="M9 5v5M9 12.5v.5" stroke-width="1.8" stroke-linecap="round"></path></svg>
       <span>Не проверялись: ${parts.join('; ')}.</span>` : '';
   }
 
