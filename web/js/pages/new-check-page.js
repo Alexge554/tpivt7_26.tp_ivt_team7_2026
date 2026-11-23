@@ -586,6 +586,14 @@ class NewCheckPage extends BasePage {
 
   // Загружает файлы выбранного PR. Ответ устаревшего запроса (сменили PR/проект/вышли) игнорируется.
   async loadPrFiles() {
+    // В этой версии страницы блока файлов PR может не быть — тогда запуск
+    // не должен зависеть от ответа GitHub, но проект и PR всё равно обязательны.
+    if (!this.prFilesContent && !this.prFilesPlaceholder) {
+      this.prFiles = null;
+      this.updateLaunchState();
+      return;
+    }
+
     const requestId = ++this.prFilesRequestId;
     // ?pr_files=… — демонстрационные состояния без реального проекта/PR
     const mockState = typeof PrFilesMock !== 'undefined' && PrFilesMock.state();
@@ -716,28 +724,53 @@ class NewCheckPage extends BasePage {
 
   // Кнопка запуска и подсказка рядом: «Будет проверено N файлов по M правилам»
   updateLaunchState() {
-    if (!this.startCheckBtn || !this.auth?.isLoggedIn) return;
+    if (!this.startCheckBtn) return;
+    if (!this.auth?.isLoggedIn) return;
+
+    const hasProject = Boolean(this.selectedProjectId());
+    const hasPullRequest = Boolean(this.selectedPrNumber);
+    const hasFilesUi = Boolean(this.prFilesTitle);
     const toCheck = this.prFiles
       ? (this.prFiles.totals?.to_check ?? this.prFiles.files.filter(file => !file.skip_reason).length)
       : 0;
     const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:checked').length ?? 0;
-    const ready = Boolean(this.prFiles) && toCheck > 0 && rules > 0;
+    const filesReady = !hasFilesUi || Boolean(this.prFiles);
+    const ready = hasProject && hasPullRequest && filesReady && rules > 0;
     this.startCheckBtn.disabled = !ready;
 
     if (!this.noFilesHint) return;
-    if (!this.prFiles) {
+    if (!hasProject || !hasPullRequest) {
+      this.noFilesHint.textContent = 'Выберите проект и Pull Request, чтобы запустить проверку';
+    } else if (!filesReady) {
       this.noFilesHint.textContent = this.prFilesError && !this.prFilesError.classList.contains('hidden')
         ? 'Не удалось получить файлы Pull Request'
-        : 'Выберите проект и Pull Request, чтобы запустить проверку';
-    } else if (toCheck === 0) {
-      this.noFilesHint.textContent = 'В Pull Request нет файлов Java или TypeScript для проверки';
+        : 'Загружаем файлы Pull Request…';
     } else if (rules === 0) {
       this.noFilesHint.textContent = 'Включите хотя бы одно правило';
+    } else if (!hasFilesUi) {
+      this.noFilesHint.textContent = 'Можно запускать проверку';
+    } else if (toCheck === 0) {
+      this.noFilesHint.textContent = 'В Pull Request нет файлов Java или TypeScript для проверки';
     } else {
       this.noFilesHint.textContent =
         `Будет проверено ${toCheck} ${Format.plural(toCheck, 'файл', 'файла', 'файлов')} ` +
         `по ${rules} ${Format.plural(rules, 'правилу', 'правилам', 'правилам')}`;
     }
+  }
+
+  // Можно ли запускать проверку: нужны проект, PR, правила;
+  // если блок файлов PR есть на странице — ещё и успешно загруженные файлы
+  canStartAnalysis() {
+    if (!this.auth?.isLoggedIn) return false;
+    if (!this.selectedProjectId() || !this.selectedPrNumber) return false;
+    if (this.prFilesTitle && !this.prFiles) return false;
+    if (this.prFiles) {
+      const toCheck = this.prFiles.totals?.to_check
+        ?? this.prFiles.files.filter(file => !file.skip_reason).length;
+      if (toCheck === 0) return false;
+    }
+    const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:checked').length ?? 0;
+    return rules > 0;
   }
 
   // --- Файлы ---
@@ -786,7 +819,7 @@ class NewCheckPage extends BasePage {
   renderFileList() {
     if (this.selectedFiles.length === 0) {
       this.fileListContainer.classList.add('hidden');
-      if (this.auth.isLoggedIn) this.startCheckBtn.disabled = true;
+      if (this.auth.isLoggedIn) this.updateLaunchState();
       return;
     }
 
@@ -811,7 +844,8 @@ class NewCheckPage extends BasePage {
       this.fileList.appendChild(row);
     });
 
-    if (this.auth.isLoggedIn) this.startCheckBtn.disabled = false;
+    // Файлы сами по себе не дают права на запуск: нужны выбранные проект и PR
+    if (this.auth.isLoggedIn) this.updateLaunchState();
   }
 
   // --- Настройки проверки: категории анализа и правила ---
@@ -1123,6 +1157,10 @@ class NewCheckPage extends BasePage {
 
     this.startCheckBtn?.addEventListener('click', () => {
       if (!this.requireLogin()) return;
+      if (!this.canStartAnalysis()) {
+        this.updateLaunchState();
+        return;
+      }
       this.onStartCheck();
     });
   }

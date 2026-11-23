@@ -30,11 +30,15 @@ public class ProjectPullRequestController {
     @GetMapping("/{number}/files/source")
     public ResponseEntity<ru.ssau.autoreview.dto.github.PullRequestSource> source(@PathVariable UUID id,
             @PathVariable int number, @RequestParam("head_sha") String headSha, @RequestParam String path,
+            @RequestParam(name = "snapshot_id", required = false) UUID snapshotId,
             @AuthenticationPrincipal SessionPrincipal principal) {
-        if (number <= 0 || path.length() > 4096 || !headSha.matches("[0-9a-f]{40}"))
+        if (number <= 0 || path.isBlank() || path.length() > 4096 || !headSha.matches("[0-9a-f]{40}"))
             throw new IllegalArgumentException("Некорректный номер PR, путь или head_sha");
+        var source = snapshotId == null
+                ? pullRequests.source(id, principal.userId(), number, headSha, path)
+                : pullRequests.source(id, principal.userId(), number, headSha, path, snapshotId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(pullRequests.source(id, principal.userId(), number, headSha, path));
+                .body(source);
     }
 
     @GetMapping

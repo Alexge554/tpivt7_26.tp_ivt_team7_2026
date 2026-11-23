@@ -16,7 +16,7 @@
 | `GET /api/v1/rules` | Действующая сессия; полный каталог правил и их фактическая доступность, без пагинации |
 | `GET /api/v1/projects/{id}/pull-requests?q=` | Действующая сессия, свой проект; список открытых/draft PR, поиск, до 100 результатов |
 | `GET /api/v1/projects/{id}/pull-requests/{number}/files` | Свой проект; все файлы PR, причины пропуска и изменённые строки |
-| `GET /api/v1/projects/{id}/pull-requests/{number}/files/source?head_sha=&path=` | Свой проект; исходник по SHA, строгий UTF-8, проверка Git-хэша |
+| `GET /api/v1/projects/{id}/pull-requests/{number}/files/source?head_sha=&snapshot_id=&path=` | Свой проект, исходник и диапазоны строк из снимка PR |
 | `GET /api/v1/projects/{id}/settings` | Действующая сессия, свой проект; настройки проверки (правила, исключения, LLM) |
 | `PUT /api/v1/projects/{id}/settings` | Действующая сессия, свой проект, CSRF; полная замена JSON-профиля |
 | `GET /api/v1/projects/{id}/check-settings` | Действующая сессия, свой проект; категории, выбор, настройки запуска, рекомендация |
@@ -122,9 +122,10 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 ## Настройки проверки проекта
 
 Предпросмотр файлов доступен через `GET /projects/{id}/pull-requests/{number}/files`:
-метаданные PR, `head_sha`, `base_sha`, сводка и `files[]` с `blob_sha` и `changed_lines`.
-Исходник: `GET /projects/{id}/pull-requests/{number}/files/source?head_sha=<SHA>&path=<путь>`.
-Новый head или изменение PR во время загрузки — 409 `pull_request_changed`;
+метаданные PR, `head_sha`, `base_sha`, `snapshot_id`, сводка и `files[]` с `blob_sha`,
+`changed_lines` и `changed_ranges`. Для получения исходника той же версии передайте
+`head_sha`, `snapshot_id` и `path` в `GET /projects/{id}/pull-requests/{number}/files/source`.
+Изменение PR во время предпросмотра — 409 `pull_request_changed`;
 более 3000 файлов — 413 `pr_too_large`; закрытый/отсутствующий PR — 404
 `pull_request_not_found`. [Полный контракт](pr-files.md).
 
@@ -228,6 +229,7 @@ Security, CORS, MVC и служебный `/error` используют эту �
 | 405 | `method_not_allowed` | Неподдерживаемый метод |
 | 409 | `conflict` / `app_not_installed` | Конфликт состояния либо недоступна установка/репозиторий GitHub |
 | 409 | `pull_request_changed` | Устарел head SHA или PR изменился во время загрузки файлов |
+| 409 | `pull_request_snapshot_unavailable` | Снимок отсутствует либо не соответствует запросу |
 | 413 | `pr_too_large` | В PR больше 3000 файлов |
 | 415 | `unsupported_media_type` | Неподдерживаемый Content-Type |
 | 422 | `validation_error` | Некорректные поля DTO или аргументы |

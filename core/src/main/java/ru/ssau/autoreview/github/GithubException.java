@@ -13,6 +13,11 @@ public class GithubException extends RuntimeException {
     public int status() { return status; }
     public String code() { return code; }
 
+    public static GithubException snapshotUnavailable() {
+        return new GithubException(409, "pull_request_snapshot_unavailable",
+                "Снимок Pull Request недоступен. Обновите список файлов.");
+    }
+
     public static GithubException prNotFound() {
         return new GithubException(404, "pull_request_not_found", "Открытый Pull Request не найден.");
     }

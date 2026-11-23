@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
@@ -34,6 +36,7 @@ public class GithubPullRequestClient {
     private final GithubAppAuthentication authentication;
     private final ObjectMapper mapper;
     private final HttpClient http;
+    private final PrSnapshotCache snapshots = new PrSnapshotCache();
 
     public GithubPullRequestClient(GithubProperties properties,
             GithubAppAuthentication authentication, ObjectMapper mapper) {
@@ -79,12 +82,20 @@ public class GithubPullRequestClient {
     }
 
     public ru.ssau.autoreview.dto.github.PullRequestFiles files(RepositoryAccess access, int number) {
-        return new GithubPrSnapshot(this, mapper).preview(access, number, null);
+        var files = new GithubPrSnapshot(this, mapper).preview(access, number, null);
+        snapshots.put(access, files);
+        return files;
     }
 
     public ru.ssau.autoreview.dto.github.PullRequestSource source(RepositoryAccess access, int number,
             String headSha, String path) {
         return new GithubPrSnapshot(this, mapper).source(access, number, headSha, path);
+    }
+
+    public ru.ssau.autoreview.dto.github.PullRequestSource source(RepositoryAccess access, int number,
+            String headSha, String path, UUID snapshotId) {
+        var snapshot = snapshots.get(access, number, headSha, snapshotId);
+        return new GithubPrSnapshot(this, mapper).source(access, snapshot, path);
     }
 
     long deadline() { return System.nanoTime() + properties.operationTimeout().toNanos(); }
@@ -141,10 +152,11 @@ public class GithubPullRequestClient {
     }
 
     JsonNode request(String method, String path, String token, JsonNode body, long deadline) {
-        return request(method, path, token, body, deadline, false);
+        return request(method, path, token, body, deadline, GithubException::repositoryUnavailable);
     }
 
-    JsonNode request(String method, String path, String token, JsonNode body, long deadline, boolean pr) {
+    JsonNode request(String method, String path, String token, JsonNode body, long deadline,
+            Supplier<GithubException> notFound) {
         long remaining = deadline - System.nanoTime();
         if (remaining <= 0) throw GithubException.unavailable();
         Duration timeout = Duration.ofNanos(Math.min(remaining, properties.requestTimeout().toNanos()));
@@ -161,10 +173,7 @@ public class GithubPullRequestClient {
                     .method(method, HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body)));
             pending = http.sendAsync(builder.build(), info -> new LimitedResponseBody(MAX_RESPONSE_BYTES));
             HttpResponse<byte[]> response = pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
-            if (response.statusCode() == 404) {
-                if (pr) throw GithubException.prNotFound();
-                throw GithubException.repositoryUnavailable();
-            }
+            if (response.statusCode() == 404) throw notFound.get();
             if (response.statusCode() != 200 && response.statusCode() != 201) throw GithubException.unavailable();
             if (System.nanoTime() > deadline) throw GithubException.unavailable();
             JsonNode parsed = mapper.readTree(response.body());
