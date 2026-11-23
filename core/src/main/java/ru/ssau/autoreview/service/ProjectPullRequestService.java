@@ -25,4 +25,9 @@ public class ProjectPullRequestService {
             String headSha, String path) {
         return github.source(access.ownedRepository(projectId, userId), number, headSha, path);
     }
+
+    public ru.ssau.autoreview.dto.github.PullRequestSource source(UUID projectId, UUID userId, int number,
+            String headSha, String path, UUID snapshotId) {
+        return github.source(access.ownedRepository(projectId, userId), number, headSha, path, snapshotId);
+    }
 }

@@ -184,6 +184,41 @@ class GithubPullRequestClientTests {
         assertEquals(ru.ssau.autoreview.entity.enums.Platform.angular, client.files(ACCESS, 7).files().getFirst().platform());
     }
 
+    @Test void savedSnapshotUsesOriginalDiffWhenHeadAndBaseMove() throws Exception {
+        String sha = snapshot("new\n");
+        var original = client.files(ACCESS, 7);
+        assertEquals(List.of(new ru.ssau.autoreview.dto.github.ChangedLineRange(1, 1)),
+                original.files().getFirst().changedRanges());
+        String pull = "/repos/acme/repo/pulls/7";
+        reply(pull, 200, replies.get(pull).body().replace(HEAD, "c".repeat(40)).replace(BASE, "d".repeat(40)));
+        requests.clear();
+        var source = client.source(ACCESS, 7, HEAD, "src/Main.java", original.snapshot_id());
+        assertEquals(HEAD, source.head_sha());
+        assertEquals(BASE, source.base_sha());
+        assertEquals("new\n", source.source());
+        assertEquals(List.of(1), source.changed_lines());
+        assertTrue(requests.contains("GET /repos/acme/repo/git/blobs/" + sha));
+        assertTrue(requests.stream().noneMatch(r -> r.contains("/pulls/7")));
+
+        var foreign = new RepositoryAccess(ACCESS.repoFullName(), 99, "other");
+        assertEquals("pull_request_snapshot_unavailable", assertThrows(GithubException.class,
+                () -> client.source(foreign, 7, HEAD, "src/Main.java", original.snapshot_id())).code());
+        reply("/repos/acme/repo/installation", 404, "{}");
+        assertEquals("app_not_installed", assertThrows(GithubException.class,
+                () -> client.source(ACCESS, 7, HEAD, "src/Main.java", original.snapshot_id())).code());
+    }
+
+    @Test void distinguishesMissingPrFilesFromMissingGitObjects() throws Exception {
+        String sha = snapshot("new\n");
+        var preview = client.files(ACCESS, 7);
+        reply("/repos/acme/repo/git/blobs/" + sha, 404, "{}");
+        assertEquals("github_unavailable", assertThrows(GithubException.class,
+                () -> client.source(ACCESS, 7, HEAD, "src/Main.java", preview.snapshot_id())).code());
+        reply("/repos/acme/repo/pulls/7/files?per_page=100&page=1", 404, "{}");
+        assertEquals("pull_request_not_found",
+                assertThrows(GithubException.class, () -> client.files(ACCESS, 7)).code());
+    }
+
     private record Reply(int status, String body, boolean slow) {}
 
     @BeforeEach
