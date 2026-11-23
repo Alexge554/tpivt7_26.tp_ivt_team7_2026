@@ -14,4 +14,4 @@
 .badge-medium { background-color: var(--medium-bg); color: var(--medium); }
 .badge-low { background-color: var(--low-bg); color: var(--low); }
 .badge-llm { background-color: var(--llm-bg); color: var(--llm-green); }
-.badge-category { background-color: #f1f5f9; color: var(--text-dark); }
+.badge-category { background-color: var(--content-label-bg); color: var(--text-dark); }

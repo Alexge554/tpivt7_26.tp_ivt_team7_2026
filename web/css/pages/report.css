@@ -1,15 +1,25 @@
 /* Страница «Отчёт» (#/analyses/:id) — по макету «03 Отчёт» */
 
 #view-report {
-  --report-text: #16201E;
-  --report-muted: #4A5654;
-  --report-border: #D5DDDB;
-  --report-accent: #1E5E56;
-  --report-accent-hover: #174A44;
-  --report-accent-bg: #DCEFEB;
-  --report-row-active: #EEF7F5;
+  --report-control-border: var(--content-border);
+  --report-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2316201E' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --report-stat-critical: #8b1a1a;
+  --report-stat-high: #b3261e;
+  --report-stat-medium: #9a4a00;
+  --report-stat-low: #1a5fb4;
+  --report-stat-info: #5f6368;
   --report-sans: 'IBM Plex Sans', 'Segoe UI', 'Helvetica Neue', sans-serif;
   --report-mono: 'IBM Plex Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+[data-theme="dark"] #view-report {
+  --report-control-border: var(--control-border);
+  --report-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23d7e5e0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --report-stat-critical: var(--critical);
+  --report-stat-high: var(--high);
+  --report-stat-medium: var(--medium);
+  --report-stat-low: var(--low);
+  --report-stat-info: var(--text-muted);
 }
 
 /* В base.css шрифт задан через «*», поэтому переопределяем его у всех элементов страницы */
@@ -17,6 +27,7 @@
 #view-report * {
   font-family: var(--report-sans);
 }
+
 #view-report .report-file,
 #view-report .report-skipped-file {
   font-family: var(--report-mono);
@@ -27,7 +38,7 @@
   flex-direction: column;
   gap: 24px;
   padding: 8px 0 40px;
-  color: var(--report-text);
+  color: var(--content-text);
   font-size: 15px;
   line-height: 1.5;
 }
@@ -36,8 +47,8 @@
   flex-direction: column;
   gap: 24px;
 }
-#view-report a { color: var(--report-accent); }
-#view-report a:hover { color: var(--report-accent-hover); }
+#view-report a { color: var(--content-accent); }
+#view-report a:hover { color: var(--content-accent-hover); }
 
 /* Шапка */
 #view-report .report-head {
@@ -61,7 +72,7 @@
 }
 #view-report .report-meta {
   margin: 0;
-  color: var(--report-muted);
+  color: var(--content-muted);
   font-size: 15px;
 }
 #view-report .report-head-actions {
@@ -82,10 +93,10 @@
   align-items: center;
   gap: 8px;
   background: transparent;
-  color: var(--report-text);
-  border: 1px solid var(--report-border);
+  color: var(--content-text);
+  border: 1px solid var(--content-border);
 }
-#view-report .report-btn:hover { background: #FFFFFF; }
+#view-report .report-btn:hover { background: var(--card-bg); }
 #view-report .report-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 #view-report .report-btn-small {
   min-height: 36px;
@@ -95,8 +106,8 @@
 
 /* Карточки */
 #view-report .report-card {
-  background: #FFFFFF;
-  border: 1px solid var(--report-border);
+  background: var(--card-bg);
+  border: 1px solid var(--content-border);
   border-radius: 10px;
   padding: 24px;
   display: flex;
@@ -119,21 +130,21 @@
   gap: 4px;
   text-align: left;
 }
-#view-report .stat-card.total { background: var(--report-accent-bg); }
+#view-report .stat-card.total { background: var(--content-accent-bg); }
 #view-report .stat-card.total .stat-num,
-#view-report .stat-card.total .stat-label { color: var(--report-accent); }
+#view-report .stat-card.total .stat-label { color: var(--content-accent); }
 #view-report button.stat-card {
-  background: #FFFFFF;
-  border: 1px solid var(--report-border);
+  background: var(--card-bg);
+  border: 1px solid var(--content-border);
   border-top: 4px solid;
   min-height: 76px;
   cursor: pointer;
-  color: var(--report-text);
+  color: var(--content-text);
 }
-#view-report button.stat-card:hover { background: var(--report-row-active); }
+#view-report button.stat-card:hover { background: var(--content-highlight); }
 #view-report button.stat-card[aria-pressed="true"] {
-  background: var(--report-row-active);
-  box-shadow: inset 0 0 0 1px var(--report-accent);
+  background: var(--content-highlight);
+  box-shadow: inset 0 0 0 1px var(--content-accent);
 }
 #view-report .stat-num {
   font-size: 26px;
@@ -146,29 +157,29 @@
 }
 #view-report button.stat-card .stat-label { letter-spacing: 0.03em; }
 /* Цвета серьёзности — UI-kit */
-#view-report .stat-card.critical { border-top-color: #8B1A1A; }
-#view-report .stat-card.critical .stat-label { color: #8B1A1A; }
-#view-report .stat-card.high { border-top-color: #B3261E; }
-#view-report .stat-card.high .stat-label { color: #B3261E; }
-#view-report .stat-card.medium { border-top-color: #9A4A00; }
-#view-report .stat-card.medium .stat-label { color: #9A4A00; }
-#view-report .stat-card.low { border-top-color: #1A5FB4; }
-#view-report .stat-card.low .stat-label { color: #1A5FB4; }
-#view-report .stat-card.info { border-top-color: #5F6368; }
-#view-report .stat-card.info .stat-label { color: #5F6368; }
+#view-report .stat-card.critical { border-top-color: var(--report-stat-critical); }
+#view-report .stat-card.critical .stat-label { color: var(--report-stat-critical); }
+#view-report .stat-card.high { border-top-color: var(--report-stat-high); }
+#view-report .stat-card.high .stat-label { color: var(--report-stat-high); }
+#view-report .stat-card.medium { border-top-color: var(--report-stat-medium); }
+#view-report .stat-card.medium .stat-label { color: var(--report-stat-medium); }
+#view-report .stat-card.low { border-top-color: var(--report-stat-low); }
+#view-report .stat-card.low .stat-label { color: var(--report-stat-low); }
+#view-report .stat-card.info { border-top-color: var(--report-stat-info); }
+#view-report .stat-card.info .stat-label { color: var(--report-stat-info); }
 
 #view-report .report-summary-line {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
   font-size: 14px;
-  color: var(--report-muted);
+  color: var(--content-muted);
 }
 #view-report .report-skipped-list {
   margin: -8px 0 0;
   padding-left: 20px;
   font-size: 14px;
-  color: var(--report-muted);
+  color: var(--content-muted);
 }
 #view-report .report-skipped-file { font-size: 13px; }
 
@@ -179,8 +190,8 @@
   align-items: flex-start;
   padding: 12px 14px;
   border-radius: 8px;
-  background: #FFF4E5;
-  color: #5C3300;
+  background: var(--warning-bg);
+  color: var(--warning);
   font-size: 14px;
 }
 #view-report .report-warning svg {
@@ -201,22 +212,23 @@
   gap: 4px;
   flex: 1 1 160px;
   font-size: 13px;
-  color: var(--report-muted);
+  color: var(--content-muted);
   min-width: 0;
 }
 #view-report .report-filter-wide { flex: 2 1 220px; }
 #view-report .report-select,
 #view-report .report-input {
   min-height: 44px;
-  border: 1px solid var(--report-border);
+  border: 1px solid var(--report-control-border);
   border-radius: 6px;
-  background: #FFFFFF;
-  color: var(--report-text);
+  background: var(--card-bg);
+  color: var(--content-text);
   font-size: 14px;
   width: 100%;
 }
 #view-report .report-select { padding: 0 10px; }
 #view-report .report-input { padding: 0 12px; }
+#view-report .report-input::placeholder { color: var(--text-muted); }
 
 /* Серьёзность: выпадающий список с выбором нескольких значений, внешне как select */
 #view-report .report-multiselect { position: relative; }
@@ -227,7 +239,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: #FFFFFF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2316201E' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+  background-image: var(--report-chevron);
+  background-repeat: no-repeat;
+  background-position: right 12px center;
 }
 #view-report .report-multiselect-menu {
   position: absolute;
@@ -235,8 +249,8 @@
   left: 0;
   min-width: 100%;
   z-index: 20;
-  background: #FFFFFF;
-  border: 1px solid var(--report-border);
+  background: var(--card-bg);
+  border: 1px solid var(--content-border);
   border-radius: 6px;
   box-shadow: 0 6px 16px rgba(22, 32, 30, 0.12);
   padding: 6px;
@@ -251,15 +265,15 @@
   padding: 0 8px;
   border-radius: 4px;
   font-size: 14px;
-  color: var(--report-text);
+  color: var(--content-text);
   cursor: pointer;
 }
-#view-report .report-multiselect-option:hover { background: var(--report-row-active); }
+#view-report .report-multiselect-option:hover { background: var(--content-highlight); }
 
 #view-report input[type="checkbox"] {
   width: 18px;
   height: 18px;
-  accent-color: var(--report-accent);
+  accent-color: var(--content-accent);
   margin: 0;
 }
 
@@ -282,14 +296,14 @@
 #view-report .report-hint,
 #view-report .report-count {
   margin: 0;
-  color: var(--report-muted);
+  color: var(--content-muted);
   font-size: 14px;
 }
 
 /* Таблица замечаний */
 #view-report .report-table-wrapper {
   overflow-x: auto;
-  border: 1px solid var(--report-border);
+  border: 1px solid var(--content-border);
   border-radius: 8px;
 }
 #view-report .report-table {
@@ -299,13 +313,13 @@
   min-width: 860px;
 }
 #view-report .report-table thead {
-  background: #F4F6F5;
+  background: var(--bg-main);
   text-align: left;
 }
 #view-report .report-table th {
   padding: 10px 12px;
   font-size: 13px;
-  color: var(--report-muted);
+  color: var(--content-muted);
   font-weight: 600;
   text-align: left;
 }
@@ -314,17 +328,17 @@
   vertical-align: top;
 }
 #view-report .report-table tbody tr {
-  border-top: 1px solid var(--report-border);
+  border-top: 1px solid var(--content-border);
   cursor: pointer;
 }
 /* Строка под курсором и выбранная строка (карточка открыта) — как на макете */
 #view-report .report-table tbody tr:hover,
 #view-report .report-table tbody tr.selected {
-  background: var(--report-row-active);
-  box-shadow: inset 4px 0 0 var(--report-accent);
+  background: var(--content-highlight);
+  box-shadow: inset 4px 0 0 var(--content-accent);
 }
 #view-report .report-table tbody tr:focus-visible {
-  outline: 2px solid var(--report-accent);
+  outline: 2px solid var(--content-accent);
   outline-offset: -2px;
 }
 
@@ -351,7 +365,7 @@
 #view-report .report-rule-link:hover { text-decoration: underline; }
 #view-report .report-rule-title {
   font-size: 13px;
-  color: var(--report-muted);
+  color: var(--content-muted);
 }
 #view-report .report-file {
   font-size: 13px;
@@ -359,9 +373,9 @@
 }
 #view-report .report-message { min-width: 280px; }
 #view-report .report-message-link {
-  color: var(--report-text);
+  color: var(--content-text);
   text-decoration: underline;
-  text-decoration-color: #B9C4C1;
+  text-decoration-color: var(--content-muted);
   text-underline-offset: 3px;
 }
 #view-report .report-open { text-align: right; }
@@ -384,12 +398,12 @@
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  background: #EEF1F0;
-  color: var(--report-muted);
+  background: var(--content-label-bg);
+  color: var(--content-muted);
 }
 #view-report .report-feedback-fixed {
-  background: var(--report-accent-bg);
-  color: var(--report-accent);
+  background: var(--content-accent-bg);
+  color: var(--content-accent);
 }
 
 /* Пустые состояния */
@@ -399,9 +413,9 @@
   align-items: center;
   gap: 12px;
   padding: 32px 16px;
-  border: 1px solid var(--report-border);
+  border: 1px solid var(--content-border);
   border-radius: 8px;
-  color: var(--report-muted);
+  color: var(--content-muted);
   font-size: 14px;
 }
 #view-report .report-filter-empty p { margin: 0; }
@@ -409,7 +423,7 @@
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: var(--report-text);
+  color: var(--content-text);
 }
 
 /* Постраничный вывод */
@@ -419,7 +433,7 @@
   justify-content: center;
   gap: 12px;
   font-size: 14px;
-  color: var(--report-muted);
+  color: var(--content-muted);
 }
 
 /* Текст только для экранного диктора */

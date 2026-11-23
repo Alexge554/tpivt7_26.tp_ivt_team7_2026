@@ -8,8 +8,23 @@
 @media (max-width: 768px) {
   .desktop-only { display: none !important; }
   .mobile-only { display: block !important; }
+  .top-bar, body.rules-route .top-bar { gap: 8px; padding: 10px 12px; }
+  .top-bar-right { gap: 8px; min-width: 0; }
+  .top-bar-right .user-block { min-width: 0; }
+  #user-github-login { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stats-grid { grid-template-columns: repeat(3, 1fr); }
   .exclusions-grid { grid-template-columns: 1fr; }
   .filters-grid { grid-template-columns: 1fr 1fr; }
   .explanation-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 480px) {
+  .top-bar-right .user-block { display: none; }
+}
+
+@media (max-width: 360px) {
+  .top-bar, body.rules-route .top-bar { padding-inline: 8px; }
+  .top-bar .logo { font-size: 1rem; }
+  .top-bar-right { gap: 6px; }
+  .top-bar-right .login-btn, .mobile-menu-toggle { padding-inline: 6px; }
 }

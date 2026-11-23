@@ -790,12 +790,12 @@ class NewCheckPage extends BasePage {
     });
 
     this.dropzone?.addEventListener('dragleave', () => {
-      this.dropzone.style.borderColor = '#cbd5e1';
+      this.dropzone.style.removeProperty('border-color');
     });
 
     this.dropzone?.addEventListener('drop', (e) => {
       e.preventDefault();
-      this.dropzone.style.borderColor = '#cbd5e1';
+      this.dropzone.style.removeProperty('border-color');
       if (!this.requireLogin()) return;
       this.addFiles(Array.from(e.dataTransfer.files));
     });
