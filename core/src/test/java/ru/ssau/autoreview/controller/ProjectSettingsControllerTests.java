@@ -385,14 +385,20 @@ class ProjectSettingsControllerTests {
     void sourceHttpContractReturnsPinnedCodeAndChangedLines() throws Exception {
         activeSession();
         var source = new ru.ssau.autoreview.dto.github.PullRequestSource("Main.java", "a".repeat(40),
-                "b".repeat(40), 4, ru.ssau.autoreview.entity.enums.Platform.java, "new\n", List.of(1));
-        when(projectPullRequests.source(PROJECT_ID, CURRENT_USER_ID, 7, "a".repeat(40), "Main.java")).thenReturn(source);
+                "b".repeat(40), 4, ru.ssau.autoreview.entity.enums.Platform.java, "new\n", List.of(1), "c".repeat(40));
+        var snapshotId = UUID.randomUUID();
+        when(projectPullRequests.source(PROJECT_ID, CURRENT_USER_ID, 7, "a".repeat(40), "Main.java", snapshotId))
+                .thenReturn(source);
         mvc.perform(get("/api/v1/projects/{id}/pull-requests/7/files/source", PROJECT_ID).cookie(sessionCookie())
-                        .param("head_sha", "a".repeat(40)).param("path", "Main.java"))
+                        .param("head_sha", "a".repeat(40)).param("path", "Main.java")
+                        .param("snapshot_id", snapshotId.toString()))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.head_sha").value("a".repeat(40)))
                 .andExpect(jsonPath("$.source").value("new\n"))
-                .andExpect(jsonPath("$.changed_lines[0]").value(1));
+                .andExpect(jsonPath("$.changed_lines[0]").value(1))
+                .andExpect(jsonPath("$.base_sha").value("c".repeat(40)))
+                .andExpect(jsonPath("$.changed_ranges[0].start").value(1))
+                .andExpect(jsonPath("$.changed_ranges[0].end").value(1));
     }
 
     @Test

@@ -13,6 +13,11 @@ class ChangedLinesTests {
         assertEquals(List.of(1, 2), ChangedLines.parse("@@ -0,0 +1,2 @@\n+first\n+\n", 2, 0));
         assertEquals(List.of(), ChangedLines.parse("@@ -1,2 +0,0 @@\n-first\n-second", 0, 2));
     }
+    @Test void groupsOnlyConsecutiveNewLinesIntoInclusiveRanges() {
+        var ranges = ru.ssau.autoreview.dto.github.ChangedLineRange.fromSortedLines(List.of(2, 3, 10));
+        assertEquals(List.of(new ru.ssau.autoreview.dto.github.ChangedLineRange(2, 3),
+                new ru.ssau.autoreview.dto.github.ChangedLineRange(10, 10)), ranges);
+    }
     @Test void rejectsMissingTruncatedOverlappingOrInvalidPatch() {
         for (String patch : new String[]{null, "", "@@ -1 +1 @@\n-old", "@@ -1 +1 @@\n+new",
                 "@@ -0,0 +1 @@\n+x\n@@ -0,0 +1 @@\n+y"}) {

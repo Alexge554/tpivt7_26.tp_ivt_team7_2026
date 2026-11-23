@@ -29,9 +29,7 @@ final class GithubPrSnapshot {
 
     PullRequestFiles preview(RepositoryAccess access, int number, String expectedHead) {
         if (number <= 0) throw new IllegalArgumentException("Номер PR должен быть положительным");
-        deadline = client.deadline();
-        token = client.token(access, deadline, true);
-        repoPath = "/repos/" + access.repoFullName();
+        connect(access);
         var pr = pull(number);
         String head = sha(pr.path("head").path("sha"));
         String base = sha(pr.path("base").path("sha"));
@@ -43,12 +41,14 @@ final class GithubPrSnapshot {
         if (!listing.path("truncated").isBoolean() || listing.path("truncated").asBoolean()
                 || !listing.path("tree").isArray()) throw GithubException.unavailable();
         for (var entry : listing.path("tree")) {
-            if ("blob".equals(entry.path("type").asText())) tree.put(text(entry, "path"), entry);
+            if (Set.of("blob", "commit").contains(entry.path("type").asText()))
+                tree.put(text(entry, "path"), entry);
         }
         var files = new ArrayList<File>();
         var paths = new HashSet<String>();
         for (int page = 1; files.size() < count; page++) {
-            var rows = get(repoPath + "/pulls/" + number + "/files?per_page=100&page=" + page);
+            var rows = client.request("GET", repoPath + "/pulls/" + number + "/files?per_page=100&page=" + page,
+                    token, null, deadline, GithubException::prNotFound);
             if (!rows.isArray() || rows.size() == 0 || rows.size() > 100) throw GithubException.unavailable();
             for (var row : rows) {
                 String path = text(row, "filename");
@@ -79,22 +79,36 @@ final class GithubPrSnapshot {
                     text(pr.path("base"), "ref"), head, base,
                     pr.path("user").isNull() ? "ghost" : text(pr.path("user"), "login"),
                     Instant.parse(text(pr, "updated_at")),
-                    new PullRequestFiles.Totals(count, toCheck, Map.copyOf(skipped)), List.copyOf(files));
+                    new PullRequestFiles.Totals(count, toCheck, Map.copyOf(skipped)), List.copyOf(files), UUID.randomUUID());
         } catch (java.time.DateTimeException exception) { throw GithubException.unavailable(); }
     }
 
     PullRequestSource source(RepositoryAccess access, int number, String head, String path) {
         if (head == null || !head.matches("[0-9a-f]{40}") || path == null || path.isBlank())
             throw new IllegalArgumentException("Нужны путь файла и полный head_sha");
-        var snapshot = preview(access, number, head);
+        return readSource(preview(access, number, head), path);
+    }
+
+    PullRequestSource source(RepositoryAccess access, PullRequestFiles snapshot, String path) {
+        connect(access);
+        return readSource(snapshot, path);
+    }
+
+    private void connect(RepositoryAccess access) {
+        deadline = client.deadline();
+        token = client.token(access, deadline, true);
+        repoPath = "/repos/" + access.repoFullName();
+    }
+
+    private PullRequestSource readSource(PullRequestFiles snapshot, String path) {
         var file = snapshot.files().stream().filter(f -> f.path().equals(path)).findFirst()
                 .orElseThrow(GithubException::prNotFound);
         if (file.skip_reason() != null) throw new IllegalArgumentException("Файл пропущен: " + file.skip_reason());
         String source = blob(file.blob_sha(), file.size_bytes());
         int lines = source.isEmpty() ? 0 : source.split("\n", -1).length - (source.endsWith("\n") ? 1 : 0);
         if (file.changed_lines().stream().anyMatch(n -> n > lines)) throw GithubException.unavailable();
-        return new PullRequestSource(path, head, file.blob_sha(), file.size_bytes(), file.platform(),
-                source, file.changed_lines());
+        return new PullRequestSource(path, snapshot.head_sha(), file.blob_sha(), file.size_bytes(),
+                file.platform(), source, file.changed_lines(), snapshot.base_sha());
     }
 
     private File file(JsonNode row) {
@@ -111,7 +125,7 @@ final class GithubPrSnapshot {
             if (entry == null) throw GithubException.prChanged();
             blob = sha(entry.path("sha"));
             if (!blob.equals(sha(row.path("sha")))) throw GithubException.prChanged();
-            size = (long) integer(entry, "size");
+            if ("blob".equals(entry.path("type").asText())) size = nonNegativeLong(entry, "size");
         }
         String skip = null;
         Platform platform = null;
@@ -139,7 +153,7 @@ final class GithubPrSnapshot {
             if (tree.containsKey(manifest)) {
                 if (platforms.containsKey(manifest)) return platforms.get(manifest);
                 var entry = tree.get(manifest);
-                int size = integer(entry, "size");
+                long size = nonNegativeLong(entry, "size");
                 if (size > MAX_FILE) throw GithubException.unavailable();
                 try {
                     var json = mapper.readTree(blob(sha(entry.path("sha")), size));
@@ -151,7 +165,7 @@ final class GithubPrSnapshot {
                     }
                     platforms.put(manifest, result);
                     return result;
-                } catch (java.io.IOException exception) { throw GithubException.unavailable(); }
+                } catch (java.io.IOException | IllegalArgumentException exception) { throw GithubException.unavailable(); }
             }
             if (dir.isEmpty()) return Platform.ts_backend;
             String parent = dir.substring(0, dir.length() - 1);
@@ -184,11 +198,13 @@ final class GithubPrSnapshot {
     }
 
     private JsonNode pull(int number) {
-        var pr = client.request("GET", repoPath + "/pulls/" + number, token, null, deadline, true);
+        var pr = client.request("GET", repoPath + "/pulls/" + number, token, null, deadline, GithubException::prNotFound);
         if (!"open".equals(pr.path("state").asText())) throw GithubException.prNotFound();
         return pr;
     }
-    private JsonNode get(String path) { return client.request("GET", path, token, null, deadline); }
+    private JsonNode get(String path) {
+        return client.request("GET", path, token, null, deadline, GithubException::unavailable);
+    }
     private static String sha(JsonNode node) {
         if (!node.isTextual() || !node.asText().matches("[0-9a-f]{40}")) throw GithubException.unavailable();
         return node.asText();
@@ -201,5 +217,11 @@ final class GithubPrSnapshot {
         var value = node.path(key);
         if (!value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 0) throw GithubException.unavailable();
         return value.asInt();
+    }
+    private static long nonNegativeLong(JsonNode node, String key) {
+        var value = node.path(key);
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.asLong() < 0)
+            throw GithubException.unavailable();
+        return value.asLong();
     }
 }
