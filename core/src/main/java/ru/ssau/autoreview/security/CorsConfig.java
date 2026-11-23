@@ -48,6 +48,7 @@ public class CorsConfig {
     public UrlBasedCorsConfigurationSource corsConfigurationSource(
             @Value("${autoreview.security.frontend-origin}") String frontendOrigin) {
         CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setExposedHeaders(List.of(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION));
 
         configuration.setAllowedOrigins(
                 frontendOrigin.isBlank()

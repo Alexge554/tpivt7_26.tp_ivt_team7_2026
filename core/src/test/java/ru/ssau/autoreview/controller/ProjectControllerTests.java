@@ -71,6 +71,7 @@ class ProjectControllerTests {
 
     @MockitoBean private ProjectService projectService;
     @MockitoBean private GithubRepositoryService repositoryService;
+    @MockitoBean private ru.ssau.autoreview.service.AnalysisReportService analysisReports;
     @MockitoBean private ProjectRepository projectRepository;
     @MockitoBean private DependencyHealthService healthService;
     @MockitoBean private UserRepository userRepository;

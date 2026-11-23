@@ -115,6 +115,10 @@ public class Analysis {
     @Column(name = "pr_number", updatable = false)
     private Integer prNumber;
 
+    @Size(max = 512)
+    @Column(name = "pr_title", length = 512, updatable = false)
+    private String prTitle;
+
     @Pattern(regexp = "[0-9a-f]{40}")
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "head_sha", columnDefinition = "char(40)", updatable = false)
