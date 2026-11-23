@@ -27,8 +27,8 @@
 }
 
 .logo-icon {
-  background-color: var(--primary);
-  color: #fff;
+  background-color: var(--primary-solid);
+  color: var(--on-primary);
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 0.85rem;
@@ -59,6 +59,38 @@
   background-color: var(--primary-light);
   color: var(--primary);
   font-weight: 600;
+}
+
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.theme-toggle-sun,
+[data-theme="dark"] .theme-toggle-moon {
+  display: none;
+}
+
+[data-theme="dark"] .theme-toggle-sun {
+  display: block;
 }
 
 /* Выпадающие меню */
@@ -137,11 +169,12 @@
   gap: 8px;
   cursor: pointer;
   font-size: 0.85rem;
+  color: var(--text-dark);
 }
 
 .avatar {
-  background-color: #d1d5db;
-  color: #374151;
+  background-color: var(--avatar-bg);
+  color: var(--badge-neutral-text);
   font-weight: 700;
   font-size: 0.75rem;
   padding: 2px 5px;
@@ -152,6 +185,7 @@
 .mobile-menu-toggle {
   background: none;
   border: 1px solid var(--border-color);
+  color: var(--text-dark);
   padding: 6px 12px;
   border-radius: var(--radius);
   cursor: pointer;
@@ -169,6 +203,7 @@
 .mobile-nav-link {
   background: none;
   border: none;
+  color: var(--text-dark);
   text-align: left;
   padding: 10px;
   font-size: 0.95rem;

@@ -22,6 +22,7 @@ class Header {
     this.mobileMenuBtn = Dom.byId('mobile-menu-btn');
     this.mobileDrawer = Dom.byId('mobile-drawer');
     this.mobNavNew = Dom.byId('mob-nav-new');
+    this.mobUserInfo = Dom.byId('mob-user-info');
     this.mobLogin = Dom.byId('mob-gh-login');
     this.mobLogoutBtn = Dom.byId('mob-logout-btn');
 
@@ -82,6 +83,8 @@ class Header {
     this.guestLoginBtn?.classList.toggle('hidden', loggedIn);
     this.userWrapper?.classList.toggle('hidden', !loggedIn);
     this.projectsWrapper?.classList.toggle('hidden', !loggedIn);
+    this.mobUserInfo?.classList.toggle('hidden', !loggedIn);
+    this.mobLogoutBtn?.classList.toggle('hidden', !loggedIn);
 
     if (loggedIn) {
       if (this.userLogin) this.userLogin.textContent = this.auth.currentUser;
