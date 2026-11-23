@@ -83,6 +83,11 @@
   margin-bottom: 8px;
 }
 
+/* В статической разметке списка фон заголовка задан атрибутом style. */
+[data-theme="dark"] #pr-files-card .file-list-header[style] {
+  background-color: var(--card-bg) !important;
+}
+
 .file-row {
   display: flex;
   justify-content: space-between;
@@ -396,6 +401,11 @@
 .form-alert.error {
   background: var(--critical-bg);
   color: var(--high);
+}
+
+[data-theme="dark"] #pr-files-nothing {
+  background: var(--warning-bg);
+  color: var(--warning);
 }
 
 /* Повтор загрузки проектов/репозиториев/PR и ссылка «Подключить ещё» */
