@@ -145,7 +145,12 @@ class ReportPage extends BasePage {
     if (key === this.loadedKey) return;
     const requestId = ++this.requestId;
 
-    const analysis = await Api.getAnalysis(route.analysisId);
+    let analysis = null;
+    try {
+      analysis = await Api.getAnalysis(route.analysisId);
+    } catch (e) {
+      console.error('Не удалось загрузить отчёт:', e);
+    }
     if (requestId !== this.requestId) return;
 
     this.analysisId = route.analysisId;
@@ -160,7 +165,7 @@ class ReportPage extends BasePage {
     }
 
     const [project, ruleTitles, everything] = await Promise.all([
-      Api.getProject(analysis.project_id),
+      analysis.project ?? Api.getProject(analysis.project_id),
       Api.getRuleTitles(),
       Api.getFindings(analysis.id, { include_suppressed: true, page_size: Infinity })
     ]);
@@ -465,7 +470,11 @@ class ReportPage extends BasePage {
 
   // ---------- «Скачать JSON» — отчёт целиком, без учёта фильтров ----------
   async downloadJson() {
-    const report = await Api.getReportJson(this.analysisId);
-    if (report) Api.downloadFile('report.json', JSON.stringify(report, null, 2));
+    try {
+      const file = await Api.getReportFile(this.analysisId);
+      if (file) Api.downloadFile(file.filename, file.text);
+    } catch (e) {
+      console.error('Не удалось скачать отчёт:', e);
+    }
   }
 }

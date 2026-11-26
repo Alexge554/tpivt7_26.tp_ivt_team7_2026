@@ -237,7 +237,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Анализ в проекте — активен пункт «Проекты» («Меню и навигация»)
     setNavActive(projectsNavBtn);
 
-    const analysis = await Api.getAnalysis(route.analysisId);
+    let analysis = null;
+    try {
+      analysis = await Api.getAnalysis(route.analysisId);
+    } catch (e) {
+      // Ошибка сети или сервера: отчёт ниже повторит запрос и покажет заглушку
+      console.error('Не удалось получить статус анализа:', e);
+    }
     // Пока ждали ответ, пользователь мог уйти на другой адрес
     if (ReportRoute.parse()?.analysisId !== route.analysisId) return;
 

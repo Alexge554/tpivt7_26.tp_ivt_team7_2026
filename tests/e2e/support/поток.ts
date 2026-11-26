@@ -4,7 +4,8 @@ import { NewCheckPage } from '../pages/new-check-page';
 
 /**
  * Выбирает демонстрационный проект/PR и запускает переход к отчёту.
- * Данные PR и отчёта пока статические; это проверка интерфейса, а не анализа кода.
+ * Страница должна быть открыта с ?demo=1: анализ и отчёт берутся из ReportMock.
+ * Это проверка интерфейса, а не анализа кода.
  */
 export async function startAnalysis(app: App, newCheck: NewCheckPage): Promise<void> {
   await newCheck.selectPullRequest('shop-backend', '128');

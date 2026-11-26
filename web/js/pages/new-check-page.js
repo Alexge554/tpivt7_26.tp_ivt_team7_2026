@@ -1155,14 +1155,30 @@ class NewCheckPage extends BasePage {
       this.authModal.open();
     });
 
-    this.startCheckBtn?.addEventListener('click', () => {
-      if (!this.requireLogin()) return;
-      if (!this.canStartAnalysis()) {
-        this.updateLaunchState();
-        return;
+    this.startCheckBtn?.addEventListener('click', () => this.start());
+  }
+
+  // «Запустить проверку»: POST /analyses. Ошибку запуска показываем рядом с кнопкой
+  // (нет файлов Java/TS, нет доступа к репозиторию, PR закрыт или изменился, GitHub недоступен).
+  async start() {
+    if (!this.requireLogin()) return;
+    if (!this.canStartAnalysis()) {
+      this.updateLaunchState();
+      return;
+    }
+    this.startCheckBtn.disabled = true;
+    try {
+      await this.onStartCheck();
+    } catch (e) {
+      console.error('Не удалось запустить проверку:', e);
+      if (this.noFilesHint) {
+        this.noFilesHint.textContent = e.status === 422 && e.code === 'validation_error'
+          ? 'Проверьте выбор проекта, Pull Request и правил'
+          : (e.message || 'Не удалось запустить проверку. Попробуйте ещё раз.');
       }
-      this.onStartCheck();
-    });
+    } finally {
+      this.startCheckBtn.disabled = !this.canStartAnalysis();
+    }
   }
 
   // true — пользователь вошёл; иначе открывает окно входа

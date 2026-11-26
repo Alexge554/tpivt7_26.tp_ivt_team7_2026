@@ -45,7 +45,13 @@ css/
 
 ## Сценарий
 
-`NewCheckPage` → `onStartCheck` → `AnalysisPage.start()` → `onComplete` → `ReportPage.load()` → клик по строке → `DetailPage.open()`.
+`NewCheckPage.start()` → `POST /api/v1/analyses` → адрес `#/analyses/:id` → `AnalysisPage.open()` опрашивает `GET /api/v1/analyses/{id}` раз в 3 секунды → при `completed` `ReportPage.open()` (`/findings`, `/findings/{id}`, `/report.json`) → клик по строке → `DetailPage.open()`.
+
+На странице анализа «Отменить анализ» вызывает `POST /api/v1/analyses/{id}/cancel`, «Запустить снова» после ошибки отправляет новый `POST /analyses` с тем же проектом, PR и правилами. Статус анализа не содержит `settings`, поэтому правила запуска запоминаются в `sessionStorage` вкладки. Если анализ открыт по ссылке, повторный запуск берёт текущие настройки проверки проекта. Ошибки запуска, отмены и опроса показываются текстом из ответа API (`error.message`).
+
+### Демо-режим
+
+С параметром `?demo=1` анализ и отчёт берутся из `ReportMock` (`js/services/report-mock.js`), запросы к API анализа не отправляются. Так интерфейс можно показать без GitHub App, и в этом режиме работают e2e-тесты отчёта. Превью состояний доступны только вместе с ним: `?demo=1&analysis=failed`, `?demo=1&report=large`.
 
 Гость при попытке загрузить файлы или запустить проверку видит `AuthModal`.
 

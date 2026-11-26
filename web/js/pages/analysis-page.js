@@ -1,6 +1,7 @@
 // Page Object: «Анализ» (#/analyses/:id, пока статус queued или running) — панель «Идёт анализ».
 // Вёрстка — макет «02 Анализ» без шкалы шагов и полосы прогресса; поведение — «Описание страниц», раздел 2.
 // Страница сама опрашивает GET /analyses/{id} раз в 3 секунды; при completed app.js показывает отчёт.
+// Ошибка сети при опросе не останавливает страницу: показываем сообщение и повторяем запрос.
 class AnalysisPage extends BasePage {
   static POLL_MS = 3000;
   // Статических правил в MVP (спецификация проверок 1.4); из них вычитаются выключенные в запуске
@@ -33,6 +34,8 @@ class AnalysisPage extends BasePage {
     this.newCheckBtn = this.$('analysis-new-check-btn');
     this.restartBtn = this.$('analysis-restart-btn');
     this.dialog = this.$('cancel-analysis-dialog');
+    this.defaultNotice = this.notice?.textContent ?? '';
+    this.message = null;
 
     this.bindEvents();
   }
@@ -56,9 +59,10 @@ class AnalysisPage extends BasePage {
     this.stop();
     const openId = ++this.openId;
     this.analysis = analysis;
+    this.message = null;
     this.render(analysis);
 
-    const project = await Api.getProject(analysis.project_id);
+    const project = analysis.project ?? await Api.getProject(analysis.project_id);
     if (openId !== this.openId) return;
     this.renderSubtitle(analysis, project);
     this.schedule(openId);
@@ -81,8 +85,19 @@ class AnalysisPage extends BasePage {
   }
 
   async poll(openId) {
-    const analysis = await Api.getAnalysis(this.analysis.id);
+    let analysis;
+    try {
+      analysis = await Api.getAnalysis(this.analysis.id);
+    } catch (e) {
+      if (openId !== this.openId) return;
+      this.showMessage(e.status === 401
+        ? 'Сессия истекла. Войдите снова, чтобы увидеть результат проверки.'
+        : 'Не удалось обновить статус. Повторим через несколько секунд.');
+      if (e.status !== 401) this.schedule(openId);
+      return;
+    }
     if (openId !== this.openId) return;
+    this.message = null;
     this.apply(analysis, openId);
   }
 
@@ -109,7 +124,12 @@ class AnalysisPage extends BasePage {
       if (openId !== this.openId) return;
       this.stop();
       this.dialog.close();
+      this.message = null;
       this.apply(analysis, openId);
+    } catch (e) {
+      if (openId !== this.openId) return;
+      this.dialog.close();
+      this.showMessage(e.message || 'Не удалось отменить анализ. Попробуйте ещё раз.');
     } finally {
       this.cancelBtn.disabled = false;
     }
@@ -118,16 +138,27 @@ class AnalysisPage extends BasePage {
   // «Запустить снова» — тот же проект, Pull Request и правила
   async restart() {
     const a = this.analysis;
+    const openId = this.openId;
     this.restartBtn.disabled = true;
     try {
       await this.onRestart({
         project_id: a.project_id,
         pull_request_number: a.pull_request?.number,
-        settings: a.settings ?? {}
+        settings: await Api.restartSettings(a)
       });
+    } catch (e) {
+      // Например, 422 no_supported_files, 409 app_not_installed или 404 pull_request_not_found
+      if (openId === this.openId) this.showMessage(e.message || 'Не удалось запустить проверку снова.');
     } finally {
       this.restartBtn.disabled = false;
     }
+  }
+
+  // Сообщение под статусом: ошибка опроса, отмены или повторного запуска
+  showMessage(text) {
+    this.message = text;
+    this.notice.textContent = text;
+    this.notice.classList.remove('hidden');
   }
 
   // «Проект shop-backend · PR #128 · статические проверки, 21 правило · запущен 05.10.2026 14:30»
@@ -151,7 +182,10 @@ class AnalysisPage extends BasePage {
 
     this.spinner.classList.toggle('hidden', !active);
     this.cancelBtn.classList.toggle('hidden', !active);
-    this.notice.classList.toggle('hidden', !active);
+    // Под статусом: сообщение об ошибке, причина сбоя анализа или подсказка «Страница обновляется сама»
+    const reason = status === 'failed' ? analysis.error?.message : null;
+    this.notice.textContent = this.message ?? reason ?? this.defaultNotice;
+    this.notice.classList.toggle('hidden', !active && !this.message && !reason);
     this.stage.classList.toggle('hidden', !active);
     this.newCheckBtn.classList.toggle('hidden', status !== 'cancelled');
     this.restartBtn.classList.toggle('hidden', status !== 'failed');
@@ -161,7 +195,7 @@ class AnalysisPage extends BasePage {
       return;
     }
     if (status === 'failed') {
-      this.statusTitle.textContent = 'Анализ не выполнен. Попробуйте запустить снова';
+      this.statusTitle.textContent = reason ? 'Анализ не выполнен' : 'Анализ не выполнен. Попробуйте запустить снова';
       return;
     }
 
