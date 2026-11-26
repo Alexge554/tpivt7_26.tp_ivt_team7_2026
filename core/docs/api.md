@@ -21,6 +21,8 @@
 | `PUT /api/v1/projects/{id}/settings` | Действующая сессия, свой проект, CSRF; полная замена JSON-профиля |
 | `GET /api/v1/projects/{id}/check-settings` | Действующая сессия, свой проект; категории, выбор, настройки запуска, рекомендация |
 | `PUT /api/v1/projects/{id}/check-settings` | Действующая сессия, свой проект, CSRF; сохранение выбора категорий |
+| `POST /api/v1/analyses` | Сессия, CSRF, свой проект; запуск анализа PR, 202 и статус queued. [Контракт](analyses.md) |
+| `POST /api/v1/analyses/{id}/cancel` | Сессия, CSRF, свой анализ; отмена queued/running |
 | `GET /api/v1/analyses/{id}` | Статус, проект, PR и сводка своего анализа |
 | `GET /api/v1/analyses/{id}/findings` | Фильтры, сортировка и страницы замечаний завершённого анализа |
 | `GET /api/v1/findings/{id}` | Карточка замечания с контекстом проверенной версии файла |
@@ -163,7 +165,7 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 используются `status`, `project` и `pull_request`. Для завершённого анализа
 `summary` содержит `files_analyzed`, `files_skipped` (путь и причина),
 `findings_total`, `by_severity`, `by_category`, `rules_disabled`,
-`rules_not_run_llm` и `duration_sec`. Конвейер записывает сводку в
+`rules_not_run_llm`, `rules_not_implemented` и `duration_sec`. [Конвейер](analyses.md) записывает сводку в
 `analyses.summary` и заголовок PR в `analyses.pr_title` (миграция V4).
 Старые записи без заголовка отображаются как `PR #<номер>`.
 
