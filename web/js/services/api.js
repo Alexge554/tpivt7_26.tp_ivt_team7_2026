@@ -14,8 +14,15 @@ const BACKEND_CONFIG = {
   pullRequestsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests`,
   // Предпросмотр файлов выбранного PR: GET /api/v1/projects/{id}/pull-requests/{number}/files
   pullRequestFilesPath: (projectId, number) =>
-    `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests/${encodeURIComponent(number)}/files`
+    `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests/${encodeURIComponent(number)}/files`,
+  // Анализ и отчёт (core/docs/analyses.md, core/docs/api.md)
+  ANALYSES_ENDPOINT: '/api/v1/analyses',
+  analysisPath: (analysisId) => `/api/v1/analyses/${encodeURIComponent(analysisId)}`,
+  findingPath: (findingId) => `/api/v1/findings/${encodeURIComponent(findingId)}`
 };
+
+// Бэкенд отдаёт замечания страницами не больше 100
+const FINDINGS_MAX_PAGE_SIZE = 100;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -320,38 +327,162 @@ const Api = {
     return RulesCatalog.find(rule => rule.id === ruleId) ?? null;
   },
 
-  // 7. Анализ и отчёт — формат «3. API». Пока имитация (ReportMock, report-mock.js) — заменить на
-  // POST /api/v1/analyses, GET /api/v1/analyses/{id}, POST /api/v1/analyses/{id}/cancel, GET /api/v1/analyses/{id}/findings,
-  // GET /api/v1/findings/{id}, GET /api/v1/analyses/{id}/report.json и GET /api/v1/projects/{id},
-  // когда методы появятся в core. null — ответ 404.
+  // 7. Анализ и отчёт: POST /analyses, GET /analyses/{id}, POST /analyses/{id}/cancel,
+  // GET /analyses/{id}/findings, GET /findings/{id}, GET /analyses/{id}/report.json.
+  // null — ответ 404 (анализ чужой, не найден или удалён по сроку).
+  // Демо-режим ?demo=1: те же методы отвечают данными ReportMock (report-mock.js) — для показа
+  // интерфейса и e2e-тестов без GitHub App. Превью ?analysis=failed и ?report=large работают только в нём.
+  analysisDemo() {
+    return typeof ReportMock !== 'undefined'
+      && new URLSearchParams(window.location.search).get('demo') === '1';
+  },
+
   async startAnalysis(body) {
-    return ReportMock.start(body);
+    if (this.analysisDemo()) return ReportMock.start(body);
+    const started = await this.sendJson('POST', BACKEND_CONFIG.ANALYSES_ENDPOINT, body);
+    this.rememberLaunch(started.id, body);
+    return this.withLaunch(started);
   },
 
   async getAnalysis(analysisId) {
-    return ReportMock.getAnalysis(analysisId);
+    if (this.analysisDemo()) return ReportMock.getAnalysis(analysisId);
+    if (!UUID_PATTERN.test(analysisId ?? '')) return null;
+    const analysis = await this.orNull(this.requestJson(BACKEND_CONFIG.analysisPath(analysisId)));
+    return analysis && this.withLaunch(analysis);
   },
 
-  // POST /analyses/{id}/cancel — возвращает анализ с новым статусом
+  // POST /analyses/{id}/cancel — возвращает анализ с текущим статусом; завершённый анализ не меняется
   async cancelAnalysis(analysisId) {
-    return ReportMock.cancel(analysisId);
+    if (this.analysisDemo()) return ReportMock.cancel(analysisId);
+    const analysis = await this.orNull(this.sendJson('POST', `${BACKEND_CONFIG.analysisPath(analysisId)}/cancel`, {}));
+    return analysis && this.withLaunch(analysis);
   },
 
-  // params: severity (массив), category, rule_id, file, include_suppressed, sort, page, page_size
-  async getFindings(analysisId, params) {
-    return ReportMock.getFindings(analysisId, params);
+  // Настройки для «Запустить снова»: из анализа, из запомненного в этой вкладке запуска
+  // или (анализ открыт по ссылке) текущие настройки проверки проекта.
+  async restartSettings(analysis) {
+    if (analysis.settings) return analysis.settings;
+    const saved = this.launchOf(analysis.id);
+    if (saved?.settings) return saved.settings;
+    if (!this.analysisDemo() && UUID_PATTERN.test(analysis.project_id ?? '')) {
+      try {
+        return (await this.getProjectCheckSettings(analysis.project_id)).settings ?? {};
+      } catch (e) {
+        // Без настроек проекта бэкенд включит все статические правила
+      }
+    }
+    return {};
+  },
+
+  // Статус анализа не содержит settings: запоминаем параметры запуска на время сессии вкладки,
+  // чтобы подзаголовок показывал число правил, а повторный запуск брал те же правила.
+  rememberLaunch(analysisId, body) {
+    try {
+      sessionStorage.setItem(`autoreview.launch.${analysisId}`, JSON.stringify({
+        project_id: body?.project_id ?? null,
+        pull_request_number: body?.pull_request_number ?? null,
+        settings: body?.settings ?? {}
+      }));
+    } catch (e) {
+      // Хранилище может быть недоступно (приватный режим) — повторный запуск возьмёт настройки проекта
+    }
+  },
+
+  launchOf(analysisId) {
+    try {
+      return JSON.parse(sessionStorage.getItem(`autoreview.launch.${analysisId}`) ?? 'null');
+    } catch (e) {
+      return null;
+    }
+  },
+
+  withLaunch(analysis) {
+    if (!analysis || analysis.settings) return analysis;
+    const saved = this.launchOf(analysis.id);
+    return saved?.settings ? { ...analysis, settings: saved.settings } : analysis;
+  },
+
+  async orNull(request) {
+    try {
+      return await request;
+    } catch (e) {
+      if (e.status === 404) return null;
+      throw e;
+    }
+  },
+
+  // params: severity (массив), category, rule_id, file, include_suppressed, sort, page, page_size.
+  // page_size больше 100 (например, Infinity для сводки) — все замечания, по 100 за запрос.
+  async getFindings(analysisId, params = {}) {
+    if (this.analysisDemo()) return ReportMock.getFindings(analysisId, params);
+    const pageSize = params.page_size ?? 50;
+    if (pageSize > FINDINGS_MAX_PAGE_SIZE) {
+      const items = [];
+      let total = 0;
+      for (let page = 1; page <= 1000; page++) {
+        const chunk = await this.getFindings(analysisId, { ...params, page, page_size: FINDINGS_MAX_PAGE_SIZE });
+        if (!chunk) return null;
+        items.push(...chunk.items);
+        total = chunk.total;
+        if (chunk.items.length === 0 || items.length >= total) break;
+      }
+      return { items, total, page: 1, page_size: items.length };
+    }
+
+    const query = new URLSearchParams();
+    (params.severity ?? []).forEach(level => query.append('severity', level));
+    if (params.category) query.set('category', params.category);
+    if (params.rule_id) query.set('rule_id', params.rule_id);
+    if (params.file) query.set('file', params.file);
+    query.set('include_suppressed', String(Boolean(params.include_suppressed)));
+    if (params.sort) query.set('sort', params.sort);
+    query.set('page', String(params.page ?? 1));
+    query.set('page_size', String(pageSize));
+    return this.orNull(this.requestJson(`${BACKEND_CONFIG.analysisPath(analysisId)}/findings?${query}`));
   },
 
   async getFinding(findingId) {
-    return ReportMock.getFinding(findingId);
+    if (this.analysisDemo()) return ReportMock.getFinding(findingId);
+    return this.orNull(this.requestJson(BACKEND_CONFIG.findingPath(findingId)));
   },
 
-  async getReportJson(analysisId) {
-    return ReportMock.getReport(analysisId);
+  // «Скачать JSON»: { filename, text } или null. Имя файла — из Content-Disposition бэкенда
+  // (report-<проект>-pr<номер>-<дата>.json); в демо-режиме — report.json.
+  async getReportFile(analysisId) {
+    if (this.analysisDemo()) {
+      const report = ReportMock.getReport(analysisId);
+      return report ? { filename: 'report.json', text: JSON.stringify(report, null, 2) } : null;
+    }
+    const path = `${BACKEND_CONFIG.analysisPath(analysisId)}/report.json`;
+    const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { 'Accept': 'application/json' }
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) await this.readJson(response, `GET ${path}`);
+    return { filename: this.attachmentName(response) ?? 'report.json', text: await response.text() };
+  },
+
+  attachmentName(response) {
+    const header = response.headers.get('Content-Disposition') ?? '';
+    const encoded = header.match(/filename\*=UTF-8''([^;]+)/i);
+    if (encoded) {
+      try { return decodeURIComponent(encoded[1]); } catch (e) { /* ниже — обычное имя */ }
+    }
+    return header.match(/filename="([^"]+)"/i)?.[1] ?? null;
   },
 
   async getProject(projectId) {
-    return this.projectsById?.get(projectId) ?? ReportMock.getProject(projectId);
+    if (this.analysisDemo()) return this.projectsById?.get(projectId) ?? ReportMock.getProject(projectId);
+    if (!this.projectsById?.has(projectId)) {
+      try {
+        await this.getProjects();
+      } catch (e) {
+        return null;
+      }
+    }
+    return this.projectsById?.get(projectId) ?? null;
   },
 
   // Названия правил для отчёта: из каталога (GET /rules) с запасным списком спецификации
