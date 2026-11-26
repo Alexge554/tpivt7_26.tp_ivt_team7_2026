@@ -61,6 +61,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ProjectSettingsControllerTests {
 
+    @MockitoBean
+    private ru.ssau.autoreview.service.AnalysisReportService analysisReports;
+
     private static final UUID CURRENT_USER_ID = UUID.fromString("3fbe8a41-5267-4d26-9afd-095efc376e70");
     private static final UUID PROJECT_ID = UUID.fromString("7b8971f1-3323-4e4b-9118-2e00b8c71d62");
     private static final String SESSION_TOKEN = "b".repeat(64);
