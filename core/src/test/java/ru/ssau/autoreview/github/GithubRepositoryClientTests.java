@@ -46,8 +46,11 @@ class GithubRepositoryClientTests {
             }
             Reply reply = replies.getOrDefault(target, new Reply(404, "{}"));
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(reply.status(), bytes.length);
-            exchange.getResponseBody().write(bytes);
+            if (reply.status() == 204) exchange.sendResponseHeaders(204, -1);
+            else {
+                exchange.sendResponseHeaders(reply.status(), bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
             exchange.close();
         });
         server.start();
@@ -80,7 +83,14 @@ class GithubRepositoryClientTests {
         return Map.of("full_name", fullName, "private", isPrivate, "owner", Map.of("id", ownerId, "login", fullName.split("/")[0]));
     }
 
+    /** Пользователь — участник репозитория: GitHub подтверждает collaborator (204) и отдаёт его право. */
     private void permission(String fullName, String permission, long userId) {
+        reply("/repos/" + fullName + "/collaborators/" + LOGIN, 204, "");
+        onlyPermission(fullName, permission, userId);
+    }
+
+    /** Только право без участия: так GitHub отвечает постороннему пользователю для публичного репозитория. */
+    private void onlyPermission(String fullName, String permission, long userId) {
         reply("/repos/" + fullName + "/collaborators/" + LOGIN + "/permission", 200,
                 "{\"permission\":\"" + permission + "\",\"user\":{\"id\":" + userId + "}}");
     }
@@ -172,5 +182,55 @@ class GithubRepositoryClientTests {
         assertEquals("app_not_installed",
                 assertThrows(GithubException.class, () -> client.verify("../etc/passwd", LOGIN, USER_ID)).code());
         assertTrue(requests.isEmpty(), "некорректное имя не уходит в GitHub");
+    }
+
+    @Test
+    void foreignPublicRepositoryIsHiddenWithoutParticipation() throws Exception {
+        repositories(repo("stranger/pet-project", false, 7), repo("zeta/own-public", false, USER_ID));
+        onlyPermission("stranger/pet-project", "read", USER_ID); // GitHub даёт read всем для публичного репозитория
+
+        var result = client.available(LOGIN, USER_ID);
+
+        assertEquals(List.of("zeta/own-public"), result.items().stream().map(item -> item.fullName()).toList());
+        assertTrue(requests.stream().noneMatch(request -> request.contains("stranger/pet-project/collaborators/developer/permission")),
+                "без подтверждённого участия право read не проверяется и не учитывается");
+    }
+
+    @Test
+    void sharedTeamRepositoryIsVisibleToEveryParticipant() throws Exception {
+        repositories(repo("team7/autoreview", true, 1), repo("team7/site", false, 1));
+        permission("team7/autoreview", "write", USER_ID);
+        permission("team7/site", "read", USER_ID);
+
+        assertEquals(List.of("team7/autoreview", "team7/site"),
+                client.available(LOGIN, USER_ID).items().stream().map(item -> item.fullName()).toList());
+    }
+
+    @Test
+    void verifyRejectsForeignPublicRepositoryByDirectName() throws Exception {
+        reply("/repos/stranger/pet-project/installation", 200, "{\"id\":7,\"suspended_at\":null}");
+        reply("/repos/stranger/pet-project", 200, mapper.writeValueAsString(repo("stranger/pet-project", false, 7)));
+        onlyPermission("stranger/pet-project", "read", USER_ID);
+
+        assertEquals("app_not_installed", assertThrows(GithubException.class,
+                () -> client.verify("stranger/pet-project", LOGIN, USER_ID)).code());
+    }
+
+    @Test
+    void participationCheckFailureIsDistinguishableFromNoAccess() throws Exception {
+        repositories(repo("acme/repo", true, 1));
+        reply("/repos/acme/repo/collaborators/" + LOGIN, 500, "{}");
+        var listError = assertThrows(GithubException.class, () -> client.available(LOGIN, USER_ID));
+        assertEquals(502, listError.status());
+        assertEquals("github_unavailable", listError.code());
+
+        reply("/repos/acme/repo/installation", 200, "{\"id\":7,\"suspended_at\":null}");
+        reply("/repos/acme/repo", 200, mapper.writeValueAsString(repo("acme/repo", true, 1)));
+        assertEquals("github_unavailable", assertThrows(GithubException.class,
+                () -> client.verify("acme/repo", LOGIN, USER_ID)).code());
+
+        reply("/repos/acme/repo/collaborators/" + LOGIN, 404, "{}");
+        assertEquals("app_not_installed", assertThrows(GithubException.class,
+                () -> client.verify("acme/repo", LOGIN, USER_ID)).code());
     }
 }

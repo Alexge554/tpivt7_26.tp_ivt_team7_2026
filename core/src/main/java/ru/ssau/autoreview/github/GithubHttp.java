@@ -46,7 +46,31 @@ public class GithubHttp {
         return request("POST", path, token, mapper.valueToTree(body), deadline);
     }
 
+    /**
+     * Проверка без тела ответа: 204 — {@code true}, 404 — {@code false}. Любой другой ответ, таймаут или
+     * сетевая ошибка — {@code github_unavailable}, чтобы сбой GitHub не выглядел как отсутствие доступа.
+     */
+    public boolean exists(String path, String token, long deadline) {
+        int status = send("GET", path, token, null, deadline).statusCode();
+        if (status == 204) return true;
+        if (status == 404) return false;
+        throw GithubException.unavailable();
+    }
+
     private JsonNode request(String method, String path, String token, JsonNode body, long deadline) {
+        HttpResponse<byte[]> response = send(method, path, token, body, deadline);
+        if (response.statusCode() == 404) throw GithubException.repositoryUnavailable();
+        if (response.statusCode() != 200 && response.statusCode() != 201) throw GithubException.unavailable();
+        try {
+            JsonNode parsed = mapper.readTree(response.body());
+            if (parsed == null) throw GithubException.unavailable();
+            return parsed;
+        } catch (IOException exception) {
+            throw GithubException.unavailable();
+        }
+    }
+
+    private HttpResponse<byte[]> send(String method, String path, String token, JsonNode body, long deadline) {
         long remaining = deadline - System.nanoTime();
         if (remaining <= 0) throw GithubException.unavailable();
         Duration timeout = Duration.ofNanos(Math.min(remaining, properties.requestTimeout().toNanos()));
@@ -63,12 +87,8 @@ public class GithubHttp {
                     .method(method, HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body)));
             pending = http.sendAsync(builder.build(), info -> new LimitedResponseBody(MAX_RESPONSE_BYTES));
             HttpResponse<byte[]> response = pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
-            if (response.statusCode() == 404) throw GithubException.repositoryUnavailable();
-            if (response.statusCode() != 200 && response.statusCode() != 201) throw GithubException.unavailable();
             if (System.nanoTime() > deadline) throw GithubException.unavailable();
-            JsonNode parsed = mapper.readTree(response.body());
-            if (parsed == null) throw GithubException.unavailable();
-            return parsed;
+            return response;
         } catch (InterruptedException exception) {
             if (pending != null) pending.cancel(true);
             Thread.currentThread().interrupt();

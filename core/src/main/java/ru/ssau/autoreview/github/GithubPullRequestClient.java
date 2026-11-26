@@ -37,6 +37,7 @@ public class GithubPullRequestClient {
     private final ObjectMapper mapper;
     private final HttpClient http;
     private final PrSnapshotCache snapshots = new PrSnapshotCache();
+    private final RepositoryAccessRule accessRule;
 
     public GithubPullRequestClient(GithubProperties properties,
             GithubAppAuthentication authentication, ObjectMapper mapper) {
@@ -45,6 +46,7 @@ public class GithubPullRequestClient {
         this.mapper = mapper;
         this.http = HttpClient.newBuilder().connectTimeout(properties.requestTimeout())
                 .followRedirects(HttpClient.Redirect.NEVER).build();
+        this.accessRule = new RepositoryAccessRule(new GithubHttp(properties, mapper));
     }
 
     public PullRequestList list(RepositoryAccess access, String query) {
@@ -122,21 +124,14 @@ public class GithubPullRequestClient {
         return token;
     }
 
+    /**
+     * Актуальный доступ проверяется при каждом чтении списка PR, файлов и исходников по правилу
+     * {@link RepositoryAccessRule}: после отзыва доступа данные недоступны и через ранее созданный проект.
+     */
     private void verifyRepositoryAccess(RepositoryAccess access, String repoPath, String token, long deadline) {
         JsonNode repo = request("GET", repoPath, token, null, deadline);
         if (!repo.path("private").isBoolean()) throw GithubException.unavailable();
-        if (!repo.path("private").booleanValue()) return;
-        if (access.login() == null || !access.login().matches("[A-Za-z0-9-]+")) {
-            throw GithubException.repositoryUnavailable();
-        }
-        JsonNode permission = request("GET", repoPath + "/collaborators/" + access.login()
-                + "/permission", token, null, deadline);
-        if (!Set.of("read", "write", "admin", "triage", "maintain").contains(permission.path("permission").asText())
-                || !permission.path("user").path("id").isIntegralNumber()
-                || !permission.path("user").path("id").canConvertToLong()
-                || permission.path("user").path("id").asLong() != access.githubId()) {
-            throw GithubException.repositoryUnavailable();
-        }
+        accessRule.require(repo, access.repoFullName(), access.login(), access.githubId(), token, deadline);
     }
 
     private PullRequestItem item(JsonNode pull) {
