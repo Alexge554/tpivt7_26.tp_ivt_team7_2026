@@ -9,9 +9,11 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import ru.ssau.autoreview.entity.AnalysisFile;
@@ -23,6 +25,47 @@ public class AnalysisSourceStorage {
 
     public AnalysisSourceStorage(@Value("${autoreview.analysis.source-directory:}") String directory) {
         root = directory.isBlank() ? null : Path.of(directory).toAbsolutePath().normalize();
+    }
+
+    /** Ключ файла в хранилище (null, если каталог не настроен) и SHA-256 содержимого. */
+    public record Stored(String storageKey, String sha256, long sizeBytes) {}
+
+    /**
+     * Сохраняет исходник проверенного файла отдельно от БД. Ключ {@code <analysis_id>/<sha256>} не зависит
+     * от пути в репозитории, поэтому путь из PR не может выйти за пределы каталога. Без каталога
+     * ({@code ANALYSIS_SOURCE_DIRECTORY}) исходник не сохраняется, и карточка замечания показывается без кода.
+     */
+    public Stored write(UUID analysisId, String source) {
+        byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("Файл больше 1 МБ");
+        String sha = sha256(bytes);
+        if (root == null) return new Stored(null, sha, bytes.length);
+        String key = analysisId + "/" + sha;
+        Path target = root.resolve(key).normalize();
+        if (!target.startsWith(root)) throw new IllegalStateException("Некорректный ключ хранилища");
+        try {
+            Files.createDirectories(target.getParent());
+            if (!Files.exists(target)) {
+                Path temporary = Files.createTempFile(target.getParent(), "source-", ".tmp");
+                try {
+                    Files.write(temporary, bytes);
+                    Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } finally {
+                    Files.deleteIfExists(temporary);
+                }
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Could not store the analyzed source snapshot", exception);
+        }
+        return new Stored(key, sha, bytes.length);
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     public String read(AnalysisFile file) {

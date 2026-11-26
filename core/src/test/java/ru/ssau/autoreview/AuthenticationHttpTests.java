@@ -93,6 +93,9 @@ class AuthenticationHttpTests {
     @MockitoBean private FindingRepository findings;
     @MockitoBean private FeedbackRepository feedback;
     @MockitoBean private AnalysisSourceStorage analysisSourceStorage;
+    @MockitoBean private ru.ssau.autoreview.service.AnalysisLaunchService analysisLaunches;
+    @MockitoBean private ru.ssau.autoreview.service.AnalysisStore analysisStore;
+    @MockitoBean private ru.ssau.autoreview.service.AnalysisWorker analysisWorker;
 
     private User user;
 
@@ -712,6 +715,100 @@ class AuthenticationHttpTests {
                 "/%2fexample.com", "/\r\nLocation: https://example.com")) {
             assertEquals("/", ru.ssau.autoreview.security.LoginReturnToFilter.internalPath(address));
         }
+    }
+
+    private ru.ssau.autoreview.dto.analysis.AnalysisReport.Status queuedStatus(UUID id) {
+        return new ru.ssau.autoreview.dto.analysis.AnalysisReport.Status(id, USER_ID, null, null,
+                AnalysisSource.web, AnalysisStatus.queued, List.of(ru.ssau.autoreview.entity.enums.CheckType.STATIC),
+                new ru.ssau.autoreview.dto.analysis.AnalysisReport.Progress(null, 3, 0),
+                Instant.parse("2026-11-26T10:00:00Z"), null, null, null, true, null);
+    }
+
+    @Test
+    void analysisLaunchRequiresLoginAndCsrf() throws Exception {
+        String body = "{\"project_id\":\"" + USER_ID + "\",\"pull_request_number\":7}";
+        CsrfRequest csrf = csrf();
+        mvc.perform(post("/api/v1/analyses").cookie(csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("auth_required"));
+        activeSession();
+        mvc.perform(post("/api/v1/analyses").cookie(sessionCookie()).contentType("application/json").content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/analyses/" + USER_ID + "/cancel").cookie(sessionCookie()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(analysisLaunches);
+    }
+
+    @Test
+    void analysisLaunchReturnsAcceptedStatusWithLocation() throws Exception {
+        activeSession();
+        CsrfRequest csrf = csrf();
+        UUID id = UUID.fromString("c1d2e3f4-0000-4000-8000-000000000009");
+        when(analysisLaunches.start(eq(USER_ID), any())).thenReturn(queuedStatus(id));
+
+        mvc.perform(post("/api/v1/analyses").cookie(sessionCookie(), csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType("application/json")
+                        .content("{\"project_id\":\"" + USER_ID + "\",\"pull_request_number\":7,"
+                                + "\"settings\":{\"rules\":{\"SEC-005\":{\"enabled\":false}}}}"))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string("Location", "/api/v1/analyses/" + id))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.status").value("queued"))
+                .andExpect(jsonPath("$.progress.files_total").value(3));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(JsonNode.class);
+        verify(analysisLaunches).start(eq(USER_ID), captor.capture());
+        assertFalse(captor.getValue().path("settings").path("rules").path("SEC-005").path("enabled").asBoolean(true));
+    }
+
+    @Test
+    void analysisLaunchErrorsUseApiFormat() throws Exception {
+        activeSession();
+        CsrfRequest csrf = csrf();
+        when(analysisLaunches.start(eq(USER_ID), any())).thenThrow(ru.ssau.autoreview.service.AnalysisLaunchException.invalid(
+                List.of(ru.ssau.autoreview.service.AnalysisLaunchException.field("pull_request_number", "required", "Выберите Pull Request"))));
+        mvc.perform(post("/api/v1/analyses").cookie(sessionCookie(), csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("validation_error"))
+                .andExpect(jsonPath("$.error.details.fields[0].path").value("pull_request_number"));
+
+        when(analysisLaunches.start(eq(USER_ID), any())).thenThrow(ru.ssau.autoreview.service.AnalysisLaunchException.noSupportedFiles());
+        mvc.perform(post("/api/v1/analyses").cookie(sessionCookie(), csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("no_supported_files"));
+
+        when(analysisLaunches.start(eq(USER_ID), any())).thenThrow(ru.ssau.autoreview.github.GithubException.prTooLarge());
+        mvc.perform(post("/api/v1/analyses").cookie(sessionCookie(), csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error.code").value("pr_too_large"));
+
+        mvc.perform(post("/api/v1/analyses").cookie(sessionCookie(), csrf.cookie()).header(csrf.headerName(), csrf.token())
+                        .contentType("application/json").content("{\"project_id\":"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void analysisCancelReturnsCurrentStatusAndHidesForeignAnalysis() throws Exception {
+        activeSession();
+        CsrfRequest csrf = csrf();
+        UUID id = UUID.fromString("c1d2e3f4-0000-4000-8000-000000000009");
+        when(analysisLaunches.cancel(id, USER_ID)).thenReturn(queuedStatus(id));
+        mvc.perform(post("/api/v1/analyses/" + id + "/cancel").cookie(sessionCookie(), csrf.cookie())
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()));
+
+        UUID foreign = UUID.fromString("c1d2e3f4-0000-4000-8000-000000000010");
+        when(analysisLaunches.cancel(foreign, USER_ID)).thenThrow(new jakarta.persistence.EntityNotFoundException());
+        mvc.perform(post("/api/v1/analyses/" + foreign + "/cancel").cookie(sessionCookie(), csrf.cookie())
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
     }
 
     private Cookie sessionCookie() {
