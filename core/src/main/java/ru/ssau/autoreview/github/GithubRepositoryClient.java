@@ -14,7 +14,8 @@ import ru.ssau.autoreview.dto.github.RepositoryItem;
 import ru.ssau.autoreview.dto.github.RepositoryList;
 
 /**
- * Репозитории, к которым подключён GitHub App авторевьюера и к которым у пользователя есть доступ.
+ * Репозитории, к которым подключён GitHub App авторевьюера и которыми пользователь владеет или в которых
+ * участвует (правило {@link RepositoryAccessRule}).
  * Используется списком «Репозиторий GitHub» в форме нового проекта и проверкой при создании проекта.
  */
 @Component
@@ -26,14 +27,15 @@ public class GithubRepositoryClient {
     private static final Pattern REPO = Pattern.compile("[A-Za-z0-9-]+/[A-Za-z0-9._-]+");
     private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9-]+");
     private static final Pattern APP_URL = Pattern.compile("https://github\\.com/apps/[A-Za-z0-9-]+");
-    private static final Set<String> PERMISSIONS = Set.of("read", "triage", "write", "maintain", "admin");
 
     private final GithubHttp http;
     private final GithubAppAuthentication authentication;
+    private final RepositoryAccessRule access;
 
     public GithubRepositoryClient(GithubHttp http, GithubAppAuthentication authentication) {
         this.http = http;
         this.authentication = authentication;
+        this.access = new RepositoryAccessRule(http);
     }
 
     /** {@code GET /github/repositories}: все установки App → их репозитории → фильтр по доступу пользователя. */
@@ -77,9 +79,7 @@ public class GithubRepositoryClient {
         String token = installationToken(id, repoFullName.split("/", 2)[1], jwt, deadline);
         JsonNode repo = http.get(repoPath, token, deadline);
         RepositoryItem item = item(repo);
-        if (!hasAccess(repo, item.fullName(), login, githubId, token, deadline)) {
-            throw GithubException.repositoryUnavailable();
-        }
+        access.require(repo, item.fullName(), login, githubId, token, deadline);
         return item;
     }
 
@@ -92,27 +92,11 @@ public class GithubRepositoryClient {
             for (JsonNode repo : repositories) {
                 RepositoryItem item = item(repo);
                 if (!seen.add(item.fullName().toLowerCase(Locale.ROOT))) continue;
-                if (hasAccess(repo, item.fullName(), login, githubId, token, deadline)) items.add(item);
+                if (access.allows(repo, item.fullName(), login, githubId, token, deadline)) items.add(item);
                 if (items.size() >= LIMIT) return;
             }
             if (repositories.size() < 100) return;
         }
-    }
-
-    /** Владелец репозитория — сам пользователь, либо GitHub подтверждает его право на чтение. */
-    private boolean hasAccess(JsonNode repo, String fullName, String login, long githubId, String token, long deadline) {
-        JsonNode ownerId = repo.path("owner").path("id");
-        if (ownerId.isIntegralNumber() && ownerId.canConvertToLong() && ownerId.asLong() == githubId) return true;
-        JsonNode permission;
-        try {
-            permission = http.get("/repos/" + fullName + "/collaborators/" + login + "/permission", token, deadline);
-        } catch (GithubException exception) {
-            if ("app_not_installed".equals(exception.code())) return false; // 404: пользователя нет в репозитории
-            throw exception;
-        }
-        JsonNode userId = permission.path("user").path("id");
-        return PERMISSIONS.contains(permission.path("permission").asText())
-                && userId.isIntegralNumber() && userId.canConvertToLong() && userId.asLong() == githubId;
     }
 
     private String installationToken(long installationId, String repositoryName, String jwt, long deadline) {
