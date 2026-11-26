@@ -239,6 +239,7 @@ class GithubPullRequestClientTests {
             }
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             try {
+                if (reply.status() == 204) { exchange.sendResponseHeaders(204, -1); return; }
                 exchange.sendResponseHeaders(reply.status(), bytes.length);
                 if (reply.slow()) {
                     exchange.getResponseBody().write(bytes, 0, 1);
@@ -252,7 +253,8 @@ class GithubPullRequestClientTests {
         server.start();
         reply("/repos/acme/repo/installation", 200, "{\"id\":55,\"suspended_at\":null}");
         reply("/app/installations/55/access_tokens", 201, "{\"token\":\"installation-secret\"}");
-        reply("/repos/acme/repo", 200, "{\"private\":false}");
+        // По умолчанию пользователь — владелец публичного репозитория: доступ подтверждается без лишних запросов.
+        reply("/repos/acme/repo", 200, "{\"private\":false,\"owner\":{\"id\":42}}");
         reply(page(1), 200, "[]");
         client = client(Duration.ofSeconds(1));
     }
@@ -316,6 +318,7 @@ class GithubPullRequestClientTests {
     @Test
     void privateRepositoryRequiresMatchingGithubAccount() {
         reply("/repos/acme/repo", 200, "{\"private\":true}");
+        reply(COLLABORATOR, 204, "");
         reply("/repos/acme/repo/collaborators/developer/permission", 200,
                 "{\"permission\":\"read\",\"user\":{\"id\":42}}");
         assertEquals(0, client.list(ACCESS, "").total());
@@ -369,5 +372,64 @@ class GithubPullRequestClientTests {
         return Map.of("number", number, "title", title, "draft", draft, "state", state,
                 "head", Map.of("ref", "feature/test"), "base", Map.of("ref", "main"),
                 "user", Map.of("login", "developer"), "updated_at", updated);
+    }
+
+    private static final String COLLABORATOR = "/repos/acme/repo/collaborators/developer";
+
+    private void teamMember() {
+        reply("/repos/acme/repo", 200, "{\"private\":true,\"owner\":{\"id\":7}}");
+        reply(COLLABORATOR, 204, "");
+        reply(COLLABORATOR + "/permission", 200, "{\"permission\":\"write\",\"user\":{\"id\":42}}");
+    }
+
+    @Test
+    void foreignPublicRepositoryDoesNotLeakPullRequestsFilesOrSources() throws Exception {
+        snapshot("class Main {}\n");
+        reply("/repos/acme/repo", 200, "{\"private\":false,\"owner\":{\"id\":7}}");
+        // Для публичного репозитория GitHub отдаёт read любому пользователю, но участником он не является.
+        reply(COLLABORATOR + "/permission", 200, "{\"permission\":\"read\",\"user\":{\"id\":42}}");
+        requests.clear();
+        assertEquals("app_not_installed", assertThrows(GithubException.class, () -> client.list(ACCESS, "")).code());
+        assertEquals("app_not_installed", assertThrows(GithubException.class, () -> client.files(ACCESS, 7)).code());
+        assertEquals("app_not_installed", assertThrows(GithubException.class,
+                () -> client.source(ACCESS, 7, HEAD, "src/Main.java")).code());
+        assertTrue(requests.stream().noneMatch(r -> r.contains("/pulls") || r.contains("/git/")),
+                "данные репозитория не запрашиваются без доступа");
+    }
+
+    @Test
+    void teamMemberReadsSharedPrivateRepository() throws Exception {
+        snapshot("class Main {}\n");
+        teamMember();
+        assertEquals(1, client.files(ACCESS, 7).totals().to_check());
+        assertEquals(0, client.list(ACCESS, "").total());
+    }
+
+    @Test
+    void revokedAccessOrRemovedAppBlocksPreviouslyCreatedSnapshot() throws Exception {
+        snapshot("class Main {}\n");
+        teamMember();
+        var preview = client.files(ACCESS, 7);
+
+        reply(COLLABORATOR, 404, "{}"); // пользователя убрали из репозитория
+        assertEquals("app_not_installed", assertThrows(GithubException.class,
+                () -> client.source(ACCESS, 7, HEAD, "src/Main.java", preview.snapshot_id())).code());
+        assertEquals("app_not_installed", assertThrows(GithubException.class, () -> client.list(ACCESS, "")).code());
+
+        teamMember();
+        reply("/repos/acme/repo/installation", 404, "{}"); // GitHub App удалили из репозитория
+        assertEquals("app_not_installed", assertThrows(GithubException.class,
+                () -> client.source(ACCESS, 7, HEAD, "src/Main.java", preview.snapshot_id())).code());
+    }
+
+    @Test
+    void githubFailureDuringAccessCheckIsBadGatewayAndReturnsNoData() {
+        reply("/repos/acme/repo", 200, "{\"private\":true,\"owner\":{\"id\":7}}");
+        reply(COLLABORATOR, 503, "{}");
+        requests.clear();
+        var error = assertThrows(GithubException.class, () -> client.list(ACCESS, ""));
+        assertEquals(502, error.status());
+        assertEquals("github_unavailable", error.code());
+        assertFalse(requests.contains("GET " + page(1)));
     }
 }
