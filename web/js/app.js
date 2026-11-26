@@ -163,7 +163,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (target?.page && !isRulesPage(target.page) && target.page !== 'newCheck') {
       setNavActive(null);
       router.show(target.page);
-      if (target.issueIndex !== undefined) detailPage.open(detailPage.issues, target.issueIndex);
+      if (target.issueIndex !== undefined) detailPage.showIssue(target.issueIndex);
     } else {
       setNavActive(navNewCheckBtn);
       router.show('newCheck');
@@ -227,9 +227,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const projectsNavBtn = document.getElementById('projects-dropdown-btn');
   const isAnalysisPage = (name) => name === 'analysis' || name === 'report';
 
-  const showReport = async (route) => {
+  const showReport = async (route, analysis, error) => {
     router.show('report');
-    await reportPage.open(route);
+    await reportPage.open(route, analysis, error);
   };
 
   const showAnalysisRoute = async (route) => {
@@ -237,23 +237,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Анализ в проекте — активен пункт «Проекты» («Меню и навигация»)
     setNavActive(projectsNavBtn);
 
-    let analysis = null;
+    let analysis;
     try {
       analysis = await Api.getAnalysis(route.analysisId);
-    } catch (e) {
-      // Ошибка сети или сервера: отчёт ниже повторит запрос и покажет заглушку
-      console.error('Не удалось получить статус анализа:', e);
+    } catch (error) {
+      if (ReportRoute.parse()?.analysisId === route.analysisId) await showReport(route, null, error);
+      return;
     }
     // Пока ждали ответ, пользователь мог уйти на другой адрес
     if (ReportRoute.parse()?.analysisId !== route.analysisId) return;
 
-    if (analysis && (analysis.status !== 'completed')) {
+    if (analysis && analysis.status !== 'completed') {
       router.show('analysis');
       await analysisPage.open(analysis);
       return;
     }
     // completed — отчёт; анализа нет — отчёт покажет «Анализ не найден или удалён»
-    await showReport(route);
+    await showReport(route, analysis);
   };
 
   // Анализ завершился — на том же адресе без перезагрузки показываем отчёт
@@ -261,11 +261,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const route = ReportRoute.parse();
     if (route?.analysisId !== analysis.id) return;
     reportPage.invalidate();
-    showReport(route);
+    showReport(route, analysis);
   };
   analysisPage.onNotFound = () => {
     const route = ReportRoute.parse();
-    if (route) showReport(route);
+    if (route) showReport(route, null);
   };
 
   const leaveAnalysis = () => {
