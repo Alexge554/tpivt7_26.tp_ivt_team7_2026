@@ -309,7 +309,7 @@ class NewCheckPage extends BasePage {
       const author = pr.author || 'ghost';
       const draft = pr.state === 'draft' ? ' · draft' : '';
       options.push(
-        `<option value="${pr.number}">#${pr.number} ${Dom.escapeHtml(pr.title)}${draft}` +
+        `<option value="${Dom.escapeHtml(pr.number)}">#${Dom.escapeHtml(pr.number)} ${Dom.escapeHtml(pr.title)}${draft}` +
         ` · ${Dom.escapeHtml(pr.head_ref)} → ${Dom.escapeHtml(pr.base_ref)} · ${Dom.escapeHtml(author)}</option>`
       );
     });
@@ -403,8 +403,9 @@ class NewCheckPage extends BasePage {
     if (!this.repositories) return;
 
     const { items, installUrl } = this.repositories;
-    if (installUrl) {
-      this.githubInstallLink.href = installUrl;
+    const safeInstallUrl = Dom.safeUrl(installUrl);
+    if (safeInstallUrl) {
+      this.githubInstallLink.href = safeInstallUrl;
       this.githubInstallLink.classList.remove('hidden');
     } else {
       this.githubInstallLink.classList.add('hidden');
@@ -477,8 +478,11 @@ class NewCheckPage extends BasePage {
       this.showNewProjectAlert(this.createProjectErrorMessage(err));
 
       if (err?.code === 'app_not_installed' && this.repositories?.installUrl) {
-        this.githubInstallLink.href = this.repositories.installUrl;
-        this.githubInstallLink.classList.remove('hidden');
+        const safeInstallUrl = Dom.safeUrl(this.repositories.installUrl);
+        if (safeInstallUrl) {
+          this.githubInstallLink.href = safeInstallUrl;
+          this.githubInstallLink.classList.remove('hidden');
+        }
       }
 
       const field = Array.isArray(err?.details?.fields) ? err.details.fields[0]?.path : null;
@@ -664,7 +668,7 @@ class NewCheckPage extends BasePage {
     const changed = data.totals?.changed ?? files.length;
     const toCheck = data.totals?.to_check ?? files.filter(file => !file.skip_reason).length;
     this.prFilesSummary.innerHTML =
-      `<strong>Изменено ${changed} ${Format.plural(changed, 'файл', 'файла', 'файлов')}</strong> · будет проверено ${toCheck}`;
+      `<strong>Изменено ${Dom.escapeHtml(changed)} ${Format.plural(changed, 'файл', 'файла', 'файлов')}</strong> · будет проверено ${Dom.escapeHtml(toCheck)}`;
 
     // Причины пропуска считаем по самим файлам: так текст совпадает со строками списка
     const counts = {};
@@ -833,7 +837,7 @@ class NewCheckPage extends BasePage {
       const row = document.createElement('div');
       row.className = `file-row ${isTooLarge ? 'warning-row' : ''}`;
       row.innerHTML = `
-        <span>${file.name}</span>
+        <span>${Dom.escapeHtml(file.name)}</span>
         <div>
           ${isTooLarge ? '<span class="file-status-warn">Будет пропущен: больше 1 МБ</span>' : ''}
           <span style="color:var(--text-muted); font-size:0.8rem; margin-right:12px;">${sizeKb} КБ</span>

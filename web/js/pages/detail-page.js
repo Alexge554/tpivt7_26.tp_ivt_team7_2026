@@ -135,16 +135,18 @@ class DetailPage {
       return;
     }
     this.codeSnippet.innerHTML = issue.lines.map(l =>
-      `<span class="line ${l.isError ? 'error-line' : ''}"><span class="line-num">${l.num}</span> ${Dom.escapeHtml(l.text)}</span>`
+      `<span class="line ${l.isError ? 'error-line' : ''}"><span class="line-num">${Dom.escapeHtml(l.num)}</span> ${Dom.escapeHtml(l.text)}</span>`
     ).join('\n');
   }
 
   renderBadges(issue) {
     if (!this.badges) return;
-    const badgeClass = `badge-${issue.severity.toLowerCase()}`;
+    const severity = Dom.escapeHtml(issue.severity);
+    const category = Dom.escapeHtml(issue.category);
+    const badgeClass = `badge-${severity.toLowerCase()}`;
     this.badges.innerHTML = `
-      <span class="badge ${badgeClass}">${issue.severity}</span>
-      <span class="badge badge-category">${issue.category}</span>
+      <span class="badge ${badgeClass}">${severity}</span>
+      <span class="badge badge-category">${category}</span>
       <span class="badge badge-tech-green">Статическая проверка</span>
     `;
   }

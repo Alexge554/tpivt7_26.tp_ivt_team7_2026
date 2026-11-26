@@ -245,7 +245,7 @@ class RulesCatalogPage extends BasePage {
   }
 
   rowTemplate(rule, query) {
-    const severity = rule.default_severity.toUpperCase();
+    const severity = Dom.escapeHtml(String(rule.default_severity ?? '').toUpperCase());
     const isLlm = rule.check_type === 'llm';
     const note = RulesCatalogPage.SEVERITY_NOTES[rule.id];
     const platforms = rule.platforms
@@ -260,7 +260,7 @@ class RulesCatalogPage extends BasePage {
         <td><div class="catalog-platforms">${platforms}</div></td>
         <td>
           <div class="catalog-severity-cell">
-            <span class="catalog-severity catalog-severity--${severity.toLowerCase()}">${Dom.escapeHtml(severity)}</span>
+            <span class="catalog-severity catalog-severity--${severity.toLowerCase()}">${severity}</span>
             ${note ? `<span class="catalog-note">${Dom.escapeHtml(note)}</span>` : ''}
           </div>
         </td>
