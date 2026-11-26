@@ -85,6 +85,8 @@ export const test = base.extend<E2EFixtures, WorkerFixtures>({
   },
 
   reportReady: async ({ app, newCheck, authenticated }, use) => {
+    // Анализ и отчёт из ReportMock: на тестовом стенде нет GitHub App для настоящего запуска
+    await app.open('authenticated', '/?demo=1');
     await startAnalysis(app, newCheck);
     await use(authenticated);
   },

@@ -39,8 +39,8 @@ export class App {
   }
 
   /** Открыть приложение и дождаться завершения проверки сессии. */
-  open(state: AuthState): Promise<BootResult> {
-    return this.boot(() => this.page.goto('/'), state);
+  open(state: AuthState, path = '/'): Promise<BootResult> {
+    return this.boot(() => this.page.goto(path), state);
   }
 
   /** Перезагрузить страницу и снова дождаться проверки сессии. */
