@@ -1,0 +1,201 @@
+package ru.ssau.autoreview.service;
+
+import jakarta.persistence.EntityNotFoundException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.BeanUtils;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.ssau.autoreview.dto.analysis.SecurityFinding;
+import ru.ssau.autoreview.dto.github.PullRequestFiles;
+import ru.ssau.autoreview.entity.Analysis;
+import ru.ssau.autoreview.entity.AnalysisFile;
+import ru.ssau.autoreview.entity.Finding;
+import ru.ssau.autoreview.entity.enums.AnalysisFileStatus;
+import ru.ssau.autoreview.entity.enums.AnalysisSource;
+import ru.ssau.autoreview.entity.enums.AnalysisStage;
+import ru.ssau.autoreview.entity.enums.AnalysisStatus;
+import ru.ssau.autoreview.entity.enums.Platform;
+import ru.ssau.autoreview.repository.AnalysisFileRepository;
+import ru.ssau.autoreview.repository.AnalysisRepository;
+import ru.ssau.autoreview.repository.FindingRepository;
+import ru.ssau.autoreview.repository.ProjectRepository;
+import ru.ssau.autoreview.repository.RuleRepository;
+import ru.ssau.autoreview.repository.UserRepository;
+
+/**
+ * Записи анализа в БД короткими транзакциями. Переходы статусов: queued → running → completed/failed,
+ * queued/running → cancelled. Каждый переход выполняется под блокировкой строки и только из допустимого
+ * статуса, поэтому итоговый статус не меняется, а отмена и завершение не перезаписывают друг друга.
+ */
+@Service
+@RequiredArgsConstructor
+public class AnalysisStore {
+    static final EnumSet<AnalysisStatus> ACTIVE = EnumSet.of(AnalysisStatus.queued, AnalysisStatus.running);
+    private static final int SNIPPET_LIMIT = 200;
+
+    private final AnalysisRepository analyses;
+    private final AnalysisFileRepository files;
+    private final FindingRepository findings;
+    private final ProjectRepository projects;
+    private final UserRepository users;
+    private final RuleRepository rules;
+
+    /** Создаёт анализ в статусе queued и обновляет {@code last_analysis_at} проекта. */
+    @Transactional
+    public UUID create(UUID userId, UUID projectId, PullRequestFiles pr, AnalysisLaunchSettings launch) {
+        var project = projects.findByIdAndOwner_Id(projectId, userId).orElseThrow(EntityNotFoundException::new);
+        if (!project.getRepoFullName().equalsIgnoreCase(pr.repo())) {
+            throw new IllegalStateException("Репозиторий PR не совпадает с репозиторием проекта");
+        }
+        Instant now = Instant.now();
+        Analysis analysis = BeanUtils.instantiateClass(Analysis.class);
+        analysis.setProject(project);
+        analysis.setOwner(users.getReferenceById(userId));
+        analysis.setSource(AnalysisSource.web);
+        analysis.setStatus(AnalysisStatus.queued);
+        analysis.setFilesTotal(pr.totals().to_check());
+        analysis.setSettings(new HashMap<>(launch.settings()));
+        analysis.setLlmEnabled(false);
+        analysis.setVersions(new HashMap<>(Map.of("static", AnalysisWorker.ANALYZER_VERSION)));
+        analysis.setRepoFullName(project.getRepoFullName());
+        analysis.setPrNumber(pr.number());
+        analysis.setPrTitle(pr.title() == null || pr.title().length() <= 512 ? pr.title() : pr.title().substring(0, 512));
+        analysis.setHeadSha(pr.head_sha());
+        analysis.setCreatedAt(now);
+        project.setLastAnalysisAt(now);
+        return analyses.save(analysis).getId();
+    }
+
+    /** queued → running. {@code false}, если анализ уже отменён или завершён. */
+    @Transactional
+    public boolean begin(UUID id) {
+        var analysis = analyses.findLockedById(id).orElse(null);
+        if (analysis == null || analysis.getStatus() != AnalysisStatus.queued) return false;
+        analysis.setStatus(AnalysisStatus.running);
+        analysis.setStage(AnalysisStage.rules);
+        analysis.setStartedAt(Instant.now());
+        return true;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean running(UUID id) {
+        return analyses.findStatusById(id).map(status -> status == AnalysisStatus.running).orElse(false);
+    }
+
+    /**
+     * Сохраняет проверенный файл, его замечания и прогресс. {@code false} — анализ больше не выполняется
+     * (отменён), и ничего не записывается.
+     */
+    @Transactional
+    public boolean saveFile(UUID id, String path, Platform platform, AnalysisSourceStorage.Stored stored,
+            List<SecurityFinding> found) {
+        var analysis = analyses.findLockedById(id).orElse(null);
+        if (analysis == null || analysis.getStatus() != AnalysisStatus.running) return false;
+        AnalysisFile file = BeanUtils.instantiateClass(AnalysisFile.class);
+        file.setAnalysis(analysis);
+        file.setPath(path);
+        file.setPlatform(platform);
+        file.setSizeBytes(stored.sizeBytes());
+        file.setStatus(AnalysisFileStatus.analyzed);
+        file.setSha256(stored.sha256());
+        file.setStorageKey(stored.storageKey());
+        file = files.save(file);
+        for (SecurityFinding item : found) findings.save(finding(analysis, file, item));
+        analysis.setFilesDone(analysis.getFilesDone() + 1);
+        return true;
+    }
+
+    /** running → completed со сводкой. */
+    @Transactional
+    public boolean complete(UUID id, Map<String, Object> summary) {
+        var analysis = analyses.findLockedById(id).orElse(null);
+        if (analysis == null || analysis.getStatus() != AnalysisStatus.running) return false;
+        analysis.setStatus(AnalysisStatus.completed);
+        analysis.setStage(AnalysisStage.report);
+        analysis.setSummary(new LinkedHashMap<>(summary));
+        analysis.setFinishedAt(Instant.now());
+        return true;
+    }
+
+    /** queued/running → failed с кодом ошибки. Отменённый или завершённый анализ не меняется. */
+    @Transactional
+    public boolean fail(UUID id, String code, String message) {
+        var analysis = analyses.findLockedById(id).orElse(null);
+        if (analysis == null || !ACTIVE.contains(analysis.getStatus())) return false;
+        analysis.setStatus(AnalysisStatus.failed);
+        analysis.setErrorCode(code.length() <= 50 ? code : code.substring(0, 50));
+        analysis.setErrorMessage(message);
+        analysis.setFinishedAt(Instant.now());
+        return true;
+    }
+
+    /**
+     * Отмена своего анализа. Активный анализ становится cancelled, итоговый статус не меняется.
+     * Чужой или просроченный анализ — 404.
+     */
+    @Transactional
+    public void cancel(UUID id, UUID ownerId) {
+        var analysis = analyses.findLockedOwned(id, ownerId, Instant.now()).orElseThrow(EntityNotFoundException::new);
+        if (!ACTIVE.contains(analysis.getStatus())) return;
+        analysis.setStatus(AnalysisStatus.cancelled);
+        analysis.setFinishedAt(Instant.now());
+    }
+
+    /** После перезапуска сервера задачи в памяти потеряны: незавершённые анализы помечаются как failed. */
+    @Transactional
+    public int failInterrupted() {
+        int count = 0;
+        for (Analysis analysis : analyses.findAllByStatusIn(ACTIVE)) {
+            if (fail(analysis.getId(), "analysis_interrupted",
+                    "Проверка прервана перезапуском сервера. Запустите её снова.")) count++;
+        }
+        return count;
+    }
+
+    private Finding finding(Analysis analysis, AnalysisFile file, SecurityFinding item) {
+        Finding finding = BeanUtils.instantiateClass(Finding.class);
+        finding.setAnalysis(analysis);
+        finding.setFile(file);
+        finding.setRule(rules.getReferenceById(item.ruleId()));
+        finding.setSeverity(item.severity());
+        double confidence = Math.max(0, Math.min(1, item.confidence()));
+        finding.setConfidence(BigDecimal.valueOf(confidence).setScale(2, RoundingMode.HALF_UP));
+        finding.setVerified(item.verified());
+        finding.setLineStart(item.lineStart());
+        finding.setLineEnd(Math.max(item.lineStart(), item.lineEnd()));
+        String snippet = item.snippet() == null ? "" : item.snippet();
+        finding.setSnippet(snippet.length() <= SNIPPET_LIMIT ? snippet : snippet.substring(0, SNIPPET_LIMIT));
+        finding.setMessage(item.message());
+        finding.setRecommendation(item.recommendation() == null ? "" : item.recommendation());
+        finding.setSuggestedFix(item.suggestedFix());
+        finding.setSuppressed(item.suppressed());
+        finding.setFingerprint(fingerprint(item.ruleId(), file.getPath(), snippet));
+        finding.setCreatedAt(Instant.now());
+        return finding;
+    }
+
+    /** Отпечаток не зависит от номера строки: замечание узнаётся, если код выше сдвинулся. */
+    static String fingerprint(String ruleId, String path, String snippet) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            String normalized = snippet.strip().replaceAll("\\s+", " ");
+            return HexFormat.of().formatHex(digest.digest((ruleId + "\n" + path + "\n" + normalized)
+                    .getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+}

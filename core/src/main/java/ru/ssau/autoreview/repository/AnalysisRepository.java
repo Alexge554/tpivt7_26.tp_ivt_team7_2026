@@ -1,8 +1,15 @@
 package ru.ssau.autoreview.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import java.time.Instant;
 import java.util.Optional;
+
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.domain.Page;
@@ -10,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import ru.ssau.autoreview.entity.Analysis;
+import ru.ssau.autoreview.entity.enums.AnalysisStatus;
 
 public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
     @EntityGraph(attributePaths = "project")
@@ -21,4 +29,18 @@ public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
             UUID ownerId,
             Pageable pageable
     );
+
+    /** Смена статуса под блокировкой строки: отмена и завершение не перезаписывают друг друга. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Analysis a where a.id = :id")
+    Optional<Analysis> findLockedById(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Analysis a where a.id = :id and a.owner.id = :ownerId and a.expiresAt > :now")
+    Optional<Analysis> findLockedOwned(@Param("id") UUID id, @Param("ownerId") UUID ownerId, @Param("now") Instant now);
+
+    @Query("select a.status from Analysis a where a.id = :id")
+    Optional<AnalysisStatus> findStatusById(@Param("id") UUID id);
+
+    List<Analysis> findAllByStatusIn(Collection<AnalysisStatus> statuses);
 }
