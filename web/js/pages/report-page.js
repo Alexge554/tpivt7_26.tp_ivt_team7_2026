@@ -235,25 +235,25 @@ class ReportPage extends BasePage {
   renderSummary(summary) {
     const total = `
       <div class="stat-card total">
-        <span class="stat-num">${summary.findings_total}</span>
+        <span class="stat-num">${Dom.escapeHtml(summary.findings_total)}</span>
         <span class="stat-label">Всего замечаний</span>
       </div>`;
     const cards = ReportPage.SEVERITIES.map(level => `
       <button type="button" class="stat-card ${level.toLowerCase()}" data-severity="${level}" aria-pressed="false">
-        <span class="stat-num">${summary.by_severity[level] ?? 0}</span>
+        <span class="stat-num">${Dom.escapeHtml(summary.by_severity[level] ?? 0)}</span>
         <span class="stat-label">${level}</span>
       </button>`).join('');
     this.stats.innerHTML = total + cards;
 
     const categories = Object.entries(ReportPage.CATEGORIES)
-      .map(([key, label]) => `<span>${label}: ${summary.by_category[key] ?? 0}</span>`)
+      .map(([key, label]) => `<span>${label}: ${Dom.escapeHtml(summary.by_category[key] ?? 0)}</span>`)
       .join('');
     const analyzed = summary.files_analyzed;
     const skipped = summary.files_skipped.length;
     const skippedLink = skipped
       ? ' · <a href="#" id="show-skipped-btn" aria-expanded="false" aria-controls="report-skipped-list">показать пропущенные</a>'
       : '';
-    this.summaryLine.innerHTML = `${categories}<span>Проверено ${analyzed} ${Format.plural(analyzed, 'файл', 'файла', 'файлов')}, пропущено ${skipped}${skippedLink}</span>`;
+    this.summaryLine.innerHTML = `${categories}<span>Проверено ${Dom.escapeHtml(analyzed)} ${Format.plural(analyzed, 'файл', 'файла', 'файлов')}, пропущено ${Dom.escapeHtml(skipped)}${skippedLink}</span>`;
 
     this.skippedList.innerHTML = summary.files_skipped.map(item => `
       <li><span class="report-skipped-file">${Dom.escapeHtml(item.file)}</span> — ${Dom.escapeHtml(ReportPage.SKIP_REASONS[item.reason] ?? item.reason)}</li>
@@ -454,7 +454,7 @@ class ReportPage extends BasePage {
           <a class="report-rule-link" href="${RuleRoute.href(item.rule_id)}">${Dom.escapeHtml(item.rule_id)}</a>
           <div class="report-rule-title">${Dom.escapeHtml(this.ruleTitles[item.rule_id] ?? '')}</div>
         </td>
-        <td class="report-file" title="${Dom.escapeHtml(item.file)}">${Dom.escapeHtml(shortPath)}:${item.line_start}</td>
+        <td class="report-file" title="${Dom.escapeHtml(item.file)}">${Dom.escapeHtml(shortPath)}:${Dom.escapeHtml(item.line_start)}</td>
         <td class="report-message"><a href="#" class="report-message-link" tabindex="-1">${Dom.escapeHtml(item.message)}</a>${feedback}</td>
         <td class="report-open"><a href="#" class="report-open-link" tabindex="-1">Открыть<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M5 3l4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></a></td>
       </tr>

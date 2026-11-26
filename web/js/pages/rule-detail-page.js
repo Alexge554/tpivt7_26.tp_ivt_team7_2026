@@ -78,7 +78,7 @@ class RuleDetailPage extends BasePage {
 
   // Шапка: ID и название, плашка LLM-правила, строка метаданных
   headerCard(rule) {
-    const severity = rule.default_severity.toUpperCase();
+    const severity = Dom.escapeHtml(String(rule.default_severity ?? '').toUpperCase());
     const isLlm = rule.check_type === 'llm';
     const category = RuleDetailPage.CATEGORIES[rule.category] ?? rule.category;
     const platforms = rule.platforms
@@ -102,7 +102,7 @@ class RuleDetailPage extends BasePage {
           ${this.metaItem('Платформы', Dom.escapeHtml(platforms))}
           ${this.metaItem('Серьёзность', `
             <div class="rule-severity-line">
-              <span class="rule-severity rule-severity-${severity.toLowerCase()}">${Dom.escapeHtml(severity)}</span>
+              <span class="rule-severity rule-severity-${severity.toLowerCase()}">${severity}</span>
               ${severityNote ? `<span class="rule-severity-note">${Dom.escapeHtml(severityNote)}</span>` : ''}
             </div>
           `)}
