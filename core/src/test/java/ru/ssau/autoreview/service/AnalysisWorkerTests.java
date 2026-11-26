@@ -1,0 +1,143 @@
+package ru.ssau.autoreview.service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import ru.ssau.autoreview.dto.analysis.SecurityFinding;
+import ru.ssau.autoreview.dto.github.PullRequestFiles;
+import ru.ssau.autoreview.dto.github.PullRequestSource;
+import ru.ssau.autoreview.entity.enums.Platform;
+import ru.ssau.autoreview.github.GithubException;
+import ru.ssau.autoreview.github.GithubPullRequestClient;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static ru.ssau.autoreview.service.AnalysisLaunchServiceTests.ACCESS;
+import static ru.ssau.autoreview.service.AnalysisLaunchServiceTests.ANALYSIS;
+import static ru.ssau.autoreview.service.AnalysisLaunchServiceTests.file;
+import static ru.ssau.autoreview.service.AnalysisLaunchServiceTests.pr;
+
+class AnalysisWorkerTests {
+    static final String SECRET = "class Example {\n String password = \"secret123456\";\n}\n";
+    static final String CLEAN = "class Clean {}\n";
+
+    final AnalysisStore store = mock(AnalysisStore.class);
+    final GithubPullRequestClient github = mock(GithubPullRequestClient.class);
+    final AnalysisSourceStorage sources = mock(AnalysisSourceStorage.class);
+    final AnalysisWorker worker = new AnalysisWorker(store, github, sources, new SecurityAnalysisService(), 1);
+    final AnalysisLaunchSettings launch = new AnalysisLaunchSettings(Map.of("rules", Map.of()),
+            Set.of("SEC-001", "SEC-005", "REL-001"), List.of("SEC-004"), List.of("REL-002"));
+    PullRequestFiles pr;
+
+    @BeforeEach void setup() {
+        pr = pr(2, List.of(file("src/Secret.java", null), file("README.md", "not_java_ts"), file("src/Clean.java", null)));
+        when(store.begin(ANALYSIS)).thenReturn(true);
+        when(store.running(ANALYSIS)).thenReturn(true);
+        when(store.saveFile(eq(ANALYSIS), anyString(), any(), any(), anyList())).thenReturn(true);
+        when(sources.write(eq(ANALYSIS), anyString())).thenAnswer(call ->
+                new AnalysisSourceStorage.Stored(null, "d".repeat(64), ((String) call.getArgument(1)).length()));
+        source("src/Secret.java", SECRET, pr.snapshot_id());
+        source("src/Clean.java", CLEAN, pr.snapshot_id());
+    }
+
+    private void source(String path, String text, UUID snapshot) {
+        when(github.source(ACCESS, 7, pr.head_sha(), path, snapshot)).thenReturn(new PullRequestSource(path, pr.head_sha(),
+                "c".repeat(40), text.length(), Platform.java, text, List.of(1), pr.base_sha()));
+    }
+
+    private AnalysisWorker.Job job() {
+        return new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, launch);
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void analyzesSupportedFilesStoresFindingsAndCompletesWithSummary() {
+        worker.run(job());
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), findings.capture());
+        List<SecurityFinding> secret = findings.getValue();
+        assertEquals(1, secret.size());
+        assertEquals("SEC-001", secret.getFirst().ruleId());
+        assertEquals(2, secret.getFirst().lineStart());
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Clean.java"), eq(Platform.java), any(), eq(List.of()));
+        verify(store, never()).saveFile(any(), eq("README.md"), any(), any(), any());
+
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        Map<String, Object> value = summary.getValue();
+        assertEquals(2, value.get("files_analyzed"));
+        assertEquals(1, value.get("findings_total"));
+        assertEquals(List.of(Map.of("file", "README.md", "reason", "not_java_ts")), value.get("files_skipped"));
+        assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Security"));
+        assertEquals(List.of("SEC-004"), value.get("rules_disabled"));
+        assertEquals(List.of("REL-002"), value.get("rules_not_run_llm"));
+        assertEquals(List.of("REL-001"), value.get("rules_not_implemented"));
+        verify(store, never()).fail(any(), any(), any());
+    }
+
+    @Test void cancelledAnalysisIsNotStartedOrCompleted() {
+        when(store.begin(ANALYSIS)).thenReturn(false);
+        worker.run(job());
+        verifyNoInteractions(github, sources);
+        verify(store, never()).complete(any(), any());
+    }
+
+    @Test void cancellationBetweenFilesStopsWithoutCompleting() {
+        when(store.running(ANALYSIS)).thenReturn(true, false);
+        worker.run(job());
+        verify(store, times(1)).saveFile(any(), any(), any(), any(), any());
+        verify(store, never()).complete(any(), any());
+        verify(store, never()).fail(any(), any(), any());
+    }
+
+    @Test void githubErrorFailsAnalysisWithItsCode() {
+        when(github.source(ACCESS, 7, pr.head_sha(), "src/Clean.java", pr.snapshot_id()))
+                .thenThrow(GithubException.repositoryUnavailable());
+        worker.run(job());
+        verify(store).fail(eq(ANALYSIS), eq("app_not_installed"), anyString());
+        verify(store, never()).complete(any(), any());
+    }
+
+    @Test void unexpectedErrorFailsAnalysisWithoutInternalDetails() {
+        when(sources.write(eq(ANALYSIS), anyString())).thenThrow(new IllegalStateException("disk /srv/secret full"));
+        worker.run(job());
+        var message = ArgumentCaptor.forClass(String.class);
+        verify(store).fail(eq(ANALYSIS), eq("internal_error"), message.capture());
+        assertFalse(message.getValue().contains("/srv"));
+    }
+
+    @Test void expiredSnapshotIsReloadedWhenHeadIsUnchanged() {
+        when(github.source(ACCESS, 7, pr.head_sha(), "src/Secret.java", pr.snapshot_id()))
+                .thenThrow(GithubException.snapshotUnavailable());
+        var fresh = pr(2, pr.files());
+        fresh = new PullRequestFiles(fresh.repo(), fresh.number(), fresh.title(), fresh.state(), fresh.head_ref(),
+                fresh.base_ref(), pr.head_sha(), pr.base_sha(), fresh.author(), fresh.updated_at(), fresh.totals(),
+                fresh.files(), UUID.randomUUID());
+        when(github.files(ACCESS, 7)).thenReturn(fresh);
+        source("src/Secret.java", SECRET, fresh.snapshot_id());
+        source("src/Clean.java", CLEAN, fresh.snapshot_id());
+
+        worker.run(job());
+        verify(store).complete(eq(ANALYSIS), any());
+    }
+
+    @Test void changedHeadAfterSnapshotExpiryFailsAnalysis() {
+        when(github.source(ACCESS, 7, pr.head_sha(), "src/Secret.java", pr.snapshot_id()))
+                .thenThrow(GithubException.snapshotUnavailable());
+        var moved = new PullRequestFiles(pr.repo(), 7, pr.title(), pr.state(), pr.head_ref(), pr.base_ref(),
+                "e".repeat(40), pr.base_sha(), pr.author(), pr.updated_at(), pr.totals(), pr.files(), UUID.randomUUID());
+        when(github.files(ACCESS, 7)).thenReturn(moved);
+        worker.run(job());
+        verify(store).fail(eq(ANALYSIS), eq("pull_request_changed"), anyString());
+    }
+
+    @Test void restartMarksInterruptedAnalysesAsFailed() {
+        when(store.failInterrupted()).thenReturn(2);
+        worker.recoverInterrupted();
+        verify(store).failInterrupted();
+    }
+}
