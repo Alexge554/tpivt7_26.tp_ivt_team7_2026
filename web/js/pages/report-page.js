@@ -39,6 +39,7 @@ class ReportPage extends BasePage {
     this.meta = this.$('report-meta-info');
     this.content = this.$('report-content');
     this.notFound = this.$('report-not-found');
+    this.error = this.$('report-error');
     this.stats = this.$('report-stats');
     this.summaryLine = this.$('report-summary-line');
     this.skippedList = this.$('report-skipped-list');
@@ -140,39 +141,50 @@ class ReportPage extends BasePage {
 
   // ---------- Загрузка ----------
   // route: { analysisId, query } из ReportRoute; повторный вызов с тем же адресом ничего не меняет
-  async open(route) {
+  async open(route, analysis, error) {
     const key = `${route.analysisId}?${route.query.toString()}`;
-    if (key === this.loadedKey) return;
+    if (analysis && key === this.loadedKey) return;
     const requestId = ++this.requestId;
-
-    let analysis = null;
-    try {
-      analysis = await Api.getAnalysis(route.analysisId);
-    } catch (e) {
-      console.error('Не удалось загрузить отчёт:', e);
-    }
-    if (requestId !== this.requestId) return;
-
+    this.loadedKey = null;
     this.analysisId = route.analysisId;
     this.analysis = analysis;
-    this.findingDetails.clear();
+    this.pageItems = [];
+    this.findingDetails = new Map();
+    this.detailPage.close();
     this.setSeverityMenuOpen(false);
+    this.content.classList.add('hidden');
+    this.headActions.classList.add('hidden');
+    this.notFound.classList.add('hidden');
+    this.meta.textContent = '';
+    this.showError();
 
+    if (error) {
+      this.showError('Не удалось загрузить отчёт. Обновите страницу.', error);
+      return;
+    }
     if (!analysis) {
       this.showNotFound();
-      this.loadedKey = key;
       return;
     }
 
-    const [project, ruleTitles, everything] = await Promise.all([
-      analysis.project ?? Api.getProject(analysis.project_id),
-      Api.getRuleTitles(),
-      Api.getFindings(analysis.id, { include_suppressed: true, page_size: Infinity })
-    ]);
+    let project, ruleTitles, everything;
+    try {
+      [project, ruleTitles, everything] = await Promise.all([
+        analysis.project ?? Api.getProject(analysis.project_id),
+        Api.getRuleTitles(),
+        Api.getFindings(analysis.id, { include_suppressed: true, page_size: Infinity })
+      ]);
+    } catch (error) {
+      if (requestId === this.requestId) this.showError('Не удалось загрузить отчёт. Обновите страницу.', error);
+      return;
+    }
     if (requestId !== this.requestId) return;
+    if (!everything) {
+      this.showNotFound();
+      return;
+    }
 
     this.ruleTitles = ruleTitles;
-    this.reportedTotal = everything.total;
     this.filters = this.filtersFromQuery(route.query);
 
     this.content.classList.remove('hidden');
@@ -196,7 +208,14 @@ class ReportPage extends BasePage {
     this.loadedKey = null;
   }
 
+  showError(message = '', error) {
+    this.error.textContent = error?.status === 401 ? 'Войдите через GitHub, чтобы открыть отчёт.' : message;
+    this.error.classList.toggle('hidden', !this.error.textContent);
+  }
+
   showNotFound() {
+    this.showError();
+    this.loadedKey = null;
     this.content.classList.add('hidden');
     this.headActions.classList.add('hidden');
     this.meta.textContent = '';
@@ -207,6 +226,7 @@ class ReportPage extends BasePage {
   renderHeader(analysis, project) {
     const parts = [];
     if (project) parts.push(`Проект ${project.name}`);
+    if (analysis.pull_request) parts.push(`Pull Request #${analysis.pull_request.number}`);
     if (analysis.finished_at) parts.push(Format.dateTime(analysis.finished_at));
     parts.push(`анализ занял ${Format.duration(analysis.summary.duration_sec)}`);
     this.meta.textContent = parts.join(' · ');
@@ -381,18 +401,27 @@ class ReportPage extends BasePage {
       page_size: ReportPage.PAGE_SIZE
     };
     // «Показано N из M»: M — все замечания отчёта (подавленные — только когда они показаны)
-    let [page, all] = await Promise.all([
-      Api.getFindings(this.analysisId, params),
-      Api.getFindings(this.analysisId, { include_suppressed: f.suppressed, page_size: 1 })
-    ]);
-    if (stale()) return;
-
-    // Номер страницы из адреса больше числа страниц — показываем последнюю
-    const pages = Math.max(1, Math.ceil(page.total / ReportPage.PAGE_SIZE));
-    if (f.page > pages) {
-      this.filters.page = pages;
-      page = await Api.getFindings(this.analysisId, { ...params, page: pages });
+    this.showError();
+    let page, all, pages;
+    try {
+      [page, all] = await Promise.all([
+        Api.getFindings(this.analysisId, params),
+        Api.getFindings(this.analysisId, { include_suppressed: f.suppressed, page_size: 1 })
+      ]);
       if (stale()) return;
+      if (!page || !all) return this.showNotFound();
+
+      // Номер страницы из адреса больше числа страниц — показываем последнюю
+      pages = Math.max(1, Math.ceil(page.total / ReportPage.PAGE_SIZE));
+      if (f.page > pages) {
+        page = await Api.getFindings(this.analysisId, { ...params, page: pages });
+        if (stale()) return;
+        if (!page) return this.showNotFound();
+        this.filters.page = pages;
+      }
+    } catch (error) {
+      if (!stale()) this.showError('Не удалось загрузить замечания. Попробуйте ещё раз.', error);
+      return;
     }
 
     this.pageItems = page.items;
@@ -434,20 +463,24 @@ class ReportPage extends BasePage {
 
   // ---------- Карточка замечания (боковая панель, экран 4) ----------
   // Панель листает замечания в порядке списка с текущими фильтрами; код берётся из GET /findings/{id}
-  async openFinding(findingId) {
-    const list = this.pageItems;
-    const index = list.findIndex(item => item.id === findingId);
+  openFinding(findingId) {
+    const index = this.pageItems.findIndex(item => item.id === findingId);
     if (index === -1) return;
 
-    await Promise.all(list.map(async item => {
-      if (!this.findingDetails.has(item.id)) this.findingDetails.set(item.id, await Api.getFinding(item.id));
-    }));
-    this.detailPage.open(list.map(item => this.toPanelIssue(item)), index);
+    const details = this.findingDetails;
+    this.detailPage.open(this.pageItems.map(item => this.toPanelIssue(item)), index, async id => {
+      if (details.has(id)) return details.get(id);
+      const finding = await Api.getFinding(id);
+      if (!finding) return null;
+      const issue = this.toPanelIssue(finding);
+      details.set(id, issue);
+      return issue;
+    });
   }
 
-  // Переходник к формату боковой панели (detail-page.js)
+  // Переходник к формату боковой панели
   toPanelIssue(item) {
-    const code = this.findingDetails.get(item.id)?.code;
+    const code = item.code;
     const lines = code
       ? code.lines.map((text, i) => {
         const num = code.start_line + i;
@@ -464,17 +497,22 @@ class ReportPage extends BasePage {
       category: ReportPage.CATEGORIES[item.category] ?? item.category,
       message: item.message,
       howFix: item.recommendation,
+      snippet: item.snippet,
       lines
     };
   }
 
   // ---------- «Скачать JSON» — отчёт целиком, без учёта фильтров ----------
   async downloadJson() {
+    const requestId = this.requestId;
+    this.showError();
     try {
       const file = await Api.getReportFile(this.analysisId);
-      if (file) Api.downloadFile(file.filename, file.text);
-    } catch (e) {
-      console.error('Не удалось скачать отчёт:', e);
+      if (requestId !== this.requestId) return;
+      if (!file) return this.showNotFound();
+      Api.downloadFile(file.filename, file.text);
+    } catch (error) {
+      if (requestId === this.requestId) this.showError('Не удалось скачать отчёт. Попробуйте ещё раз.', error);
     }
   }
 }
