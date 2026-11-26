@@ -735,8 +735,7 @@ class NewCheckPage extends BasePage {
       : 0;
     const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:checked').length ?? 0;
     const filesReady = !hasFilesUi || Boolean(this.prFiles);
-    const ready = hasProject && hasPullRequest && filesReady && rules > 0;
-    this.startCheckBtn.disabled = !ready;
+    this.startCheckBtn.disabled = !this.canStartAnalysis();
 
     if (!this.noFilesHint) return;
     if (!hasProject || !hasPullRequest) {
