@@ -28,9 +28,10 @@ class AnalysisWorkerTests {
     final AnalysisStore store = mock(AnalysisStore.class);
     final GithubPullRequestClient github = mock(GithubPullRequestClient.class);
     final AnalysisSourceStorage sources = mock(AnalysisSourceStorage.class);
-    final AnalysisWorker worker = new AnalysisWorker(store, github, sources, new SecurityAnalysisService(), 1);
+    final AnalysisWorker worker = new AnalysisWorker(store, github, sources, new SecurityAnalysisService(),
+            new ReliabilityAnalysisService(), 1);
     final AnalysisLaunchSettings launch = new AnalysisLaunchSettings(Map.of("rules", Map.of()),
-            Set.of("SEC-001", "SEC-005", "REL-001"), List.of("SEC-004"), List.of("REL-002"));
+            Set.of("SEC-001", "SEC-005", "REL-001", "REL-007", "PERF-001"), List.of("SEC-004"), List.of("REL-002"));
     PullRequestFiles pr;
 
     @BeforeEach void setup() {
@@ -75,8 +76,40 @@ class AnalysisWorkerTests {
         assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Security"));
         assertEquals(List.of("SEC-004"), value.get("rules_disabled"));
         assertEquals(List.of("REL-002"), value.get("rules_not_run_llm"));
-        assertEquals(List.of("REL-001"), value.get("rules_not_implemented"));
+        assertEquals(List.of("PERF-001"), value.get("rules_not_implemented"));
         verify(store, never()).fail(any(), any(), any());
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void reliabilityFindingsAreStoredWithSecurityAndCountedInSummary() {
+        String mixed = "class Access {\n String password = \"secret123456\";\n void f(String role) {\n"
+                + "  try { check(); } catch (Exception e) {}\n  if (role == \"ADMIN\") { grant(); }\n }\n}\n";
+        source("src/Secret.java", mixed, pr.snapshot_id());
+
+        worker.run(job());
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), findings.capture());
+        List<SecurityFinding> found = findings.getValue();
+        assertEquals(List.of("SEC-001@2", "REL-001@4", "REL-007@5"),
+                found.stream().map(f -> f.ruleId() + "@" + f.lineStart()).toList());
+        assertEquals("Reliability", found.get(1).category());
+
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        Map<String, Object> value = summary.getValue();
+        assertEquals(3, value.get("findings_total"));
+        assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Security"));
+        assertEquals(2, ((Map<String, Integer>) value.get("by_category")).get("Reliability"));
+        assertEquals(List.of("PERF-001"), value.get("rules_not_implemented"));
+    }
+
+    @Test void disabledReliabilityRulesAreNotRun() {
+        var securityOnly = new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("SEC-001"),
+                List.of("REL-001", "REL-007"), List.of("REL-002"));
+        source("src/Secret.java", "class A { void f() { try { x(); } catch (Exception e) {} } }\n", pr.snapshot_id());
+        worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, securityOnly));
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), eq(List.of()));
     }
 
     @Test void cancelledAnalysisIsNotStartedOrCompleted() {

@@ -37,7 +37,9 @@ class CheckSettingsServiceTests {
         assertTrue(security.enabled());
         assertFalse(security.partial());
         assertFalse(security.rules().get(1).available());
-        assertFalse(security.rules().getFirst().execution_available());
+        assertFalse(security.rules().get(1).execution_available());
+        assertTrue(security.rules().getFirst().execution_available());
+        assertTrue(response.categories().get(1).rules().getFirst().execution_available()); // REL-001
         assertEquals(Map.of("rules", Map.of()), response.settings());
         assertFalse(response.recommendation().isBlank());
     }

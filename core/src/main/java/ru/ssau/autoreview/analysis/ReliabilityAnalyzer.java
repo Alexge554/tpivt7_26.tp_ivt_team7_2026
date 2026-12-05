@@ -49,6 +49,8 @@ public final class ReliabilityAnalyzer {
     private static final Set<String> ENTRY_POINTS = Set.of("createRoot", "hydrateRoot", "render", "hydrate");
     private static final Set<String> ANGULAR_SOURCES = Set.of("interval", "timer", "fromEvent");
     private static final Set<String> ANGULAR_LIMITS = Set.of("takeUntil", "takeUntilDestroyed", "take", "first");
+    private static final Set<String> SUBJECTS = Set.of("Subject", "BehaviorSubject", "ReplaySubject");
+    private static final Set<String> PROMISE_COMBINATORS = Set.of("all", "allSettled", "race", "any");
 
     private final String file;
     private final String source;
@@ -101,6 +103,9 @@ public final class ReliabilityAnalyzer {
                 "OptionalLong", "OptionalDouble")) : Set.of();
         Set<String> strings = enabled.contains("REL-007") ? declared(Set.of("String")) : Set.of();
         boolean component = platform == Platform.angular && angularComponent();
+        Set<String> angularSources = component && enabled.contains("REL-004") ? angularSourceFields() : Set.of();
+        int[] destroy = component ? methodBody("ngOnDestroy") : null;
+        Set<String> stringMethods = enabled.contains("REL-007") ? stringMethods() : Set.of();
         for (int i = 0; i < tokens.size(); i++) {
             if (enabled.contains("REL-001")) {
                 if (at(i, "catch") && !at(i - 1, ".")) catchBlock(i);
@@ -112,14 +117,14 @@ public final class ReliabilityAnalyzer {
             }
             if (enabled.contains("REL-004")) {
                 if (platform == Platform.react && (at(i, "useEffect") || at(i, "useLayoutEffect")) && at(i + 1, "(")) effect(i);
-                if (component && at(i, "subscribe") && at(i - 1, ".") && at(i + 1, "(")) angularSubscription(i);
+                if (component && at(i, "subscribe") && at(i - 1, ".") && at(i + 1, "(")) angularSubscription(i, angularSources, destroy);
             }
             if (enabled.contains("REL-005")) floatingPromise(i, asyncNames);
             if (enabled.contains("REL-006")) {
                 if (java()) optionalGet(i, optionals);
                 else nonNullAssertion(i);
             }
-            if (enabled.contains("REL-007")) stringComparison(i, strings);
+            if (enabled.contains("REL-007")) stringComparison(i, strings, stringMethods);
         }
         findings.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
         return List.copyOf(findings);
@@ -207,19 +212,25 @@ public final class ReliabilityAnalyzer {
     // REL-003 ---------------------------------------------------------------------------------------------
 
     private void javaResource(int i) {
-        if (!CLOSEABLE.contains(text(i)) || tokens.get(i).string() || i + 3 >= tokens.size()
+        boolean inferred = at(i, "var"); // var conn = dataSource.getConnection();
+        if ((!inferred && !CLOSEABLE.contains(text(i))) || tokens.get(i).string() || i + 3 >= tokens.size()
                 || !identifier(tokens.get(i + 1)) || !at(i + 2, "=") || at(i + 3, "=")) return;
         if (insideTryHeader(i)) return;
         int end = expressionEnd(i + 3);
+        String type = inferred ? null : text(i);
         boolean created = false;
         for (int k = i + 3; k < end; k++) {
-            if (at(k, "new") || (FACTORIES.contains(text(k)) && at(k + 1, "("))) created = true;
+            boolean constructed = at(k, "new") && (!inferred || CLOSEABLE.contains(text(k + 1)));
+            if (constructed || (FACTORIES.contains(text(k)) && at(k + 1, "("))) {
+                created = true;
+                if (type == null && constructed) type = text(k + 1);
+            }
         }
         if (!created) return;
         String variable = text(i + 1);
         if (released(variable, end, "close")) return;
         emit("REL-003", Severity.MEDIUM, i, i + 1,
-                "Ресурс " + text(i) + " создаётся вне try-with-resources и не закрывается в finally.",
+                "Ресурс " + (type != null ? type : variable) + " создаётся вне try-with-resources и не закрывается в finally.",
                 "Использовать try-with-resources.");
     }
 
@@ -341,31 +352,63 @@ public final class ReliabilityAnalyzer {
         return false;
     }
 
-    private void angularSubscription(int i) {
+    private void angularSubscription(int i, Set<String> sourceFields, int[] destroy) {
         int start = statementStart(i);
         boolean source = false;
         boolean limited = false;
         for (int k = start; k < i; k++) {
-            if (ANGULAR_SOURCES.contains(text(k)) && at(k + 1, "(")) source = true;
-            if (at(k, "valueChanges") || (at(k, "events") && at(k - 1, ".") && text(k - 2).toLowerCase().contains("router"))) source = true;
-            if (at(k, "select") && at(k - 1, ".") && text(k - 2).toLowerCase().contains("store")) source = true;
-            if (at(k, "new") && (at(k + 1, "Subject") || at(k + 1, "BehaviorSubject"))) source = true;
+            if (longLived(k)) source = true;
+            // Поле, которому в классе присвоен долгоживущий поток: this.tick$ = interval(1000) ... this.tick$.subscribe(...)
+            if (sourceFields.contains(text(k)) && !at(k + 1, "=") && (at(k - 1, ".") ? at(k - 2, "this") : true)) source = true;
             if (ANGULAR_LIMITS.contains(text(k)) && at(k + 1, "(")) limited = true;
         }
         if (!source || limited) return;
-        // Подписка сохранена и отменяется вручную: x = ...subscribe(...) и где-то x.unsubscribe(), или subs.add(...).
+        // Подписка сохранена и отменяется в ngOnDestroy: x = ...subscribe(...) и x.unsubscribe(), или subs.add(...).
         String saved = null;
         for (int k = start; k < i; k++) {
             if (at(k, "=") && !at(k + 1, "=") && !at(k - 1, "=") && !at(k - 1, "!") && k > start) { saved = text(k - 1); break; }
-            if (at(k, "add") && at(k - 1, ".") && at(k + 1, "(")) { saved = "*"; break; }
+            if (at(k, "add") && at(k - 1, ".") && at(k + 1, "(")) { saved = k >= 2 ? text(k - 2) : "*"; break; }
         }
-        if (saved != null) {
-            for (int k = 0; k + 2 < tokens.size(); k++) {
+        if (saved != null && destroy != null) {
+            for (int k = destroy[0]; k < destroy[1]; k++) {
                 if (at(k, "unsubscribe") && at(k - 1, ".") && (saved.equals("*") || at(k - 2, saved))) return;
             }
         }
         emit("REL-004", Severity.MEDIUM, start, i, "Подписка на долгоживущий поток не отменяется при уничтожении компонента.",
                 "Использовать takeUntilDestroyed(this.destroyRef), async-пайп или отписку в ngOnDestroy.");
+    }
+
+    /** Токен начинает долгоживущий поток: interval(), timer(), fromEvent(), valueChanges, router.events, store.select, new Subject. */
+    private boolean longLived(int k) {
+        if (ANGULAR_SOURCES.contains(text(k)) && at(k + 1, "(")) return true;
+        if (at(k, "valueChanges") || (at(k, "events") && at(k - 1, ".") && text(k - 2).toLowerCase().contains("router"))) return true;
+        if (at(k, "select") && at(k - 1, ".") && text(k - 2).toLowerCase().contains("store")) return true;
+        return at(k, "new") && SUBJECTS.contains(text(k + 1));
+    }
+
+    /** Поля и переменные, которым присвоен долгоживущий поток. */
+    private Set<String> angularSourceFields() {
+        var names = new HashSet<String>();
+        for (int i = 1; i + 1 < tokens.size(); i++) {
+            if (!at(i, "=") || at(i + 1, "=") || at(i - 1, "=") || at(i - 1, "!") || !identifier(tokens.get(i - 1))) continue;
+            int end = expressionEnd(i + 1);
+            for (int k = i + 1; k < end; k++) {
+                if (longLived(k)) { names.add(text(i - 1)); break; }
+            }
+        }
+        // Поле с типом без инициализатора не считается: его значение неизвестно.
+        return names;
+    }
+
+    /** Границы тела метода класса с данным именем или null. */
+    private int[] methodBody(String name) {
+        for (int i = 0; i + 1 < tokens.size(); i++) {
+            if (!at(i, name) || !at(i + 1, "(") || at(i - 1, ".")) continue;
+            int k = close(i + 1) + 1;
+            if (at(k, ":")) while (k < tokens.size() && !at(k, "{") && !at(k, ";")) k++; // : void
+            if (at(k, "{")) return new int[] {k, close(k)};
+        }
+        return null;
     }
 
     // REL-005 ---------------------------------------------------------------------------------------------
@@ -388,18 +431,34 @@ public final class ReliabilityAnalyzer {
                     "Использовать await Promise.all(items.map(...)) или цикл for...of с await.");
             return;
         }
-        if (!asyncNames.contains(text(i)) || !at(i + 1, "(") || tokens.get(i).string()) return;
+        boolean combinator = at(i, "Promise") && at(i + 1, ".") && PROMISE_COMBINATORS.contains(text(i + 2)) && at(i + 3, "(");
+        if (!combinator && (!asyncNames.contains(text(i)) || !at(i + 1, "(") || tokens.get(i).string())) return;
         int start = statementStart(i);
         boolean bare = start == i || (start == i - 2 && at(start, "this") && at(start + 1, "."));
         if (!bare) return;
-        int end = close(i + 1);
+        int end = close(combinator ? i + 3 : i + 1);
         if (end >= tokens.size()) return;
+        // Цепочка .then(...)/.finally(...) без обработчика ошибки промис не спасает; .catch или .then(ok, fail) спасает.
+        boolean chained = false;
+        while (at(end + 1, ".") && at(end + 3, "(")) {
+            String method = text(end + 2);
+            int callEnd = close(end + 3);
+            if (callEnd >= tokens.size()) return;
+            if (method.equals("catch")) return;
+            if (method.equals("then") && SourceTokens.arguments(tokens, end + 3, callEnd).size() >= 2) return;
+            if (!method.equals("then") && !method.equals("finally")) return; // не цепочка промиса
+            chained = true;
+            end = callEnd;
+        }
         int next = end + 1;
         boolean statementEnd = next >= tokens.size() || at(next, ";") || at(next, "}")
                 || (line(tokens.get(next).start()) > line(tokens.get(end).start()) && !at(next, ".")
                     && !at(next, "{") && !at(next, "?"));
         if (!statementEnd) return;
-        emit("REL-005", Severity.MEDIUM, start, end, "Промис из " + text(i) + "() не ожидается: ошибка останется необработанной.",
+        String what = combinator ? "Promise." + text(i + 2) : text(i);
+        emit("REL-005", Severity.MEDIUM, start, end, chained
+                        ? "Цепочка " + what + "().then(...) не обрабатывает ошибку и не ожидается: отказ промиса останется необработанным."
+                        : "Промис из " + what + "() не ожидается: ошибка останется необработанной.",
                 "Добавить await, вернуть промис или явно обработать ошибку через .catch; для явного «запустить и забыть» — void.");
     }
 
@@ -445,7 +504,7 @@ public final class ReliabilityAnalyzer {
 
     // REL-007 ---------------------------------------------------------------------------------------------
 
-    private void stringComparison(int i, Set<String> strings) {
+    private void stringComparison(int i, Set<String> strings, Set<String> stringMethods) {
         if (i < 1 || i + 2 >= tokens.size() || !at(i + 1, "=") || tokens.get(i + 1).start() != tokens.get(i).end()) return;
         boolean equals = at(i, "=") && !Set.of("=", "!", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^").contains(text(i - 1));
         boolean notEquals = at(i, "!");
@@ -453,8 +512,8 @@ public final class ReliabilityAnalyzer {
         Token left = tokens.get(i - 1);
         Token right = tokens.get(i + 2);
         if (left.is("null") || right.is("null")) return;
-        boolean leftString = stringOperand(i - 1, strings, true);
-        boolean rightString = stringOperand(i + 2, strings, false);
+        boolean leftString = stringOperand(i - 1, strings, true) || leftStringCall(i - 1, stringMethods);
+        boolean rightString = stringOperand(i + 2, strings, false) || rightStringCall(i + 2, stringMethods);
         if (!leftString && !rightString) return;
         emit("REL-007", Severity.MEDIUM, i - 1, i + 2, "Строки сравниваются оператором " + (equals ? "==" : "!=")
                         + ": сравниваются ссылки, а не содержимое.",
@@ -467,6 +526,34 @@ public final class ReliabilityAnalyzer {
         if (!identifier(token) || !strings.contains(token.text())) return false;
         if (at(k - 1, ".") && !(at(k - 2, "this"))) return false;
         return left || !at(k + 1, ".") && !at(k + 1, "(") && !at(k + 1, "[");
+    }
+
+    /** Левый операнд — вызов метода этого файла, объявленного с типом String: getRole() == ... */
+    private boolean leftStringCall(int k, Set<String> stringMethods) {
+        if (!at(k, ")")) return false;
+        int open = openOf(k);
+        if (open < 1 || !stringMethods.contains(text(open - 1))) return false;
+        return !at(open - 2, ".") || (at(open - 3, "this") && !at(open - 4, "."));
+    }
+
+    /** Правый операнд — вызов метода этого файла с типом String, результат которого сравнивается целиком. */
+    private boolean rightStringCall(int k, Set<String> stringMethods) {
+        if (at(k, "this") && at(k + 1, ".")) k += 2;
+        if (!stringMethods.contains(text(k)) || !at(k + 1, "(")) return false;
+        int end = close(k + 1);
+        return end < tokens.size() && !at(end + 1, ".") && !at(end + 1, "[");
+    }
+
+    /** Методы, объявленные в файле с возвращаемым типом String. */
+    private Set<String> stringMethods() {
+        var names = new HashSet<String>();
+        for (int i = 1; i + 2 < tokens.size(); i++) {
+            if (!at(i, "String") || tokens.get(i).string() || at(i - 1, "new") || at(i - 1, ".")
+                    || !identifier(tokens.get(i + 1)) || !at(i + 2, "(")) continue;
+            int end = close(i + 2);
+            if (at(end + 1, "{") || at(end + 1, "throws") || at(end + 1, ";")) names.add(text(i + 1));
+        }
+        return names;
     }
 
     // Общие помощники --------------------------------------------------------------------------------------

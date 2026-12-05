@@ -2,6 +2,7 @@ package ru.ssau.autoreview.service;
 
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import ru.ssau.autoreview.analysis.ImplementedRules;
+import ru.ssau.autoreview.analysis.ReliabilityAnalyzer;
 import ru.ssau.autoreview.analysis.SecurityAnalyzer;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
 import ru.ssau.autoreview.dto.github.PullRequestFiles;
@@ -34,7 +37,7 @@ import ru.ssau.autoreview.service.ProjectAccessService.RepositoryAccess;
  *
  * <p>Для каждого проверяемого файла PR исходник читается из GitHub по закреплённому head SHA (доступ
  * проверяется при каждом чтении), сохраняется в хранилище исходников, затем выполняются включённые правила,
- * у которых есть реализация. Между файлами проверяется отмена.
+ * у которых есть реализация ({@link ImplementedRules}): безопасность и надёжность. Между файлами проверяется отмена.
  */
 @Component
 public class AnalysisWorker {
@@ -45,14 +48,17 @@ public class AnalysisWorker {
     private final GithubPullRequestClient github;
     private final AnalysisSourceStorage sources;
     private final SecurityAnalysisService security;
+    private final ReliabilityAnalysisService reliability;
     private final ExecutorService executor;
 
     public AnalysisWorker(AnalysisStore store, GithubPullRequestClient github, AnalysisSourceStorage sources,
-            SecurityAnalysisService security, @Value("${autoreview.analysis.workers:2}") int workers) {
+            SecurityAnalysisService security, ReliabilityAnalysisService reliability,
+            @Value("${autoreview.analysis.workers:2}") int workers) {
         this.store = store;
         this.github = github;
         this.sources = sources;
         this.security = security;
+        this.reliability = reliability;
         var number = new AtomicInteger();
         this.executor = Executors.newFixedThreadPool(Math.max(1, workers), task -> {
             var thread = new Thread(task, "analysis-worker-" + number.incrementAndGet());
@@ -101,6 +107,8 @@ public class AnalysisWorker {
         PullRequestFiles pr = job.pr();
         Set<String> securityRules = new HashSet<>(job.launch().enabledRules());
         securityRules.retainAll(SecurityAnalyzer.SUPPORTED_RULES);
+        Set<String> reliabilityRules = new HashSet<>(job.launch().enabledRules());
+        reliabilityRules.retainAll(ReliabilityAnalyzer.SUPPORTED_RULES);
 
         var bySeverity = new LinkedHashMap<String, Integer>();
         for (Severity severity : Severity.values()) bySeverity.put(severity.name(), 0);
@@ -115,8 +123,13 @@ public class AnalysisWorker {
             if (!store.running(id)) return; // отменён
             var source = readSource(job, file.path(), snapshotId);
             snapshotId = source.snapshotId();
-            List<SecurityFinding> found = securityRules.isEmpty() ? List.of()
-                    : unique(security.analyze(file.path(), source.text(), file.platform(), securityRules));
+            var all = new ArrayList<SecurityFinding>();
+            if (!securityRules.isEmpty()) all.addAll(security.analyze(file.path(), source.text(), file.platform(), securityRules));
+            if (!reliabilityRules.isEmpty()) {
+                all.addAll(reliability.analyze(file.path(), source.text(), file.platform(), reliabilityRules));
+            }
+            all.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
+            List<SecurityFinding> found = unique(all);
             var stored = sources.write(id, source.text());
             if (!store.saveFile(id, file.path(), file.platform(), stored, found)) return; // отменён
             analyzed++;
@@ -132,7 +145,7 @@ public class AnalysisWorker {
             if (file.skip_reason() != null) skipped.add(Map.of("file", file.path(), "reason", file.skip_reason()));
         }
         var notImplemented = new TreeSet<>(job.launch().enabledRules());
-        notImplemented.removeAll(SecurityAnalyzer.SUPPORTED_RULES);
+        notImplemented.removeAll(ImplementedRules.ALL);
 
         var summary = new LinkedHashMap<String, Object>();
         summary.put("files_analyzed", analyzed);
