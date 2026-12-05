@@ -1,23 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { Locator, Page } from '@playwright/test';
 
-export type Severity = 'all' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
 export type StatKind = 'total' | 'critical' | 'high' | 'medium' | 'low' | 'info';
-
-/** Замечание в отчёте — ровно те поля, которые отдаёт текущий источник данных. */
-export interface ReportIssue {
-  id: number;
-  severity: Exclude<Severity, 'all'>;
-  rule: string;
-  ruleTitle: string;
-  file: string;
-  line: number;
-  category: string;
-  llmVerified: boolean;
-  llmConfidence: number;
-  message: string;
-  howFix: string;
-}
 
 /** Экран «Отчёт»: плашка пропущенных правил, фильтры, таблица замечаний, экспорт. */
 export class ReportPage {
@@ -26,10 +11,10 @@ export class ReportPage {
   readonly countLabel: Locator;
   readonly warningBanner: Locator;
   readonly severityFilter: Locator;
+  readonly severityOptions: Locator;
   readonly categoryFilter: Locator;
   readonly ruleFilter: Locator;
   readonly pathFilter: Locator;
-  readonly llmOnlyFilter: Locator;
   readonly resetFiltersButton: Locator;
   readonly exportJsonButton: Locator;
   readonly exportSarifButton: Locator;
@@ -40,10 +25,10 @@ export class ReportPage {
     this.countLabel = page.locator('#showing-count-label');
     this.warningBanner = page.locator('#report-warning-banner');
     this.severityFilter = page.locator('#filter-severity');
+    this.severityOptions = page.locator('#filter-severity-menu input[data-severity]');
     this.categoryFilter = page.locator('#filter-category');
     this.ruleFilter = page.locator('#filter-rule');
     this.pathFilter = page.locator('#filter-path-input');
-    this.llmOnlyFilter = page.locator('#filter-llm-only');
     this.resetFiltersButton = page.locator('#reset-filters-btn');
     this.exportJsonButton = page.locator('#export-json-btn');
     this.exportSarifButton = page.locator('#export-sarif-btn');
@@ -57,8 +42,13 @@ export class ReportPage {
     return this.page.locator(`.stat-card.${kind} .stat-num`);
   }
 
-  async filterBySeverity(severity: Severity): Promise<void> {
-    await this.severityFilter.selectOption(severity);
+  async filterBySeverity(...severities: Severity[]): Promise<void> {
+    await this.severityFilter.click();
+    for (const option of await this.severityOptions.all()) {
+      const severity = await option.getAttribute('data-severity');
+      await option.setChecked(severities.some(selected => selected === severity));
+    }
+    await this.severityOptions.first().press('Escape');
   }
 
   async filterByCategory(category: string): Promise<void> {
@@ -78,7 +68,7 @@ export class ReportPage {
   }
 
   /** Скачивание JSON-отчёта: содержимое фактически сформированного файла. */
-  async downloadJson(): Promise<{ filename: string; issues: ReportIssue[] }> {
+  async downloadJson(): Promise<{ filename: string; body: unknown }> {
     const [download] = await Promise.all([
       this.page.waitForEvent('download'),
       this.exportJsonButton.click(),
@@ -89,11 +79,6 @@ export class ReportPage {
       throw new Error('[e2e] браузер не сохранил файл отчёта на диск');
     }
 
-    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
-    if (!Array.isArray(parsed)) {
-      throw new Error(`[e2e] JSON-отчёт должен быть массивом замечаний, получено: ${typeof parsed}`);
-    }
-
-    return { filename: download.suggestedFilename(), issues: parsed as ReportIssue[] };
+    return { filename: download.suggestedFilename(), body: JSON.parse(await readFile(path, 'utf8')) };
   }
 }

@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 import type { Pool } from 'pg';
 import { createPool, SessionFactory } from '../../api/support/сессии';
 import type { SessionOptions, TestSession, TestUser } from '../../api/support/сессии';
@@ -8,7 +8,6 @@ import { Header } from '../pages/header';
 import { NewCheckPage } from '../pages/new-check-page';
 import { ReportPage } from '../pages/report-page';
 import { assertE2EEnvironment, setSessionCookie } from '../support/окружение';
-import { startAnalysis } from '../support/поток';
 
 export type Login = (
   overrides?: Partial<TestUser>,
@@ -30,7 +29,7 @@ type E2EFixtures = {
 
   /** Уже вошедший пользователь с открытым приложением */
   authenticated: TestSession;
-  /** Вошедший пользователь на экране отчёта (анализ доведён до конца) */
+  /** Вошедший пользователь на экране готового демоотчёта */
   reportReady: TestSession;
 };
 
@@ -84,12 +83,13 @@ export const test = base.extend<E2EFixtures, WorkerFixtures>({
     await use(account);
   },
 
-  reportReady: async ({ app, newCheck, authenticated }, use) => {
-    // Анализ и отчёт из ReportMock: на тестовом стенде нет GitHub App для настоящего запуска
-    await app.open('authenticated', '/?demo=1');
-    await startAnalysis(app, newCheck);
+  reportReady: async ({ app, report, authenticated }, use) => {
+    // Встроенный завершённый анализ из ReportMock.
+    await app.page.goto('/?demo=1#/analyses/7b0c3c2e-5a8f-4d1e-9a51-1f2e3d4c5b6a');
+    await expect(app.reportView).toBeVisible();
+    await expect(report.rows.first()).toBeVisible();
     await use(authenticated);
   },
 });
 
-export { expect } from '@playwright/test';
+export { expect };
