@@ -430,7 +430,7 @@ class AuthenticationHttpTests {
                 .andExpect(jsonPath("$.items[0].platforms[1]").value("react"))
                 .andExpect(jsonPath("$.items[0].default_severity").value("HIGH"))
                 .andExpect(jsonPath("$.items[0].enabled_by_default").value(true))
-                .andExpect(jsonPath("$.items[0].available").value(false))
+                .andExpect(jsonPath("$.items[0].available").value(true)) // SEC-001 выполняется анализом PR
                 .andExpect(jsonPath("$.items[1].check_type").value("llm"))
                 .andExpect(jsonPath("$.items[1].enabled_by_default").value(false))
                 .andExpect(jsonPath("$.items[1].available").value(false))

@@ -6,6 +6,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityNotFoundException;
+import ru.ssau.autoreview.analysis.ImplementedRules;
 import ru.ssau.autoreview.entity.Rule;
 import ru.ssau.autoreview.entity.enums.CheckType;
 import ru.ssau.autoreview.entity.enums.RuleCategory;
@@ -66,8 +67,9 @@ public class CheckSettingsService {
                 boolean enabled = selectable && !(override instanceof Map<?, ?> value
                         && Boolean.FALSE.equals(value.get("enabled")));
                 if (selectable && !enabled) launchRules.put(r.getId(), Map.of("enabled", false));
-                // Selection is supported before the PR execution pipeline is implemented.
-                return new RuleOption(r.getId(), r.getTitle(), enabled, selectable, false);
+                // available — правило можно выбрать; execution_available — у него есть реализация в анализе PR.
+                return new RuleOption(r.getId(), r.getTitle(), enabled, selectable,
+                        selectable && ImplementedRules.contains(r.getId()));
             }).toList();
             long selected = options.stream().filter(RuleOption::enabled).count();
             long selectable = options.stream().filter(RuleOption::available).count();

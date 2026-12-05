@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.ssau.autoreview.analysis.ImplementedRules;
 import ru.ssau.autoreview.dto.rules.RuleItem;
 import ru.ssau.autoreview.dto.rules.RuleList;
 import ru.ssau.autoreview.repository.RuleRepository;
@@ -17,10 +18,10 @@ public class RuleCatalogueService {
     @Transactional(readOnly = true)
     public RuleList list() {
         return new RuleList(rules.findAll(Sort.by("id")).stream()
-                // No rule executors exist yet; catalogue metadata alone cannot enable execution.
+                // available: у правила есть реализация в конвейере анализа PR (ImplementedRules).
                 .map(rule -> new RuleItem(rule.getId(), rule.getTitle(), rule.getCategory(),
                         rule.getCheckType(), List.of(rule.getPlatforms()), rule.getDefaultSeverity(),
-                        rule.isEnabledByDefault(), false))
+                        rule.isEnabledByDefault(), ImplementedRules.contains(rule.getId())))
                 .toList());
     }
 }

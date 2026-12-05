@@ -97,7 +97,7 @@ class MvpSchemaTests {
         var ids = catalogue.items().stream().map(RuleItem::id).toList();
         assertEquals(ids.stream().sorted().toList(), ids);
         for (var rule : catalogue.items()) {
-            assertFalse(rule.available(), rule.id());
+            assertEquals(ru.ssau.autoreview.analysis.ImplementedRules.contains(rule.id()), rule.available(), rule.id());
             assertFalse(rule.title().isBlank());
             assertNotNull(rule.category());
             assertNotNull(rule.defaultSeverity());
@@ -113,6 +113,9 @@ class MvpSchemaTests {
                 .andExpect(jsonPath("$.items.length()").value(24))
                 .andExpect(jsonPath("$.items[?(@.check_type == 'static')]", org.hamcrest.Matchers.hasSize(22)))
                 .andExpect(jsonPath("$.items[?(@.check_type == 'llm')]", org.hamcrest.Matchers.hasSize(2)))
-                .andExpect(jsonPath("$.items[*].available", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(false))));
+                .andExpect(jsonPath("$.items[?(@.available == true)]", org.hamcrest.Matchers.hasSize(10)))
+                .andExpect(jsonPath("$.items[?(@.id == 'REL-007')].available", org.hamcrest.Matchers.contains(true)))
+                .andExpect(jsonPath("$.items[?(@.id == 'REL-002')].available", org.hamcrest.Matchers.contains(false)))
+                .andExpect(jsonPath("$.items[?(@.id == 'PERF-001')].available", org.hamcrest.Matchers.contains(false)));
     }
 }
