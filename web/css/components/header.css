@@ -140,11 +140,16 @@
   overflow-wrap: anywhere;
 }
 
-.header-projects-list .dropdown-item {
+.header-projects-list .project-item {
+  color: inherit;
+  text-decoration: none;
+}
+
+.header-projects-list .dropdown-item:not(.project-item) {
   cursor: default;
 }
 
-.header-projects-list .dropdown-item:hover {
+.header-projects-list .dropdown-item:not(.project-item):hover {
   background-color: transparent;
 }
 
