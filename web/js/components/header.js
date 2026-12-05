@@ -86,10 +86,10 @@ class Header {
       const lastCheck = project.last_analysis_at
         ? `последняя проверка ${Format.dateTime(project.last_analysis_at)}`
         : 'проверок ещё не было';
-      return `<div class="dropdown-item project-item">
+      return `<a class="dropdown-item project-item" href="/?project=${encodeURIComponent(project.id)}">
         <strong>${Dom.escapeHtml(project.name)}</strong>
         <small>${lastCheck}</small>
-      </div>`;
+      </a>`;
     }).join('');
 
     const content = rows || `<div class="dropdown-item">${Dom.escapeHtml(message)}</div>`;
