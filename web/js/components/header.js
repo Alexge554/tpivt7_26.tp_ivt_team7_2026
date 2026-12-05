@@ -11,6 +11,7 @@ class Header {
     this.projectsWrapper = Dom.byId('projects-dropdown-wrapper');
     this.projectsBtn = Dom.byId('projects-dropdown-btn');
     this.projectsMenu = Dom.byId('projects-dropdown');
+    this.projectsList = Dom.byId('header-projects-list');
     this.addProjectBtn = Dom.byId('add-project-btn');
     this.userWrapper = Dom.byId('user-dropdown-wrapper');
     this.userLogin = Dom.byId('user-github-login');
@@ -22,6 +23,8 @@ class Header {
     this.mobileMenuBtn = Dom.byId('mobile-menu-btn');
     this.mobileDrawer = Dom.byId('mobile-drawer');
     this.mobNavNew = Dom.byId('mob-nav-new');
+    this.mobProjectsSection = Dom.byId('mob-projects-section');
+    this.mobProjectsList = Dom.byId('mob-projects-list');
     this.mobUserInfo = Dom.byId('mob-user-info');
     this.mobLogin = Dom.byId('mob-gh-login');
     this.mobLogoutBtn = Dom.byId('mob-logout-btn');
@@ -78,17 +81,37 @@ class Header {
     this.router.show('newCheck');
   }
 
+  renderProjects(projects, message = 'Проектов пока нет') {
+    const rows = projects.map(project => {
+      const lastCheck = project.last_analysis_at
+        ? `последняя проверка ${Format.dateTime(project.last_analysis_at)}`
+        : 'проверок ещё не было';
+      return `<div class="dropdown-item project-item">
+        <strong>${Dom.escapeHtml(project.name)}</strong>
+        <small>${lastCheck}</small>
+      </div>`;
+    }).join('');
+
+    const content = rows || `<div class="dropdown-item">${Dom.escapeHtml(message)}</div>`;
+    this.projectsList.innerHTML = content;
+    this.mobProjectsList.innerHTML = content;
+  }
+
   render() {
     const loggedIn = this.auth.isLoggedIn;
     this.guestLoginBtn?.classList.toggle('hidden', loggedIn);
     this.userWrapper?.classList.toggle('hidden', !loggedIn);
     this.projectsWrapper?.classList.toggle('hidden', !loggedIn);
+    this.mobProjectsSection.classList.toggle('hidden', !loggedIn);
     this.mobUserInfo?.classList.toggle('hidden', !loggedIn);
     this.mobLogoutBtn?.classList.toggle('hidden', !loggedIn);
 
     if (loggedIn) {
       if (this.userLogin) this.userLogin.textContent = this.auth.currentUser;
       if (this.mobLogin) this.mobLogin.textContent = this.auth.currentUser;
+    } else {
+      this.projectsMenu?.classList.add('hidden');
+      this.renderProjects([]);
     }
   }
 }

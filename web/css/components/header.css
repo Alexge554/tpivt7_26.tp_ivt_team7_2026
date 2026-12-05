@@ -133,6 +133,21 @@
   font-size: 0.75rem;
 }
 
+.header-projects-list {
+  max-width: 28rem;
+  max-height: 50vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.header-projects-list .dropdown-item {
+  cursor: default;
+}
+
+.header-projects-list .dropdown-item:hover {
+  background-color: transparent;
+}
+
 .dropdown-divider {
   height: 1px;
   background-color: var(--border-color);

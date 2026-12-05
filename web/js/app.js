@@ -28,6 +28,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   router.register('rulesCatalog', rulesCatalogPage);
   router.register('ruleDetail', ruleDetailPage);
 
+  newCheckPage.onProjectsChange = (projects, message) => header.renderProjects(projects, message);
+
   // «+ Новый проект» в шапке: открываем «Новую проверку» с формой создания проекта
   header.onAddProject = () => {
     router.show('newCheck');

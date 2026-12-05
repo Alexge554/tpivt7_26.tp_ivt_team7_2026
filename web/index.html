@@ -52,18 +52,7 @@
             Проекты <span class="arrow">▾</span>
           </button>
           <div class="dropdown-menu hidden" id="projects-dropdown">
-            <div class="dropdown-item project-item" data-project="shop-backend">
-              <strong>shop-backend</strong>
-              <small>последняя проверка 05.10.2026</small>
-            </div>
-            <div class="dropdown-item project-item" data-project="shop-frontend">
-              <strong>shop-frontend</strong>
-              <small>последняя проверка 01.10.2026</small>
-            </div>
-            <div class="dropdown-item project-item" data-project="payments-service">
-              <strong>payments-service</strong>
-              <small>проверок ещё не было</small>
-            </div>
+            <div class="header-projects-list" id="header-projects-list"></div>
             <div class="dropdown-divider"></div>
             <div class="dropdown-item highlight-item" id="add-project-btn">+ Новый проект</div>
           </div>
@@ -97,9 +86,11 @@
   <div class="mobile-drawer hidden" id="mobile-drawer">
     <button class="mobile-nav-link active" id="mob-nav-new">Новая проверка</button>
     <button class="mobile-nav-link" id="mob-nav-rules">Правила</button>
-    <div class="mobile-section-title">Проекты</div>
-    <button class="mobile-nav-link sub" id="mob-nav-proj1">shop-backend</button>
-    <div class="mobile-divider"></div>
+    <div class="hidden" id="mob-projects-section">
+      <div class="mobile-section-title">Проекты</div>
+      <div class="header-projects-list" id="mob-projects-list"></div>
+      <div class="mobile-divider"></div>
+    </div>
     <div class="mobile-user-info" id="mob-user-info">
       <span class="avatar">GH</span> <span id="mob-gh-login">[логин GitHub]</span>
     </div>
