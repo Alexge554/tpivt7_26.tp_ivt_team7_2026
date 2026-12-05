@@ -24,7 +24,7 @@ tests/
     ├── pages/              # Page Objects: app, header, new-check, report, detail
     ├── fixtures/           # app/header/newCheck/report/detail, sessions, login,
     │                       # authenticated, reportReady
-    ├── support/            # окружение, поток запуска анализа, OAuth-редирект
+    ├── support/            # окружение, OAuth-редирект
     └── specs/              # сами тесты: *.e2e.spec.ts
 ```
 
@@ -358,3 +358,7 @@ npx playwright test --project=e2e правила --workers=2
 Playwright включает ожидаемые падения в сводное `23 passed`; маркер `x`
 и причина `test.fail` отличают их от обычных прохождений.
 `npm run typecheck` и `git diff --check` также выполнены успешно.
+
+## Автотесты отчёта, карточки и скачивания JSON (#56)
+
+[Тест-кейсы, команды запуска и результаты в GitHub Wiki](https://github.com/Alexge554/tpivt7_26.tp_ivt_team7_2026/wiki/%D0%A2%D0%B5%D1%81%D1%82-%D0%BA%D0%B5%D0%B9%D1%81%D1%8B-%D0%9E%D1%82%D1%87%D1%91%D1%82).

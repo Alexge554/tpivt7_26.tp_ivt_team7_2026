@@ -21,22 +21,22 @@ test.describe('E2E: отчёт', () => {
     await expect(report.warningBanner).not.toContainText('SEC-001');
   });
 
-  test('E2E-REPORT-02: фильтр по серьёзности оставляет только выбранные замечания', async ({
+  test('E2E-REPORT-02: фильтр по серьёзности поддерживает несколько значений', async ({
     reportReady, report,
   }) => {
     await report.filterBySeverity('HIGH');
     await expect(report.rows).toHaveCount(2);
     await expect(report.countLabel).toHaveText('Показано 2 из 6 замечаний');
 
-    await report.filterBySeverity('CRITICAL');
-    await expect(report.rows).toHaveCount(1);
+    await report.filterBySeverity('CRITICAL', 'HIGH');
+    await expect(report.rows).toHaveCount(3);
     await expect(report.rows.first()).toContainText('SEC-002');
 
     await report.filterBySeverity('LOW');
     await expect(report.rows).toHaveCount(1);
     await expect(report.rows.first()).toContainText('MNT-001');
 
-    await report.filterBySeverity('all');
+    await report.filterBySeverity();
     await expect(report.rows).toHaveCount(6);
   });
 
@@ -61,23 +61,21 @@ test.describe('E2E: отчёт', () => {
     await report.resetFilters();
 
     await expect(report.rows).toHaveCount(6);
-    await expect(report.severityFilter).toHaveValue('all');
+    await expect(report.severityFilter).toHaveText('Все');
     await expect(report.pathFilter).toHaveValue('');
   });
 
   test('E2E-REPORT-05: «Скачать JSON» отдаёт сформированный отчёт', async ({ reportReady, report }) => {
-    const { filename, issues } = await report.downloadJson();
+    const { filename, body } = await report.downloadJson();
 
     expect(filename).toBe('report.json');
-    expect(issues).toHaveLength(6);
-    expect(issues.map((issue) => issue.rule)).toEqual([
-      'SEC-002', 'SEC-001', 'SEC-004', 'PERF-001', 'REL-004', 'MNT-001',
-    ]);
-    expect(issues[0]).toMatchObject({
-      severity: 'CRITICAL',
-      file: 'src/main/java/app/UserRepository.java',
-      line: 42,
-      llmVerified: true,
+    expect(body).toMatchObject({
+      status: 'completed',
+      findings: [
+        { rule_id: 'SEC-002', severity: 'CRITICAL', file: 'src/main/java/app/UserRepository.java', line_start: 42 },
+        { rule_id: 'SEC-001' }, { rule_id: 'SEC-004' }, { rule_id: 'PERF-001' },
+        { rule_id: 'REL-004' }, { rule_id: 'MNT-001' },
+      ],
     });
   });
 
@@ -123,7 +121,7 @@ test.describe('E2E: отчёт', () => {
   test('E2E-REPORT-07: фильтр по категории оставляет замечания выбранной категории', async ({
     reportReady, report,
   }) => {
-    await report.filterByCategory('Надёжность');
+    await report.filterByCategory('Reliability');
 
     await expect(report.rows).toHaveCount(1);
     await expect(report.rows.first()).toContainText('REL-004');
