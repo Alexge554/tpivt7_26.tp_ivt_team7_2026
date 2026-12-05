@@ -39,8 +39,17 @@ public class LlmGateway {
     }
 
     public Answer ask(PromptBuilder.Prepared prompt) {
+        return ask(prompt, () -> {});
+    }
+
+    /**
+     * @param beforeRequest вызывается перед каждым запросом к провайдеру; может выбросить {@link LlmException},
+     *                      например при исчерпании бюджета
+     */
+    public Answer ask(PromptBuilder.Prepared prompt, Runnable beforeRequest) {
         List<String> errors = List.of();
         for (int attempt = 1; attempt <= maxRetries + 1; attempt++) {
+            beforeRequest.run();
             LlmResponse response = provider.complete(prompt.request());
             errors = AnswerValidator.validate(response.json(), prompt);
             if (errors.isEmpty()) return new Answer(response.json(), response, attempt);

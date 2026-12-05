@@ -130,6 +130,23 @@ public class AnalysisStore {
         return true;
     }
 
+    /**
+     * Учёт LLM для анализа (NFR-10, NFR-11, NFR-14): доступность, число запросов, попадания в кэш, модель и версии
+     * промптов в {@code versions.llm}. Меняется только запущенный анализ.
+     */
+    @Transactional
+    public boolean recordLlm(UUID id, ru.ssau.autoreview.llm.LlmSession.Stats stats) {
+        var analysis = analyses.findLockedById(id).orElse(null);
+        if (analysis == null || analysis.getStatus() != AnalysisStatus.running) return false;
+        analysis.setLlmAvailable(stats.available());
+        analysis.setLlmRequests(stats.requests());
+        analysis.setLlmCacheHits(stats.cacheHits());
+        var versions = new LinkedHashMap<String, Object>(analysis.getVersions() == null ? Map.of() : analysis.getVersions());
+        versions.put("llm", stats.versions());
+        analysis.setVersions(versions);
+        return true;
+    }
+
     /** queued/running → failed с кодом ошибки. Отменённый или завершённый анализ не меняется. */
     @Transactional
     public boolean fail(UUID id, String code, String message) {

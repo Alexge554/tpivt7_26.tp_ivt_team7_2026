@@ -22,7 +22,12 @@ public record PromptTemplate(String ruleId, String purpose, int version, String 
         Objects.requireNonNull(schema);
     }
 
-    /** Метка версии для метаданных анализа и ключа кэша: SEC-002/verify.v1+schema.v1. */
+    /** Короткая версия для llm_cache.prompt_version (до 20 символов): v1.s1. */
+    public String promptVersion() {
+        return "v" + version + ".s" + schemaVersion;
+    }
+
+    /** Метка версии для метаданных анализа: SEC-002/verify.v1+schema.v1. */
     public String versionTag() {
         return ruleId + "/" + purpose + ".v" + version + "+schema.v" + schemaVersion;
     }
