@@ -7,6 +7,7 @@ class NewCheckPage extends BasePage {
 
     // Вызывается при запуске проверки авторизованным пользователем (задаётся в app.js)
     this.onStartCheck = () => {};
+    this.onProjectsChange = () => {};
 
     this.selectedFiles = [];
 
@@ -163,6 +164,7 @@ class NewCheckPage extends BasePage {
     const requestId = ++this.projectRequestId;
 
     this.projects = [];
+    this.onProjectsChange(this.projects, 'Загружаем проекты…');
     this.projectSelect.disabled = true;
     this.projectSelect.innerHTML = '<option value="">Загрузка проектов…</option>';
     this.projectHint.textContent = 'Загружаем проекты…';
@@ -176,6 +178,7 @@ class NewCheckPage extends BasePage {
 
       this.projects = Array.isArray(items) ? items : [];
       this.renderProjectOptions();
+      this.onProjectsChange(this.projects);
       this.projectSelect.disabled = false;
 
       if (this.pendingNewProject) {
@@ -200,6 +203,7 @@ class NewCheckPage extends BasePage {
     } catch (err) {
       if (requestId !== this.projectRequestId) return;
       console.error('Не удалось загрузить проекты:', err);
+      this.onProjectsChange([], 'Не удалось загрузить проекты');
       this.projectSelect.disabled = false;
       this.projectSelect.innerHTML =
         '<option value="">Не удалось загрузить проекты</option><option value="new">+ Новый проект</option>';
