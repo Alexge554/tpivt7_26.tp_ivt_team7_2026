@@ -17,6 +17,7 @@ const BACKEND_CONFIG = {
     `/api/v1/projects/${encodeURIComponent(projectId)}/pull-requests/${encodeURIComponent(number)}/files`,
   // Анализ и отчёт (core/docs/analyses.md, core/docs/api.md)
   ANALYSES_ENDPOINT: '/api/v1/analyses',
+  CONFIG_ENDPOINT: '/api/v1/config',
   analysisPath: (analysisId) => `/api/v1/analyses/${encodeURIComponent(analysisId)}`,
   findingPath: (findingId) => `/api/v1/findings/${encodeURIComponent(findingId)}`
 };
@@ -337,6 +338,18 @@ const Api = {
       && new URLSearchParams(window.location.search).get('demo') === '1';
   },
 
+  // GET /api/v1/config: доступность LLM (llm.enabled, consent_required, model) и лимиты. null — сервер недоступен.
+  async getConfig() {
+    if (this.analysisDemo()) return null;
+    if (!this.configPromise) {
+      this.configPromise = this.requestJson(BACKEND_CONFIG.CONFIG_ENDPOINT).catch(() => {
+        this.configPromise = null;
+        return null;
+      });
+    }
+    return this.configPromise;
+  },
+
   async startAnalysis(body) {
     if (this.analysisDemo()) return ReportMock.start(body);
     const started = await this.sendJson('POST', BACKEND_CONFIG.ANALYSES_ENDPOINT, body);
@@ -435,6 +448,7 @@ const Api = {
     if (params.rule_id) query.set('rule_id', params.rule_id);
     if (params.file) query.set('file', params.file);
     query.set('include_suppressed', String(Boolean(params.include_suppressed)));
+    if (params.include_low_confidence) query.set('include_low_confidence', 'true');
     if (params.sort) query.set('sort', params.sort);
     query.set('page', String(params.page ?? 1));
     query.set('page_size', String(pageSize));
