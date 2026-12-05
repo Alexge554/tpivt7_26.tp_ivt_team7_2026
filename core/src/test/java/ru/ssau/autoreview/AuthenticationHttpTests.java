@@ -111,7 +111,9 @@ class AuthenticationHttpTests {
     void healthIsPublic() throws Exception {
         mvc.perform(get("/health"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ok"));
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.llm.provider").value("none"))
+                .andExpect(jsonPath("$.llm.status").value("disabled"));
     }
 
     @Test
