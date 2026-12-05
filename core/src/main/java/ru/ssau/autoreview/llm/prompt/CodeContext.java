@@ -17,7 +17,7 @@ public final class CodeContext {
 
     private static final Pattern SIGNATURE = Pattern.compile(
             "^\\s*(?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:(?:public|private|protected|static|final|abstract|synchronized|async|export|default|override|readonly)\\s+)*"
-                    + "(?:function\\s+[\\w$]+|[\\w$<>\\[\\],.? ]+\\s+[\\w$]+|[\\w$]+)\\s*\\([^;{}]*\\)\\s*(?::\\s*[^{;=]+)?(?:throws [\\w., ]+)?\\s*\\{\\s*$");
+                    + "(?:function\\s+[\\w$]+|[\\w$<>\\[\\],.? ]+\\s+[\\w$]+|[\\w$]+)\\s*\\([^;]*\\)\\s*(?::\\s*[^{;=]+)?(?:throws [\\w., ]+)?\\s*\\{\\s*$");
     private static final java.util.Set<String> NOT_METHODS = java.util.Set.of("if", "for", "while", "switch", "catch", "synchronized", "return", "else", "do", "try");
 
     /**
@@ -87,7 +87,8 @@ public final class CodeContext {
         boolean opened = false;
         for (int i = start; i <= lines.length; i++) {
             String code = stripStrings(lines[i - 1]);
-            if (i == start) code = code.substring(code.indexOf('{')); // «} else {»: скобки до первой { не считаются
+            // Блок открывает последняя { строки: «} else {», «function A({ c }) {» — скобки до неё не считаются.
+            if (i == start) code = code.substring(code.lastIndexOf('{'));
             for (char c : code.toCharArray()) {
                 if (c == '{') { depth++; opened = true; }
                 if (c == '}') depth--;

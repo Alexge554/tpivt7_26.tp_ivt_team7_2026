@@ -49,16 +49,18 @@ public class AnalysisWorker {
     private final AnalysisSourceStorage sources;
     private final SecurityAnalysisService security;
     private final ReliabilityAnalysisService reliability;
+    private final ru.ssau.autoreview.llm.LlmVerifier verifier;
     private final ExecutorService executor;
 
     public AnalysisWorker(AnalysisStore store, GithubPullRequestClient github, AnalysisSourceStorage sources,
             SecurityAnalysisService security, ReliabilityAnalysisService reliability,
-            @Value("${autoreview.analysis.workers:2}") int workers) {
+            ru.ssau.autoreview.llm.LlmVerifier verifier, @Value("${autoreview.analysis.workers:2}") int workers) {
         this.store = store;
         this.github = github;
         this.sources = sources;
         this.security = security;
         this.reliability = reliability;
+        this.verifier = verifier;
         var number = new AtomicInteger();
         this.executor = Executors.newFixedThreadPool(Math.max(1, workers), task -> {
             var thread = new Thread(task, "analysis-worker-" + number.incrementAndGet());
@@ -116,6 +118,8 @@ public class AnalysisWorker {
         for (RuleCategory category : RuleCategory.values()) byCategory.put(category.name(), 0);
         int total = 0;
         int analyzed = 0;
+        // Подтверждение замечаний LLM (FR-20) — только если пользователь включил LLM при запуске.
+        var llmRun = job.launch().llm().enabled() ? verifier.start() : null;
         UUID snapshotId = pr.snapshot_id();
 
         for (PullRequestFiles.File file : pr.files()) {
@@ -130,6 +134,7 @@ public class AnalysisWorker {
             }
             all.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
             List<SecurityFinding> found = unique(all);
+            if (llmRun != null && !found.isEmpty()) found = llmRun.verify(file.path(), source.text(), found);
             var stored = sources.write(id, source.text());
             if (!store.saveFile(id, file.path(), file.platform(), stored, found)) return; // отменён
             analyzed++;
@@ -156,6 +161,8 @@ public class AnalysisWorker {
         summary.put("rules_disabled", job.launch().disabledRules());
         summary.put("rules_not_run_llm", job.launch().llmRules());
         summary.put("rules_not_implemented", List.copyOf(notImplemented));
+        summary.put("llm", llmRun != null ? llmRun.summary() : Map.of("enabled", false));
+        if (llmRun != null) store.recordLlm(id, llmRun.stats());
         store.complete(id, summary);
     }
 
