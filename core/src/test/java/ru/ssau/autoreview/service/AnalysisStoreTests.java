@@ -154,4 +154,21 @@ class AnalysisStoreTests {
         assertEquals(AnalysisStatus.failed, analysis.getStatus());
         assertEquals("analysis_interrupted", running.getErrorCode());
     }
+
+    @Test void recordsLlmStatsOnlyForRunningAnalysis() {
+        analysis.setStatus(AnalysisStatus.running);
+        analysis.setVersions(new java.util.HashMap<>(Map.of("analyzer", "static-mvp-1")));
+        var stats = new ru.ssau.autoreview.llm.LlmSession.Stats(true, 12, 3, "cloud",
+                Map.of("provider", "deepseek", "model", "deepseek-flash", "prompts", List.of("SEC-004/verify.v1+schema.v1")));
+        assertTrue(store.recordLlm(ANALYSIS, stats));
+        assertEquals(Boolean.TRUE, analysis.getLlmAvailable());
+        assertEquals(12, analysis.getLlmRequests());
+        assertEquals(3, analysis.getLlmCacheHits());
+        assertEquals("static-mvp-1", analysis.getVersions().get("analyzer"));
+        assertEquals("deepseek", ((Map<?, ?>) analysis.getVersions().get("llm")).get("provider"));
+
+        analysis.setStatus(AnalysisStatus.cancelled);
+        assertFalse(store.recordLlm(ANALYSIS, new ru.ssau.autoreview.llm.LlmSession.Stats(false, 1, 0, "cloud", Map.of())));
+        assertEquals(12, analysis.getLlmRequests());
+    }
 }

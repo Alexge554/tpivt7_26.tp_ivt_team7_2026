@@ -81,6 +81,7 @@ class ProjectControllerTests {
     @MockitoBean private ru.ssau.autoreview.repository.RuleRepository ruleRepository;
     @MockitoBean private ru.ssau.autoreview.service.AnalysisLaunchService analysisLaunches;
     @MockitoBean private ru.ssau.autoreview.service.AnalysisStore analysisStore;
+    @MockitoBean private ru.ssau.autoreview.llm.LlmCacheService llmCache;
     @MockitoBean private ru.ssau.autoreview.service.AnalysisWorker analysisWorker;
 
     private User currentUser;

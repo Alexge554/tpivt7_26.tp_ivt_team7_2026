@@ -15,6 +15,8 @@ public class LlmException extends RuntimeException {
     public static final String BALANCE = "llm_insufficient_balance";
     /** Запрос отклонён (400, 404, 422): ошибка в нашем запросе или модели. */
     public static final String REJECTED = "llm_request_rejected";
+    /** Исчерпан бюджет запросов на анализ (NFR-14). */
+    public static final String BUDGET_EXHAUSTED = "llm_budget_exhausted";
     /** Пустой, обрезанный или невалидный JSON после всех повторов (FR-23). */
     public static final String INVALID_RESPONSE = "llm_invalid_response";
 
