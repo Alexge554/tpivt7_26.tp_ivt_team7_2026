@@ -36,7 +36,8 @@ class AnalysisLaunchServiceTests {
     final AnalysisStore store = mock(AnalysisStore.class);
     final AnalysisWorker worker = mock(AnalysisWorker.class);
     final AnalysisReportService reports = mock(AnalysisReportService.class);
-    final AnalysisLaunchService service = new AnalysisLaunchService(rules, access, github, store, worker, reports);
+    final AnalysisLaunchService service = new AnalysisLaunchService(rules, access, github, store, worker, reports,
+            mock(ru.ssau.autoreview.llm.LlmService.class));
     final Status queued = mock(Status.class);
 
     @BeforeEach void setup() {

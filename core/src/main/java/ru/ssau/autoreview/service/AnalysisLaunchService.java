@@ -28,12 +28,14 @@ public class AnalysisLaunchService {
     private final AnalysisStore store;
     private final AnalysisWorker worker;
     private final AnalysisReportService reports;
+    private final ru.ssau.autoreview.llm.LlmService llm;
 
     record Request(UUID projectId, int pullRequestNumber, JsonNode settings) {}
 
     public Status start(UUID userId, JsonNode body) {
         Request request = parse(body);
-        var launch = AnalysisLaunchSettings.parse(request.settings(), rules.findAll(Sort.by("id")));
+        var launch = AnalysisLaunchSettings.parse(request.settings(), rules.findAll(Sort.by("id")),
+                new AnalysisLaunchSettings.LlmAvailability(llm.available(), llm.providerKind()));
         var repository = access.ownedRepository(request.projectId(), userId);
         var pr = github.files(repository, request.pullRequestNumber());
         if (pr.totals().to_check() == 0) throw AnalysisLaunchException.noSupportedFiles();

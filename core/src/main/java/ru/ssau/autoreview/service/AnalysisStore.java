@@ -68,7 +68,10 @@ public class AnalysisStore {
         analysis.setStatus(AnalysisStatus.queued);
         analysis.setFilesTotal(pr.totals().to_check());
         analysis.setSettings(new HashMap<>(launch.settings()));
-        analysis.setLlmEnabled(false);
+        analysis.setLlmEnabled(launch.llm().enabled());
+        analysis.setLlmConsent(launch.llm().consent());
+        analysis.setLlmProviderKind(launch.llm().enabled() && launch.llm().providerKind() != null
+                ? ru.ssau.autoreview.entity.enums.LlmProviderKind.valueOf(launch.llm().providerKind()) : null);
         analysis.setVersions(new HashMap<>(Map.of("static", AnalysisWorker.ANALYZER_VERSION)));
         analysis.setRepoFullName(project.getRepoFullName());
         analysis.setPrNumber(pr.number());

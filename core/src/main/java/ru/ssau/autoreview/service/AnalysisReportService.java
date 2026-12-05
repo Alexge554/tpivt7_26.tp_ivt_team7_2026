@@ -49,7 +49,12 @@ public class AnalysisReportService {
 
     public enum FindingOrder { severity, file }
     public record Filters(List<Severity> severity, RuleCategory category, String ruleId,
-            String path, boolean includeSuppressed, FindingOrder sort, int page, int pageSize) {}
+            String path, boolean includeSuppressed, FindingOrder sort, int page, int pageSize, boolean includeLowConfidence) {
+        public Filters(List<Severity> severity, RuleCategory category, String ruleId, String path,
+                boolean includeSuppressed, FindingOrder sort, int page, int pageSize) {
+            this(severity, category, ruleId, path, includeSuppressed, sort, page, pageSize, false);
+        }
+    }
     public record Download(String filename, AnalysisReport report) {}
 
     public Status status(UUID id, UUID owner) {
@@ -64,7 +69,8 @@ public class AnalysisReportService {
         }
         Set<Severity> severities = filters.severity().isEmpty()
                 ? EnumSet.allOf(Severity.class) : EnumSet.copyOf(filters.severity());
-        var confidence = threshold(analysis);
+        // Замечания, которые LLM сочла ложными (уверенность ниже порога), скрыты, но их можно показать.
+        var confidence = filters.includeLowConfidence() ? BigDecimal.ZERO : threshold(analysis);
         var pageable = PageRequest.of(filters.page() - 1, filters.pageSize(),
                 filters.sort() == FindingOrder.file ? FILE_ORDER : SEVERITY_ORDER);
         if (pageable.getOffset() > Integer.MAX_VALUE) {

@@ -27,6 +27,24 @@ public class LlmService {
         return provider.available();
     }
 
+    /** cloud или local; null, если LLM выключена. */
+    public String providerKind() {
+        return provider.available() ? provider.kind() : null;
+    }
+
+    /** Описание для GET /api/v1/config: доступность, тип провайдера, модель, нужно ли согласие. */
+    public java.util.Map<String, Object> describe() {
+        var result = new java.util.LinkedHashMap<String, Object>();
+        result.put("enabled", provider.available());
+        if (provider.available()) {
+            result.put("provider", provider.name());
+            result.put("kind", provider.kind());
+            result.put("model", provider.model());
+            result.put("consent_required", "cloud".equals(provider.kind()));
+        }
+        return result;
+    }
+
     public LlmSession open() {
         return new LlmSession(provider, gateway, cache, catalog, maxRequests);
     }

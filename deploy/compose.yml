@@ -38,6 +38,11 @@ services:
       LOGIN_FAILURE_URL: ${PUBLIC_URL}/?login=error
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # LLM (core/docs/llm.md): без LLM_API_KEY проверки с LLM выключены, приложение работает без них.
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-flash}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MAX_REQUESTS: ${LLM_MAX_REQUESTS:-200}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60.0
     mem_limit: 1g
     depends_on:

@@ -63,7 +63,7 @@ sudo docker login ghcr.io -u Alexge554
 sudo nano /opt/autoreview/.env
 ```
 
-Заполните `PUBLIC_URL=http://VM_IP` без завершающего `/`, случайный пароль БД, Client ID и Client Secret OAuth App. Оставьте `IMAGE_TAG=latest`. Для генерации пароля можно использовать `openssl rand -hex 24`. Если пароль содержит `$`, заключите значение в одинарные кавычки в `.env`, чтобы Compose не интерполировал его. Файл с секретами в Git не добавляется.
+Заполните `PUBLIC_URL=http://VM_IP` без завершающего `/`, случайный пароль БД, Client ID и Client Secret OAuth App. Оставьте `IMAGE_TAG=latest`. Для генерации пароля можно использовать `openssl rand -hex 24`. Если пароль содержит `$`, заключите значение в одинарные кавычки в `.env`, чтобы Compose не интерполировал его. Файл с секретами в Git не добавляется. Чтобы включить проверки с помощью LLM, добавьте `LLM_PROVIDER=deepseek` и `LLM_API_KEY=<ключ DeepSeek>` (необязательно: `LLM_MODEL`, `LLM_MAX_REQUESTS`) и пересоздайте backend; без ключа LLM выключена.
 
 OAuth App нужно для входа. GitHub App для доступа к репозиториям — отдельная интеграция; при необходимости настройте её по [инструкции backend](../core/docs/pull-requests.md).
 

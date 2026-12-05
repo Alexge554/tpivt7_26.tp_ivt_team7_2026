@@ -12,7 +12,9 @@
 
 - `project_id` — UUID своего проекта, обязателен.
 - `pull_request_number` — целое число больше 0, обязателен.
-- `settings` — необязательный объект. В MVP разрешён только ключ `rules`: `{"<RULE-ID>":{"enabled":true|false}}`. Подходит `settings` из ответа `GET/PUT /projects/{id}/check-settings`. Пустые или отсутствующие настройки включают все статические правила каталога. Неизвестное правило, другой ключ, LLM-правило с `enabled: true` и выключение всех статических правил дают 422.
+- `settings` — необязательный объект с ключами `rules` и `llm`.
+  - `rules`: `{"<RULE-ID>":{"enabled":true|false}}`. Подходит `settings` из ответа `GET/PUT /projects/{id}/check-settings`. Пустые или отсутствующие настройки включают все статические правила каталога. Неизвестное правило, другой ключ и выключение всех статических правил дают 422.
+  - `llm`: `{"enabled":true,"consent":true,"min_confidence":0.6}`, все поля необязательны, по умолчанию LLM выключена. `enabled: true` включает подтверждение замечаний моделью и LLM-правила (SEC-003, REL-002). Если LLM на сервере не настроена — 422 `llm_unavailable` (`settings.llm.enabled`); для облачного провайдера без `consent: true` — 422 `consent_required` (`settings.llm.consent`). `min_confidence` (0–1) — порог показа замечаний в отчёте. LLM-правило с `enabled: true` при выключенной LLM — 422 `llm_unavailable`. Доступность LLM и необходимость согласия — в `GET /api/v1/config` (`llm.enabled`, `llm.consent_required`).
 
 Порядок обработки:
 
@@ -49,7 +51,7 @@
 5. После каждого файла увеличивается `files_done`. Между файлами проверяется отмена.
 6. `running` → `completed`, этап `report`, `finished_at` и сводка.
 
-Сводка (`summary`): `files_analyzed`, `files_skipped` (`file` и `reason` из предпросмотра PR), `findings_total`, `by_severity`, `by_category`, `rules_disabled` (выключены пользователем), `rules_not_run_llm`, `rules_not_implemented` (включены, но реализации проверки пока нет), `duration_sec` добавляет API статуса.
+Сводка (`summary`): `files_analyzed`, `files_skipped` (`file` и `reason` из предпросмотра PR), `findings_total`, `by_severity`, `by_category`, `rules_disabled` (выключены пользователем), `rules_not_run_llm`, `rules_not_implemented` (включены, но реализации проверки пока нет), `llm` (`{"enabled":false}` или результат подтверждения: `available`, `checked`, `confirmed`, `rejected`, `unverified`, `requests`, `cache_hits`, `errors`), `duration_sec` добавляет API статуса. Подробнее о подтверждении — [LLM](llm.md#подтверждение-замечаний).
 
 Ошибки GitHub завершают анализ статусом `failed` с кодом и сообщением ошибки (`app_not_installed`, `github_unavailable`, `pull_request_changed` и т.д.). Прочие сбои дают `internal_error` без внутренних подробностей.
 

@@ -155,6 +155,24 @@ class AnalysisStoreTests {
         assertEquals("analysis_interrupted", running.getErrorCode());
     }
 
+    @Test void createStoresLlmModeAndConsent() {
+        var project = BeanUtils.instantiateClass(Project.class);
+        project.setRepoFullName("acme/repo");
+        when(projects.findByIdAndOwner_Id(PROJECT, USER)).thenReturn(Optional.of(project));
+        when(users.getReferenceById(USER)).thenReturn(BeanUtils.instantiateClass(User.class));
+        when(analyses.save(any())).thenAnswer(call -> call.getArgument(0));
+        var launch = new AnalysisLaunchSettings(Map.of("rules", Map.of(), "llm", Map.of("enabled", true, "consent", true)),
+                java.util.Set.of("SEC-001"), List.of(), List.of(), new AnalysisLaunchSettings.Llm(true, true, "cloud"));
+
+        store.create(USER, PROJECT, pr(1, List.of(file("src/Main.java", null))), launch);
+
+        var saved = ArgumentCaptor.forClass(Analysis.class);
+        verify(analyses).save(saved.capture());
+        assertTrue(saved.getValue().isLlmEnabled());
+        assertTrue(saved.getValue().isLlmConsent());
+        assertEquals(ru.ssau.autoreview.entity.enums.LlmProviderKind.cloud, saved.getValue().getLlmProviderKind());
+    }
+
     @Test void recordsLlmStatsOnlyForRunningAnalysis() {
         analysis.setStatus(AnalysisStatus.running);
         analysis.setVersions(new java.util.HashMap<>(Map.of("analyzer", "static-mvp-1")));
