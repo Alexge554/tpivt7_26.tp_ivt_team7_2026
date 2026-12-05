@@ -211,7 +211,7 @@ UTF-8 исходник в общем каталоге `ANALYSIS_SOURCE_DIRECTORY
 {"status":"unavailable","components":{"database":"up","queue":"not_configured","type_service":"not_configured"}}
 ```
 
-БД проверяется JDBC. `HEALTH_QUEUE_URL=postgresql` проверяет доступность БД очереди; `redis://host:6379` — Redis PING/PONG. Redis с TLS/аутентификацией пока выдаёт `unsupported_configuration`. `TYPE_SERVICE_HEALTH_URL` — полный HTTP(S)-адрес health сервиса типов; требуется ответ 2xx. Пустые адреса означают `not_configured`. Только все компоненты `up` дают 200 `status: ok`, иначе 503. Диагностика не означает, что очередь/сервис типов уже реализованы в репозитории.
+БД проверяется JDBC. `HEALTH_QUEUE_URL=postgresql` проверяет доступность БД очереди; `redis://host:6379` — Redis PING/PONG. Redis с TLS/аутентификацией пока выдаёт `unsupported_configuration`. `TYPE_SERVICE_HEALTH_URL` — полный HTTP(S)-адрес health сервиса типов; требуется ответ 2xx. Пустые адреса означают `not_configured`. Только все компоненты `up` дают 200 `status: ok`, иначе 503. Диагностика не означает, что очередь/сервис типов уже реализованы в репозитории. Отдельный блок `llm` (`provider`, `status`: disabled, not_configured, configured, `model`) показывает настройку LLM и на 200/503 не влияет, см. [LLM-провайдер](llm.md#health).
 
 ## Ошибки
 
