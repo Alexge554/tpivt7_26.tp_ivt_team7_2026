@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -74,7 +75,7 @@ jobs:
       - run: npm run typecheck
 
   frontend:
-    name: Frontend syntax and image
+    name: Frontend syntax
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -84,8 +85,6 @@ jobs:
           node-version: '22'
       - name: Check JavaScript syntax
         run: find web/js -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
-      - name: Build frontend image
-        run: docker build -t autoreview-web:ci web
 
   publish:
     name: Deployment smoke and publish images
