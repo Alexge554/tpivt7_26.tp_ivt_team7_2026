@@ -78,6 +78,88 @@ class LlmVerifierTests {
         assertEquals(0.0, LlmVerifier.round(-0.2));
     }
 
+    static final String CONTROLLER = String.join("\n",
+            "@RestController",
+            "public class PostController {",
+            "    @PostMapping(\"/posts\")",
+            "    public Post create(@RequestBody PostDto dto) {",
+            "        return posts.save(new Post(dto.title()));",
+            "    }",
+            "    @DeleteMapping(\"/posts/{id}\")",
+            "    public void delete(@PathVariable Long id) {",
+            "        posts.deleteById(id);",
+            "    }",
+            "    @PostMapping(\"/login\")",
+            "    public Session login(@RequestBody Credentials c) {",
+            "        return auth.login(c);",
+            "    }",
+            "}");
+
+    static String llmAnswer(LlmRequest request) {
+        String user = request.user();
+        boolean rel = user.contains("## Правило REL-002");
+        boolean create = user.contains("Обработчик create");
+        boolean login = user.contains("Обработчик login");
+        if (rel) {
+            if (login) return "{\"verdict\":\"not_problem\",\"confidence\":0.8,\"unchecked_fields\":[],"
+                    + "\"evidence\":\"return auth.login(c);\",\"reason\":\"Проверяется в сервисе.\"}";
+            return "{\"verdict\":\"problem\",\"confidence\":0.9,\"unchecked_fields\":[\"title\"],"
+                    + "\"evidence\":\"return posts.save(new Post(dto.title()));\",\"reason\":\"Нет @Valid.\"}";
+        }
+        if (create) return "{\"protected\":\"unknown\",\"ownership_checked\":\"not_applicable\",\"confidence\":0.6,"
+                + "\"evidence\":\"@PostMapping(\\\"/posts\\\")\",\"reason\":\"Защита может быть глобальной.\"}";
+        return "{\"protected\":\"no\",\"ownership_checked\":\"no\",\"confidence\":0.85,"
+                + "\"evidence\":\"posts.deleteById(id);\",\"reason\":\"Удаление без проверки доступа.\"}";
+    }
+
+    @Test void llmRulesReportValidationAndAuthorization() {
+        var verifier = new Verifier(LlmVerifierTests::llmAnswer, 20);
+        var found = verifier.run.checkRules("src/PostController.java", CONTROLLER, ru.ssau.autoreview.entity.enums.Platform.java,
+                java.util.Set.of("REL-002", "SEC-003"));
+        var summary = found.stream().map(f -> f.ruleId() + "@" + f.lineStart() + "/" + f.severity()).toList();
+        assertEquals(List.of("REL-002@4/MEDIUM", "SEC-003@8/HIGH"), summary);
+        var rel = found.get(0);
+        assertTrue(rel.message().contains("title"));
+        assertEquals(Boolean.TRUE, rel.verified());
+        assertEquals(0.9, rel.confidence());
+        assertEquals("Reliability", rel.category());
+        assertEquals(6, rel.lineEnd());
+        var sec = found.get(1);
+        assertEquals("Security", sec.category());
+        assertTrue(sec.message().contains("DELETE /posts/{id}"));
+        var rules = (Map<?, ?>) verifier.run.summary().get("rules");
+        assertEquals(Map.of("handlers", 2, "findings", 1), rules.get("REL-002"));
+        assertEquals(Map.of("handlers", 2, "findings", 1), rules.get("SEC-003"), "/login пропущен как публичный");
+    }
+
+    @Test void ownershipProblemIsMedium() {
+        var verifier = new Verifier(request -> "{\"protected\":\"yes\",\"ownership_checked\":\"no\",\"confidence\":0.7,"
+                + "\"evidence\":\"posts.deleteById(id);\",\"reason\":\"Нет проверки владельца.\"}", 20);
+        var found = verifier.run.checkRules("src/PostController.java", CONTROLLER, ru.ssau.autoreview.entity.enums.Platform.java,
+                java.util.Set.of("SEC-003"));
+        assertEquals(2, found.size());
+        assertTrue(found.stream().allMatch(f -> f.severity() == Severity.MEDIUM && f.message().contains("IDOR")));
+    }
+
+    @Test void llmRulesSkipOtherPlatformsAndFailures() {
+        var verifier = new Verifier(request -> { throw new LlmException(LlmException.UNAVAILABLE, "down", false); }, 20);
+        assertTrue(verifier.run.checkRules("A.tsx", SOURCE, ru.ssau.autoreview.entity.enums.Platform.react,
+                java.util.Set.of("REL-002", "SEC-003")).isEmpty());
+        assertTrue(verifier.run.checkRules("src/PostController.java", CONTROLLER, ru.ssau.autoreview.entity.enums.Platform.java,
+                java.util.Set.of("REL-002", "SEC-003")).isEmpty());
+        assertEquals(Map.of(LlmException.UNAVAILABLE, 4), verifier.run.summary().get("errors"));
+        assertEquals(Boolean.FALSE, verifier.run.stats().available());
+    }
+
+    @Test void suppressedLlmRuleFinding() {
+        String source = CONTROLLER.replace("    @DeleteMapping", "    // reviewer-ignore: SEC-003 защищено шлюзом\n    @DeleteMapping");
+        var verifier = new Verifier(LlmVerifierTests::llmAnswer, 20);
+        var found = verifier.run.checkRules("src/PostController.java", source, ru.ssau.autoreview.entity.enums.Platform.java,
+                java.util.Set.of("SEC-003"));
+        assertEquals(1, found.size());
+        assertTrue(found.getFirst().suppressed());
+    }
+
     /** Верификатор без БД: описание правила из пустого репозитория не нужно. */
     final class Verifier {
         final LlmVerifier.Run run;

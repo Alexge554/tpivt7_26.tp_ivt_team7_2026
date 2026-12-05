@@ -187,6 +187,31 @@ class AnalysisWorkerTests {
     }
 
     @Test @SuppressWarnings("unchecked")
+    void llmRuleFindingIsStoredAndCounted() {
+        String controller = "@RestController\npublic class PostController {\n    @PostMapping(\"/posts\")\n"
+                + "    public Post create(@RequestBody PostDto dto) {\n        return posts.save(new Post(dto.title()));\n    }\n}\n";
+        source("src/Secret.java", controller, pr.snapshot_id());
+        var llmWorker = worker(new ru.ssau.autoreview.llm.StubLlmProvider("stub-model", request ->
+                "{\"verdict\":\"problem\",\"confidence\":0.9,\"unchecked_fields\":[\"title\"],"
+                        + "\"evidence\":\"return posts.save(new Post(dto.title()));\",\"reason\":\"Нет @Valid.\"}"));
+        var launch = new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("SEC-001", "REL-002"), List.of(), List.of(),
+                new AnalysisLaunchSettings.Llm(true, true, "local"));
+        llmWorker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, launch));
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), findings.capture());
+        SecurityFinding finding = (SecurityFinding) findings.getValue().getFirst();
+        assertEquals("REL-002", finding.ruleId());
+        assertEquals(4, finding.lineStart());
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        Map<String, Object> value = summary.getValue();
+        assertEquals(List.of(), value.get("rules_not_implemented"));
+        assertEquals(List.of(), value.get("rules_not_run_llm"));
+        assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Reliability"));
+    }
+
+    @Test @SuppressWarnings("unchecked")
     void llmOffLeavesFindingsStatic() {
         worker.run(job());
         var summary = ArgumentCaptor.forClass(Map.class);

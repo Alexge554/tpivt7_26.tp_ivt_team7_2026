@@ -120,6 +120,8 @@ public class AnalysisWorker {
         int analyzed = 0;
         // Подтверждение замечаний LLM (FR-20) — только если пользователь включил LLM при запуске.
         var llmRun = job.launch().llm().enabled() ? verifier.start() : null;
+        Set<String> llmRules = new HashSet<>(job.launch().enabledRules());
+        llmRules.retainAll(ru.ssau.autoreview.llm.LlmVerifier.LLM_RULES);
         UUID snapshotId = pr.snapshot_id();
 
         for (PullRequestFiles.File file : pr.files()) {
@@ -135,6 +137,13 @@ public class AnalysisWorker {
             all.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
             List<SecurityFinding> found = unique(all);
             if (llmRun != null && !found.isEmpty()) found = llmRun.verify(file.path(), source.text(), found);
+            if (llmRun != null && !llmRules.isEmpty()) {
+                // LLM-правила (FR-21): вывод делает модель по обработчикам HTTP файла.
+                var withRules = new ArrayList<>(found);
+                withRules.addAll(llmRun.checkRules(file.path(), source.text(), file.platform(), llmRules));
+                withRules.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
+                found = unique(withRules);
+            }
             var stored = sources.write(id, source.text());
             if (!store.saveFile(id, file.path(), file.platform(), stored, found)) return; // отменён
             analyzed++;
@@ -151,6 +160,10 @@ public class AnalysisWorker {
         }
         var notImplemented = new TreeSet<>(job.launch().enabledRules());
         notImplemented.removeAll(ImplementedRules.ALL);
+        notImplemented.removeAll(ru.ssau.autoreview.llm.LlmVerifier.LLM_RULES);
+        // LLM-правила не выполнены, если LLM выключена или оказалась недоступна (FR-30).
+        var notRunLlm = new TreeSet<>(job.launch().llmRules());
+        if (llmRun != null && Boolean.FALSE.equals(llmRun.stats().available())) notRunLlm.addAll(llmRules);
 
         var summary = new LinkedHashMap<String, Object>();
         summary.put("files_analyzed", analyzed);
@@ -159,7 +172,7 @@ public class AnalysisWorker {
         summary.put("by_severity", bySeverity);
         summary.put("by_category", byCategory);
         summary.put("rules_disabled", job.launch().disabledRules());
-        summary.put("rules_not_run_llm", job.launch().llmRules());
+        summary.put("rules_not_run_llm", List.copyOf(notRunLlm));
         summary.put("rules_not_implemented", List.copyOf(notImplemented));
         summary.put("llm", llmRun != null ? llmRun.summary() : Map.of("enabled", false));
         if (llmRun != null) store.recordLlm(id, llmRun.stats());

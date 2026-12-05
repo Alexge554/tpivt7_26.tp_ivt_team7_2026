@@ -50,11 +50,15 @@ public class PromptBuilder {
      * @param lineEnd   последняя строка замечания
      * @param finding   сообщение анализатора; доверенный текст, его пишет наш код
      */
-    public record Input(String file, String source, int lineStart, int lineEnd, String finding) {
+    public record Input(String file, String source, int lineStart, int lineEnd, String finding, String context) {
         public Input {
             Objects.requireNonNull(file);
             Objects.requireNonNull(source);
             if (lineStart < 1 || lineEnd < lineStart) throw new IllegalArgumentException("Неверные строки замечания");
+        }
+
+        public Input(String file, String source, int lineStart, int lineEnd, String finding) {
+            this(file, source, lineStart, lineEnd, finding, null);
         }
     }
 
@@ -82,13 +86,20 @@ public class PromptBuilder {
         int budget = Math.max(200, maxTokens - reserved);
         var fragment = contexts.extract(masked.text(), input.lineStart(), input.lineEnd(), budget);
 
-        String hash = sha256(fragment.text() + "\n" + String.join("\n", fragment.signatures()));
+        // Дополнительный контекст (аннотации класса, middleware, глобальная настройка) — тоже код из PR.
+        String extra = input.context() == null || input.context().isBlank() ? "" : masker.mask(input.context()).text().strip();
+        int extraBudget = Math.max(0, budget - CodeContext.tokens(fragment.text()) - 50);
+        if (CodeContext.tokens(extra) > extraBudget) extra = extra.substring(0, Math.min(extra.length(), extraBudget * 3));
+        String hash = sha256(fragment.text() + "\n" + String.join("\n", fragment.signatures()) + "\n" + extra);
         String nonce = hash.substring(0, 12);
         var user = new StringBuilder(head);
-        if (!fragment.signatures().isEmpty()) {
-            user.append("\n## Контекст (недоверенные данные)\n\nСигнатуры других методов файла:\n\n")
-                    .append("<<<UNTRUSTED_CONTEXT_").append(nonce).append(">>>\n")
-                    .append(String.join("\n", fragment.signatures()))
+        if (!fragment.signatures().isEmpty() || !extra.isEmpty()) {
+            user.append("\n## Контекст (недоверенные данные)\n\n");
+            if (!extra.isEmpty()) user.append("Связанный код из того же файла:\n\n");
+            else user.append("Сигнатуры других методов файла:\n\n");
+            user.append("<<<UNTRUSTED_CONTEXT_").append(nonce).append(">>>\n");
+            if (!extra.isEmpty()) user.append(extra).append(fragment.signatures().isEmpty() ? "" : "\n\n");
+            user.append(String.join("\n", fragment.signatures()))
                     .append("\n<<<END_UNTRUSTED_CONTEXT_").append(nonce).append(">>>\n");
         }
         user.append("\n## Код (недоверенные данные)\n\n")

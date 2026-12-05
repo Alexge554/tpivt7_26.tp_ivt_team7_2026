@@ -67,7 +67,9 @@ public class PromptCatalog {
     private Optional<PromptTemplate> load(String ruleId, String purpose) {
         var task = latest(root + "/" + ruleId + "/" + purpose);
         if (task.isEmpty()) return Optional.empty();
-        var schemaText = latest(root + "/_schemas/" + purpose, ".json")
+        // Схема правила (prompts/<RULE>/<purpose>.schema.v<N>.json) или общая для назначения (prompts/_schemas).
+        var schemaText = latest(root + "/" + ruleId + "/" + purpose + ".schema", ".json")
+                .or(() -> latest(root + "/_schemas/" + purpose, ".json"))
                 .orElseThrow(() -> new IllegalStateException("Нет схемы ответа для " + purpose));
         JsonNode schema;
         try {

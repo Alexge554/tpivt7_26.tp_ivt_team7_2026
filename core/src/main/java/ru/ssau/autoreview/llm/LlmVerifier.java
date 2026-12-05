@@ -8,15 +8,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
 import ru.ssau.autoreview.entity.enums.LlmPurpose;
+import ru.ssau.autoreview.entity.enums.Platform;
 import ru.ssau.autoreview.entity.enums.Severity;
 import ru.ssau.autoreview.llm.prompt.PromptBuilder;
 import ru.ssau.autoreview.llm.prompt.PromptCatalog;
 import ru.ssau.autoreview.llm.prompt.PromptTemplate;
+import ru.ssau.autoreview.llm.rules.HttpHandlers;
 import ru.ssau.autoreview.repository.RuleRepository;
 
 /**
@@ -30,6 +34,10 @@ import ru.ssau.autoreview.repository.RuleRepository;
  *       {@code confidence=0.7} (раздел 4 спецификации).</li>
  * </ul>
  * Подавленные замечания и замечания INFO модели не отправляются.
+ *
+ * <p>Здесь же выполняются LLM-правила (FR-21), в которых вывод делает модель: REL-002 (валидация входных данных)
+ * и SEC-003 (авторизация изменяющей операции). Анализатор находит обработчики HTTP ({@link HttpHandlers}) и
+ * собирает контекст, модель отвечает по схеме правила.
  */
 @Component
 public class LlmVerifier {
@@ -37,6 +45,11 @@ public class LlmVerifier {
     public static final double UNAVAILABLE_CONFIDENCE = 0.7;
     /** Порог показа замечаний в отчёте по умолчанию (раздел 4.1 спецификации). */
     public static final double DEFAULT_THRESHOLD = 0.6;
+    /** Правила, в которых вывод делает модель. */
+    public static final Set<String> LLM_RULES = Set.of("REL-002", "SEC-003");
+    /** Публичные по назначению маршруты SEC-003 не проверяет (спецификация, «Когда не срабатывает»). */
+    private static final Pattern PUBLIC_PATH = Pattern.compile(
+            "(?i).*(login|logout|register|signup|sign-up|oauth|health|webhook|csrf|password-reset|forgot).*");
     private static final Logger log = LoggerFactory.getLogger(LlmVerifier.class);
 
     private final LlmService llm;
@@ -65,6 +78,7 @@ public class LlmVerifier {
         private int rejected;
         private int unverified;
         private final Map<String, Integer> errors = new LinkedHashMap<>();
+        private final Map<String, int[]> ruleStats = new LinkedHashMap<>(); // правило → {обработчиков, замечаний}
 
         Run(LlmSession session) {
             this.session = session;
@@ -114,6 +128,99 @@ public class LlmVerifier {
             }
         }
 
+        /**
+         * LLM-правила для файла: обработчики HTTP и вывод модели. Ошибка LLM по обработчику не прерывает анализ:
+         * обработчик пропускается, код ошибки попадает в сводку.
+         */
+        public List<SecurityFinding> checkRules(String path, String source, Platform platform, Set<String> enabled) {
+            var result = new ArrayList<SecurityFinding>();
+            if (platform != Platform.java && platform != Platform.ts_backend) return result;
+            boolean rel = enabled.contains("REL-002");
+            boolean sec = enabled.contains("SEC-003");
+            if (!rel && !sec) return result;
+            String[] lines = source.split("\n", -1);
+            for (var handler : HttpHandlers.find(source, platform)) {
+                if (rel && handler.externalInput()) ask("REL-002", path, source, lines, handler).ifPresent(result::add);
+                if (sec && handler.mutating() && !PUBLIC_PATH.matcher(handler.path()).matches()) {
+                    ask("SEC-003", path, source, lines, handler).ifPresent(result::add);
+                }
+            }
+            return result;
+        }
+
+        private Optional<SecurityFinding> ask(String ruleId, String path, String source, String[] lines, HttpHandlers.Handler handler) {
+            var template = catalog.find(ruleId, "llm_rule");
+            if (template.isEmpty()) return Optional.empty();
+            var stats = ruleStats.computeIfAbsent(ruleId, id -> new int[2]);
+            stats[0]++;
+            try {
+                var prompt = builder.build(template.get(), ruleInfo.computeIfAbsent(ruleId, this::loadRule),
+                        new PromptBuilder.Input(path, source, handler.bodyLine(), handler.endLine(),
+                                "Обработчик " + handler.name() + (handler.path().isEmpty() ? "" : " (" + handler.method() + " " + handler.path() + ")"),
+                                handler.context()));
+                var answer = session.ask(prompt, LlmPurpose.llm_rule).json();
+                var finding = ruleId.equals("REL-002") ? validation(answer, path, lines, handler) : authorization(answer, path, lines, handler);
+                if (finding != null) stats[1]++;
+                return Optional.ofNullable(finding);
+            } catch (LlmException exception) {
+                errors.merge(exception.code(), 1, Integer::sum);
+                return Optional.empty();
+            } catch (RuntimeException exception) {
+                log.warn("LLM rule {} failed: {}", ruleId, exception.getClass().getSimpleName());
+                errors.merge("llm_internal_error", 1, Integer::sum);
+                return Optional.empty();
+            }
+        }
+
+        private SecurityFinding validation(com.fasterxml.jackson.databind.JsonNode answer, String path, String[] lines,
+                HttpHandlers.Handler handler) {
+            if (!"problem".equals(answer.path("verdict").asText())) return null;
+            var fields = new ArrayList<String>();
+            answer.path("unchecked_fields").forEach(field -> fields.add(field.asText()));
+            String message = fields.isEmpty()
+                    ? "Данные запроса в обработчике " + handler.name() + " используются без проверки."
+                    : "Данные запроса в обработчике " + handler.name() + " используются без проверки: "
+                            + String.join(", ", fields.subList(0, Math.min(fields.size(), 10))) + ".";
+            return llmFinding("REL-002", "Reliability", Severity.MEDIUM, answer, path, lines, handler, message,
+                    "Добавьте ограничения в DTO (@NotNull, @NotBlank, @Size, @Pattern) и @Valid в Spring или схему "
+                            + "zod/Joi в Express. Проверяйте обязательность, длину, диапазон и формат каждого поля.");
+        }
+
+        private SecurityFinding authorization(com.fasterxml.jackson.databind.JsonNode answer, String path, String[] lines,
+                HttpHandlers.Handler handler) {
+            String isProtected = answer.path("protected").asText();
+            String ownership = answer.path("ownership_checked").asText();
+            String route = handler.method() + (handler.path().isEmpty() ? "" : " " + handler.path());
+            if ("no".equals(isProtected)) {
+                return llmFinding("SEC-003", "Security", Severity.HIGH, answer, path, lines, handler,
+                        "Изменяющая операция " + route + " не защищена проверкой аутентификации или роли.",
+                        "Требуйте аутентификацию на маршруте. В обработчике проверяйте, что объект принадлежит "
+                                + "текущему пользователю или у пользователя есть нужная роль.");
+            }
+            if ("no".equals(ownership)) {
+                return llmFinding("SEC-003", "Security", Severity.MEDIUM, answer, path, lines, handler,
+                        "Операция " + route + " не проверяет, что объект принадлежит пользователю: возможен IDOR.",
+                        "Загрузите объект по id и сравните его владельца с текущим пользователем или проверьте роль "
+                                + "до изменения данных.");
+            }
+            return null;
+        }
+
+        private SecurityFinding llmFinding(String ruleId, String category, Severity severity,
+                com.fasterxml.jackson.databind.JsonNode answer, String path, String[] lines, HttpHandlers.Handler handler,
+                String message, String recommendation) {
+            int line = Math.max(1, Math.min(handler.line(), lines.length));
+            String snippet = lines[line - 1].stripTrailing();
+            if (snippet.length() > 200) snippet = snippet.substring(0, 199) + "…";
+            boolean suppressed = false;
+            for (int k = Math.max(0, line - 4); k < line; k++) {
+                if (Pattern.compile("reviewer-ignore:\\s*" + ruleId + "\\s+\\S").matcher(lines[k]).find()) suppressed = true;
+            }
+            double confidence = round(answer.path("confidence").asDouble());
+            return new SecurityFinding(ruleId, category, severity, confidence, true, path, line,
+                    Math.max(line, handler.endLine()), snippet, message, recommendation, null, suppressed);
+        }
+
         private PromptBuilder.RuleInfo loadRule(String id) {
             return rules.findById(id).map(rule -> new PromptBuilder.RuleInfo(id, rule.getTitle(),
                     rule.getDocs() != null && rule.getDocs().get("what") instanceof String what ? what : ""))
@@ -137,6 +244,11 @@ public class LlmVerifier {
             summary.put("requests", stats.requests());
             summary.put("cache_hits", stats.cacheHits());
             if (!errors.isEmpty()) summary.put("errors", Map.copyOf(errors));
+            if (!ruleStats.isEmpty()) {
+                var rules = new LinkedHashMap<String, Object>();
+                ruleStats.forEach((id, value) -> rules.put(id, Map.of("handlers", value[0], "findings", value[1])));
+                summary.put("rules", rules);
+            }
             return summary;
         }
     }
