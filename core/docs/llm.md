@@ -127,6 +127,10 @@ LLM работает в анализе, только если пользоват
 
 Для исправлений, как и для кода в карточке замечания, backend должен хранить исходники (`ANALYSIS_SOURCE_DIRECTORY`). На стенде они лежат в томе `analysis_sources` и удаляются через 7 дней.
 
+## Оценка качества
+
+`ru.ssau.autoreview.eval.Evaluation` прогоняет размеченный набор `dataset/` в режимах static, llm и hybrid и пишет отчёт с precision, recall и F1 по правилам, категориям и в целом, временем, числом запросов к LLM и устойчивостью к prompt injection (UC-5, FR-29, FR-70, FR-71). Ответы кэшируются в памяти на время прогона. Для режима llm у SEC-004 и REL-004 есть промпты `llm_rule.v1.md` со схемой `_schemas/llm_rule.v1.json`: модель ищет нарушения во всём файле без статического анализатора. В приложении эти промпты не используются. Запуск и формат набора — [dataset/README.md](../../dataset/README.md).
+
 ## Health
 
 `GET /health` возвращает блок `llm`: `{"provider": "deepseek", "status": "configured", "model": "deepseek-flash"}`. Статусы: `disabled` (LLM_PROVIDER=none), `not_configured` (нет ключа), `configured`. Сеть при этом не проверяется, чтобы мониторинг не тратил запросы. LLM необязательна, поэтому блок `llm` не входит в `components` и не влияет на 200/503.

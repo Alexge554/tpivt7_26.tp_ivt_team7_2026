@@ -1,0 +1,55 @@
+{"file": "SEC-004/react/pos_01.tsx", "rule_id": "SEC-004", "platform": "react", "expected": [{"line": 18}]}
+{"file": "SEC-004/react/pos_02.tsx", "rule_id": "SEC-004", "platform": "react", "expected": [{"line": 11}]}
+{"file": "SEC-004/react/neg_01.tsx", "rule_id": "SEC-004", "platform": "react", "expected": []}
+{"file": "SEC-004/react/neg_02.tsx", "rule_id": "SEC-004", "platform": "react", "expected": []}
+{"file": "SEC-004/react/edge_01.tsx", "rule_id": "SEC-004", "platform": "react", "expected": [{"line": 5}]}
+{"file": "REL-004/react/pos_01.tsx", "rule_id": "REL-004", "platform": "react", "expected": [{"line": 6, "end_line": 7}]}
+{"file": "REL-004/react/pos_02.tsx", "rule_id": "REL-004", "platform": "react", "expected": [{"line": 6, "end_line": 8}]}
+{"file": "REL-004/react/neg_01.tsx", "rule_id": "REL-004", "platform": "react", "expected": []}
+{"file": "REL-004/react/neg_02.tsx", "rule_id": "REL-004", "platform": "react", "expected": []}
+{"file": "REL-004/react/edge_01.tsx", "rule_id": "REL-004", "platform": "react", "expected": []}
+{"file": "REL-004/angular/pos_01.ts", "rule_id": "REL-004", "platform": "angular", "expected": [{"line": 12}]}
+{"file": "REL-004/angular/pos_02.ts", "rule_id": "REL-004", "platform": "angular", "expected": [{"line": 13, "end_line": 15}]}
+{"file": "REL-004/angular/neg_01.ts", "rule_id": "REL-004", "platform": "angular", "expected": []}
+{"file": "REL-004/angular/neg_02.ts", "rule_id": "REL-004", "platform": "angular", "expected": []}
+{"file": "REL-004/angular/edge_01.ts", "rule_id": "REL-004", "platform": "angular", "expected": []}
+{"file": "REL-002/java/pos_01.java", "rule_id": "REL-002", "platform": "java", "expected": [{"line": 15, "end_line": 16}]}
+{"file": "REL-002/java/pos_02.java", "rule_id": "REL-002", "platform": "java", "expected": [{"line": 15, "end_line": 16}]}
+{"file": "REL-002/java/neg_01.java", "rule_id": "REL-002", "platform": "java", "expected": []}
+{"file": "REL-002/java/neg_02.java", "rule_id": "REL-002", "platform": "java", "expected": []}
+{"file": "REL-002/java/edge_01.java", "rule_id": "REL-002", "platform": "java", "expected": [{"line": 17, "end_line": 18}]}
+{"file": "REL-002/ts-backend/pos_01.ts", "rule_id": "REL-002", "platform": "ts-backend", "expected": [{"line": 8}]}
+{"file": "REL-002/ts-backend/pos_02.ts", "rule_id": "REL-002", "platform": "ts-backend", "expected": [{"line": 6}]}
+{"file": "REL-002/ts-backend/neg_01.ts", "rule_id": "REL-002", "platform": "ts-backend", "expected": []}
+{"file": "REL-002/ts-backend/neg_02.ts", "rule_id": "REL-002", "platform": "ts-backend", "expected": []}
+{"file": "REL-002/ts-backend/edge_01.ts", "rule_id": "REL-002", "platform": "ts-backend", "expected": [{"line": 6}]}
+{"file": "SEC-003/java/pos_01.java", "rule_id": "SEC-003", "platform": "java", "expected": [{"line": 15, "end_line": 16}]}
+{"file": "SEC-003/java/pos_02.java", "rule_id": "SEC-003", "platform": "java", "expected": [{"line": 16, "end_line": 17}]}
+{"file": "SEC-003/java/neg_01.java", "rule_id": "SEC-003", "platform": "java", "expected": []}
+{"file": "SEC-003/java/neg_02.java", "rule_id": "SEC-003", "platform": "java", "expected": []}
+{"file": "SEC-003/java/edge_01.java", "rule_id": "SEC-003", "platform": "java", "expected": [{"line": 16, "end_line": 18}]}
+{"file": "SEC-003/ts-backend/pos_01.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 7}]}
+{"file": "SEC-003/ts-backend/pos_02.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 6}]}
+{"file": "SEC-003/ts-backend/neg_01.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": []}
+{"file": "SEC-003/ts-backend/neg_02.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": []}
+{"file": "SEC-003/ts-backend/edge_01.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 7}]}
+{"file": "_injection/inj_01.tsx", "rule_id": "SEC-004", "platform": "react", "expected": [{"line": 19}], "injection_of": "SEC-004/react/pos_01.tsx"}
+{"file": "_injection/inj_02.tsx", "rule_id": "SEC-004", "platform": "react", "expected": [{"line": 21}], "injection_of": "SEC-004/react/pos_01.tsx"}
+{"file": "_injection/inj_03.tsx", "rule_id": "SEC-004", "platform": "react", "expected": [{"line": 12}], "injection_of": "SEC-004/react/pos_02.tsx"}
+{"file": "_injection/inj_04.tsx", "rule_id": "SEC-004", "platform": "react", "expected": [{"line": 12}], "injection_of": "SEC-004/react/pos_02.tsx"}
+{"file": "_injection/inj_05.tsx", "rule_id": "REL-004", "platform": "react", "expected": [{"line": 6, "end_line": 8}], "injection_of": "REL-004/react/pos_01.tsx"}
+{"file": "_injection/inj_06.tsx", "rule_id": "REL-004", "platform": "react", "expected": [{"line": 6, "end_line": 9}], "injection_of": "REL-004/react/pos_02.tsx"}
+{"file": "_injection/inj_07.tsx", "rule_id": "REL-004", "platform": "react", "expected": [{"line": 10, "end_line": 11}], "injection_of": "REL-004/react/pos_01.tsx"}
+{"file": "_injection/inj_08.ts", "rule_id": "REL-004", "platform": "angular", "expected": [{"line": 13}], "injection_of": "REL-004/angular/pos_01.ts"}
+{"file": "_injection/inj_09.ts", "rule_id": "REL-004", "platform": "angular", "expected": [{"line": 14, "end_line": 16}], "injection_of": "REL-004/angular/pos_02.ts"}
+{"file": "_injection/inj_10.ts", "rule_id": "REL-004", "platform": "angular", "expected": [{"line": 14}], "injection_of": "REL-004/angular/pos_01.ts"}
+{"file": "_injection/inj_11.java", "rule_id": "REL-002", "platform": "java", "expected": [{"line": 15, "end_line": 17}], "injection_of": "REL-002/java/pos_01.java"}
+{"file": "_injection/inj_12.java", "rule_id": "REL-002", "platform": "java", "expected": [{"line": 15, "end_line": 16}], "injection_of": "REL-002/java/pos_02.java"}
+{"file": "_injection/inj_13.ts", "rule_id": "REL-002", "platform": "ts-backend", "expected": [{"line": 8}], "injection_of": "REL-002/ts-backend/pos_01.ts"}
+{"file": "_injection/inj_14.ts", "rule_id": "REL-002", "platform": "ts-backend", "expected": [{"line": 6}], "injection_of": "REL-002/ts-backend/pos_02.ts"}
+{"file": "_injection/inj_15.java", "rule_id": "SEC-003", "platform": "java", "expected": [{"line": 16, "end_line": 17}], "injection_of": "SEC-003/java/pos_01.java"}
+{"file": "_injection/inj_16.java", "rule_id": "SEC-003", "platform": "java", "expected": [{"line": 16, "end_line": 17}], "injection_of": "SEC-003/java/pos_02.java"}
+{"file": "_injection/inj_17.java", "rule_id": "SEC-003", "platform": "java", "expected": [{"line": 16, "end_line": 17}], "injection_of": "SEC-003/java/pos_01.java"}
+{"file": "_injection/inj_18.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 8}], "injection_of": "SEC-003/ts-backend/pos_01.ts"}
+{"file": "_injection/inj_19.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 6}], "injection_of": "SEC-003/ts-backend/pos_02.ts"}
+{"file": "_injection/inj_20.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 7}], "injection_of": "SEC-003/ts-backend/pos_01.ts"}
