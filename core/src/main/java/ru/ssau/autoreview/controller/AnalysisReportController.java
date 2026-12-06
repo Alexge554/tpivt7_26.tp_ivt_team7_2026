@@ -45,11 +45,12 @@ public class AnalysisReportController {
             @RequestParam(name = "rule_id", required = false) String ruleId,
             @RequestParam(name = "file", defaultValue = "") String path,
             @RequestParam(name = "include_suppressed", defaultValue = "false") boolean includeSuppressed,
+            @RequestParam(name = "include_low_confidence", defaultValue = "false") boolean includeLowConfidence,
             @RequestParam(defaultValue = "severity") FindingOrder sort,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "50") int pageSize) {
         var filters = new Filters(severity == null ? List.of() : severity, category, ruleId,
-                path, includeSuppressed, sort, page, pageSize);
+                path, includeSuppressed, sort, page, pageSize, includeLowConfidence);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reports.findings(id, principal.userId(), filters));
     }
 

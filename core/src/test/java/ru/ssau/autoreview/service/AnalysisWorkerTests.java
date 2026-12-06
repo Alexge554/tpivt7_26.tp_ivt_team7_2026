@@ -28,8 +28,20 @@ class AnalysisWorkerTests {
     final AnalysisStore store = mock(AnalysisStore.class);
     final GithubPullRequestClient github = mock(GithubPullRequestClient.class);
     final AnalysisSourceStorage sources = mock(AnalysisSourceStorage.class);
-    final AnalysisWorker worker = new AnalysisWorker(store, github, sources, new SecurityAnalysisService(),
-            new ReliabilityAnalysisService(), 1);
+    final ru.ssau.autoreview.llm.LlmCacheService llmCache = mock(ru.ssau.autoreview.llm.LlmCacheService.class);
+    final ru.ssau.autoreview.repository.RuleRepository ruleRepository = mock(ru.ssau.autoreview.repository.RuleRepository.class);
+    final AnalysisWorker worker = worker(new ru.ssau.autoreview.llm.StubLlmProvider());
+
+    AnalysisWorker worker(ru.ssau.autoreview.llm.LlmProvider provider) {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var catalog = new ru.ssau.autoreview.llm.prompt.PromptCatalog(mapper);
+        var service = new ru.ssau.autoreview.llm.LlmService(provider, new ru.ssau.autoreview.llm.LlmGateway(provider, 2),
+                llmCache, catalog, 200);
+        var verifier = new ru.ssau.autoreview.llm.LlmVerifier(service, catalog,
+                new ru.ssau.autoreview.llm.prompt.PromptBuilder(catalog, mapper), ruleRepository);
+        return new AnalysisWorker(store, github, sources, new SecurityAnalysisService(), new ReliabilityAnalysisService(),
+                verifier, 1);
+    }
     final AnalysisLaunchSettings launch = new AnalysisLaunchSettings(Map.of("rules", Map.of()),
             Set.of("SEC-001", "SEC-005", "REL-001", "REL-007", "PERF-001"), List.of("SEC-004"), List.of("REL-002"));
     PullRequestFiles pr;
@@ -110,6 +122,102 @@ class AnalysisWorkerTests {
         source("src/Secret.java", "class A { void f() { try { x(); } catch (Exception e) {} } }\n", pr.snapshot_id());
         worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, securityOnly));
         verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), eq(List.of()));
+    }
+
+    static final String COMMENT = "export function Comment({ c }) {\n  return <div dangerouslySetInnerHTML={{ __html: c.text }} />;\n}\n";
+    static final String QUOTE = "return <div dangerouslySetInnerHTML={{ __html: c.text }} />;";
+
+    PullRequestFiles reactPr() {
+        var tsx = new PullRequestFiles.File("src/Comment.tsx", null, "modified", 1, 0, 10L, Platform.react, null,
+                "c".repeat(40), List.of(1));
+        var react = pr(1, List.of(tsx));
+        when(github.source(ACCESS, 7, react.head_sha(), "src/Comment.tsx", react.snapshot_id())).thenReturn(
+                new PullRequestSource("src/Comment.tsx", react.head_sha(), "c".repeat(40), COMMENT.length(), Platform.react,
+                        COMMENT, List.of(1), react.base_sha()));
+        return react;
+    }
+
+    static AnalysisLaunchSettings llmLaunch() {
+        return new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("SEC-004"), List.of(), List.of(),
+                new AnalysisLaunchSettings.Llm(true, true, "local"));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void llmRejectedFindingGetsLowConfidenceAndStatsAreRecorded() {
+        var llmWorker = worker(new ru.ssau.autoreview.llm.StubLlmProvider("stub-model", request ->
+                "{\"verdict\":\"not_problem\",\"confidence\":0.9,\"quote\":\"" + QUOTE.replace("\"", "\\\"")
+                        + "\",\"reason\":\"Текст из доверенного шаблона.\"}"));
+        llmWorker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, reactPr(), llmLaunch()));
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Comment.tsx"), eq(Platform.react), any(), findings.capture());
+        SecurityFinding finding = (SecurityFinding) findings.getValue().getFirst();
+        assertEquals("SEC-004", finding.ruleId());
+        assertEquals(Boolean.TRUE, finding.verified());
+        assertEquals(0.1, finding.confidence(), 1e-9);
+
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        var llm = (Map<String, Object>) summary.getValue().get("llm");
+        assertEquals(true, llm.get("enabled"));
+        assertEquals(1, llm.get("checked"));
+        assertEquals(1, llm.get("rejected"));
+        assertEquals(1, llm.get("requests"));
+        verify(store).recordLlm(eq(ANALYSIS), any());
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void unavailableLlmMarksFindingUnverified() {
+        var llmWorker = worker(new ru.ssau.autoreview.llm.StubLlmProvider("stub-model", request -> {
+            throw new ru.ssau.autoreview.llm.LlmException(ru.ssau.autoreview.llm.LlmException.UNAVAILABLE, "down", false);
+        }));
+        llmWorker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, reactPr(), llmLaunch()));
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Comment.tsx"), eq(Platform.react), any(), findings.capture());
+        SecurityFinding finding = (SecurityFinding) findings.getValue().getFirst();
+        assertEquals(Boolean.FALSE, finding.verified());
+        assertEquals(0.7, finding.confidence(), 1e-9);
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        var llm = (Map<String, Object>) summary.getValue().get("llm");
+        assertEquals(false, llm.get("available"));
+        assertEquals(1, llm.get("unverified"));
+        verify(store, never()).fail(any(), any(), any());
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void llmRuleFindingIsStoredAndCounted() {
+        String controller = "@RestController\npublic class PostController {\n    @PostMapping(\"/posts\")\n"
+                + "    public Post create(@RequestBody PostDto dto) {\n        return posts.save(new Post(dto.title()));\n    }\n}\n";
+        source("src/Secret.java", controller, pr.snapshot_id());
+        var llmWorker = worker(new ru.ssau.autoreview.llm.StubLlmProvider("stub-model", request ->
+                "{\"verdict\":\"problem\",\"confidence\":0.9,\"unchecked_fields\":[\"title\"],"
+                        + "\"evidence\":\"return posts.save(new Post(dto.title()));\",\"reason\":\"Нет @Valid.\"}"));
+        var launch = new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("SEC-001", "REL-002"), List.of(), List.of(),
+                new AnalysisLaunchSettings.Llm(true, true, "local"));
+        llmWorker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, launch));
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), findings.capture());
+        SecurityFinding finding = (SecurityFinding) findings.getValue().getFirst();
+        assertEquals("REL-002", finding.ruleId());
+        assertEquals(4, finding.lineStart());
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        Map<String, Object> value = summary.getValue();
+        assertEquals(List.of(), value.get("rules_not_implemented"));
+        assertEquals(List.of(), value.get("rules_not_run_llm"));
+        assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Reliability"));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void llmOffLeavesFindingsStatic() {
+        worker.run(job());
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        assertEquals(Map.of("enabled", false), summary.getValue().get("llm"));
+        verify(store, never()).recordLlm(any(), any());
     }
 
     @Test void cancelledAnalysisIsNotStartedOrCompleted() {

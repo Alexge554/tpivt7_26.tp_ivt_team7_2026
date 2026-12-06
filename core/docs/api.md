@@ -9,7 +9,7 @@
 | Метод | Доступ и результат |
 |---|---|
 | `GET /api/v1/me` | Публичный; 200 с объектом `user` или `user: null` |
-| `GET /api/v1/config` | Публичный; ограничения MVP и `llm.enabled: false` |
+| `GET /api/v1/config` | Публичный; ограничения MVP и `llm`: `enabled` (LLM настроена на сервере), `provider`, `kind`, `model`, `consent_required` |
 | `GET /api/v1/github/repositories` | Действующая сессия; репозитории с установленным GitHub App, к которым у пользователя есть доступ, и `install_url` |
 | `GET /api/v1/projects?q=&page=&page_size=` | Действующая сессия; свои проекты, недавно проверенные сверху |
 | `POST /api/v1/projects` | Сессия и CSRF; создание проекта, привязанного к репозиторию, 201 |
@@ -100,7 +100,7 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 | `enabled_by_default` | Булева настройка включения по умолчанию из БД |
 | `available` | Булева фактическая готовность правила к выполнению |
 
-`available` не выводится из `enabled_by_default`, типа проверки или наличия записи в справочнике. `available: true` возвращается только у правил, которые выполняет конвейер анализа PR (`ImplementedRules`): SEC-001, SEC-004, SEC-005, SEC-009 ([безопасность](security-analysis.md)) и REL-001, REL-003–REL-007 ([надёжность](reliability-analysis.md)). Остальные статические правила пока `false`, SEC-003 и REL-002 недоступны в MVP. Возможность настройки профиля через API категорий отражается отдельным признаком выбора, а не готовностью запуска.
+`available` не выводится из `enabled_by_default`, типа проверки или наличия записи в справочнике. `available: true` возвращается только у правил, которые выполняет конвейер анализа PR (`ImplementedRules`): SEC-001, SEC-004, SEC-005, SEC-009 ([безопасность](security-analysis.md)) и REL-001, REL-003–REL-007 ([надёжность](reliability-analysis.md)). Остальные статические правила пока `false`. SEC-003 и REL-002 — `true`, только если на сервере настроена LLM ([LLM-правила](llm.md#llm-правила-rel-002-и-sec-003)). Возможность настройки профиля через API категорий отражается отдельным признаком выбора, а не готовностью запуска.
 
 Ошибки используют общую оболочку `{"error":{"code":"…","message":"…","details":{}}}`:
 
@@ -171,7 +171,7 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 
 `GET /api/v1/analyses/{id}/findings` принимает `severity` (повторяемый
 параметр), `category`, `rule_id`, `file` (подстрока пути без учёта регистра),
-`include_suppressed` (по умолчанию false), `sort=severity|file`, `page` и
+`include_suppressed` (по умолчанию false), `include_low_confidence` (по умолчанию false: замечания с уверенностью ниже порога, то есть отклонённые LLM, скрыты), `sort=severity|file`, `page` и
 `page_size`. Сортировка по умолчанию — от CRITICAL до INFO, затем по пути,
 строке и ID. По умолчанию страница 1 и размер 50, допустимый размер 1–100.
 Ответ содержит `items`, `total`, `page`, `page_size`. `total` считается по

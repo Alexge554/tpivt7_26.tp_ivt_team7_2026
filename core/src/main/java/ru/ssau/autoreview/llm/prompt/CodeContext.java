@@ -17,7 +17,7 @@ public final class CodeContext {
 
     private static final Pattern SIGNATURE = Pattern.compile(
             "^\\s*(?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:(?:public|private|protected|static|final|abstract|synchronized|async|export|default|override|readonly)\\s+)*"
-                    + "(?:function\\s+[\\w$]+|[\\w$<>\\[\\],.? ]+\\s+[\\w$]+|[\\w$]+)\\s*\\([^;{}]*\\)\\s*(?::\\s*[^{;=]+)?(?:throws [\\w., ]+)?\\s*\\{\\s*$");
+                    + "(?:function\\s+[\\w$]+|[\\w$<>\\[\\],.? ]+\\s+[\\w$]+|[\\w$]+)\\s*\\([^;]*\\)\\s*(?::\\s*[^{;=]+)?(?:throws [\\w., ]+)?\\s*\\{\\s*$");
     private static final java.util.Set<String> NOT_METHODS = java.util.Set.of("if", "for", "while", "switch", "catch", "synchronized", "return", "else", "do", "try");
 
     /**
@@ -81,13 +81,18 @@ public final class CodeContext {
         return !NOT_METHODS.contains(line.trim().split("[\\s(]")[0]);
     }
 
-    /** Строка, на которой закрывается первая открывающая скобка строки start; -1 если не закрывается. */
+    /** Строка (с 1), на которой закрывается блок, открытый последней { строки start; -1, если не закрывается. */
+    public static int blockEnd(String[] lines, int start) {
+        return close(lines, start);
+    }
+
     private static int close(String[] lines, int start) {
         int depth = 0;
         boolean opened = false;
         for (int i = start; i <= lines.length; i++) {
             String code = stripStrings(lines[i - 1]);
-            if (i == start) code = code.substring(code.indexOf('{')); // «} else {»: скобки до первой { не считаются
+            // Блок открывает последняя { строки: «} else {», «function A({ c }) {» — скобки до неё не считаются.
+            if (i == start) code = code.substring(code.lastIndexOf('{'));
             for (char c : code.toCharArray()) {
                 if (c == '{') { depth++; opened = true; }
                 if (c == '}') depth--;

@@ -240,6 +240,15 @@
         <!-- Рекомендация сервера по выбору категорий -->
         <p class="settings-recommendation hidden" id="settings-recommendation"></p>
 
+        <!-- Проверки с помощью LLM: показываются, если LLM настроена на сервере (GET /api/v1/config → llm.enabled) -->
+        <div class="llm-options hidden" id="llm-block">
+          <label class="checkbox-label bold"><input type="checkbox" id="llm-enable-check"> Проверки с помощью LLM</label>
+          <p class="settings-empty" id="llm-hint">Модель подтверждает или отклоняет замечания статических правил и выполняет проверки SEC-003 и REL-002. Замечания, которые модель сочла ложными, скрываются в отчёте.</p>
+          <div class="indented-box disabled hidden" id="llm-consent-box">
+            <label class="checkbox-label"><input type="checkbox" id="llm-consent-check" disabled> <span id="llm-consent-text">Согласен на передачу фрагментов кода внешнему провайдеру LLM. Найденные секреты маскируются до отправки.</span></label>
+          </div>
+        </div>
+
         <!-- Результат сохранения выбора (PUT /check-settings) -->
         <div class="settings-state settings-success hidden" id="settings-saved">
           Выбор сохранён в профиль проекта.
@@ -377,6 +386,7 @@
 
             <div class="report-filter-row">
               <label class="report-checkbox"><input type="checkbox" id="filter-suppressed"> <span>Показать подавленные</span></label>
+              <label class="report-checkbox hidden" id="filter-low-confidence-label"><input type="checkbox" id="filter-low-confidence"> <span>Показать отклонённые LLM</span></label>
               <button type="button" class="report-btn report-btn-small" id="reset-filters-btn">Сбросить фильтры</button>
             </div>
 

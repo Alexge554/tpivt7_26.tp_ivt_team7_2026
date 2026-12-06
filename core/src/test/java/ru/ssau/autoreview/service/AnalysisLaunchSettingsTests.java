@@ -39,7 +39,12 @@ class AnalysisLaunchSettingsTests {
     }
 
     @Test void rejectsUnknownKeysRulesAndTypes() throws Exception {
-        assertPaths("{\"llm\":{\"enabled\":true}}", "settings.llm");
+        assertPaths("{\"profile\":{}}", "settings.profile");
+        assertPaths("{\"llm\":{\"enabled\":true}}", "settings.llm.enabled");
+        assertPaths("{\"llm\":true}", "settings.llm");
+        assertPaths("{\"llm\":{\"enabled\":\"yes\"}}", "settings.llm.enabled");
+        assertPaths("{\"llm\":{\"min_confidence\":2}}", "settings.llm.min_confidence");
+        assertPaths("{\"llm\":{\"model\":\"x\"}}", "settings.llm.model");
         assertPaths("{\"rules\":{\"XXX-001\":{\"enabled\":false}}}", "settings.rules.XXX-001");
         assertPaths("{\"rules\":{\"SEC-001\":false}}", "settings.rules.SEC-001");
         assertPaths("{\"rules\":{\"SEC-001\":{\"enabled\":\"no\"}}}", "settings.rules.SEC-001.enabled");
@@ -51,6 +56,61 @@ class AnalysisLaunchSettingsTests {
     @Test void llmRuleCannotBeEnabled() throws Exception {
         var error = assertPaths("{\"rules\":{\"REL-002\":{\"enabled\":true}}}", "settings.rules.REL-002.enabled");
         assertEquals("llm_unavailable", fields(error).getFirst().get("code"));
+    }
+
+    static final AnalysisLaunchSettings.LlmAvailability CLOUD = new AnalysisLaunchSettings.LlmAvailability(true, "cloud");
+
+    @Test void llmIsOffByDefault() throws Exception {
+        var launch = AnalysisLaunchSettings.parse(json("{}"), catalogue, CLOUD);
+        assertFalse(launch.llm().enabled());
+        assertEquals(List.of("REL-002"), launch.llmRules());
+        assertFalse(launch.settings().containsKey("llm"));
+    }
+
+    @Test void cloudLlmRequiresConsent() throws Exception {
+        var error = assertThrows(AnalysisLaunchException.class,
+                () -> AnalysisLaunchSettings.parse(json("{\"llm\":{\"enabled\":true}}"), catalogue, CLOUD));
+        assertEquals("settings.llm.consent", fields(error).getFirst().get("path"));
+        assertEquals("consent_required", fields(error).getFirst().get("code"));
+    }
+
+    @Test void unavailableLlmIsRejected() throws Exception {
+        var error = assertThrows(AnalysisLaunchException.class, () -> AnalysisLaunchSettings.parse(
+                json("{\"llm\":{\"enabled\":true,\"consent\":true}}"), catalogue, AnalysisLaunchSettings.LlmAvailability.NONE));
+        assertEquals("llm_unavailable", fields(error).getFirst().get("code"));
+    }
+
+    @Test void enabledLlmRunsLlmRulesAndKeepsSnapshot() throws Exception {
+        var launch = AnalysisLaunchSettings.parse(
+                json("{\"llm\":{\"enabled\":true,\"consent\":true,\"min_confidence\":0.7}}"), catalogue, CLOUD);
+        assertEquals(new AnalysisLaunchSettings.Llm(true, true, "cloud"), launch.llm());
+        assertEquals(Set.of("REL-001", "REL-002", "SEC-001", "SEC-005"), launch.enabledRules());
+        assertEquals(List.of(), launch.llmRules());
+        var llm = (Map<?, ?>) launch.settings().get("llm");
+        assertEquals(true, llm.get("enabled"));
+        assertEquals(true, llm.get("consent"));
+        assertEquals(0, new java.math.BigDecimal("0.7").compareTo((java.math.BigDecimal) llm.get("min_confidence")));
+    }
+
+    @Test void llmRuleCanBeDisabledWithLlmOn() throws Exception {
+        var launch = AnalysisLaunchSettings.parse(json("{\"llm\":{\"enabled\":true,\"consent\":true},"
+                + "\"rules\":{\"REL-002\":{\"enabled\":false}}}"), catalogue, CLOUD);
+        assertEquals(List.of("REL-002"), launch.disabledRules());
+        assertFalse(launch.enabledRules().contains("REL-002"));
+    }
+
+    @Test void localLlmDoesNotNeedConsent() throws Exception {
+        var launch = AnalysisLaunchSettings.parse(json("{\"llm\":{\"enabled\":true}}"), catalogue,
+                new AnalysisLaunchSettings.LlmAvailability(true, "local"));
+        assertTrue(launch.llm().enabled());
+        assertFalse(launch.llm().consent());
+    }
+
+    @Test void onlyLlmRuleIsNotEnough() throws Exception {
+        var error = assertThrows(AnalysisLaunchException.class, () -> AnalysisLaunchSettings.parse(json(
+                "{\"llm\":{\"enabled\":true,\"consent\":true},\"rules\":{\"REL-001\":{\"enabled\":false},"
+                + "\"SEC-001\":{\"enabled\":false},\"SEC-005\":{\"enabled\":false}}}"), catalogue, CLOUD));
+        assertEquals("no_rules_enabled", fields(error).getFirst().get("code"));
     }
 
     @Test void atLeastOneStaticRuleMustStayEnabled() throws Exception {

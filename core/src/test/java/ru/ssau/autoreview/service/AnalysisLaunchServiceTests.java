@@ -36,7 +36,8 @@ class AnalysisLaunchServiceTests {
     final AnalysisStore store = mock(AnalysisStore.class);
     final AnalysisWorker worker = mock(AnalysisWorker.class);
     final AnalysisReportService reports = mock(AnalysisReportService.class);
-    final AnalysisLaunchService service = new AnalysisLaunchService(rules, access, github, store, worker, reports);
+    final AnalysisLaunchService service = new AnalysisLaunchService(rules, access, github, store, worker, reports,
+            mock(ru.ssau.autoreview.llm.LlmService.class));
     final Status queued = mock(Status.class);
 
     @BeforeEach void setup() {
@@ -82,7 +83,7 @@ class AnalysisLaunchServiceTests {
                 "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":0}",
                 "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":\"7\"}",
                 "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":1.5}",
-                "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":7,\"settings\":{\"llm\":{}}}")) {
+                "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":7,\"settings\":{\"llm\":{\"enabled\":\"yes\"}}}")) {
             var error = assertThrows(AnalysisLaunchException.class, () -> service.start(USER, mapper.readTree(body)), body);
             assertEquals(422, error.status(), body);
         }

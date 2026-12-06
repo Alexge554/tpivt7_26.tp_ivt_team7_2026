@@ -53,4 +53,13 @@ class CodeContextTests {
         var fragment = context.extract("int a = 1;\nint b = 2;", 10, 12, 6000);
         assertEquals(2, fragment.lastLine());
     }
+
+    @Test void destructuredParametersDoNotCloseTheMethod() {
+        String tsx = "export function Comment({ c }) {\n  return <div dangerouslySetInnerHTML={{ __html: c.text }} />;\n}\n";
+        for (int line : new int[] {1, 2}) {
+            var fragment = context.extract(tsx, line, line, 6000);
+            assertEquals(1, fragment.firstLine());
+            assertEquals(3, fragment.lastLine());
+        }
+    }
 }

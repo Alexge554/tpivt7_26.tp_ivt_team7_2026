@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "required": ["verdict", "confidence", "unchecked_fields", "evidence", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "verdict": {"type": "string", "enum": ["problem", "not_problem"]},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "unchecked_fields": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 100}},
+    "evidence": {"type": "string", "minLength": 1, "maxLength": 300},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}

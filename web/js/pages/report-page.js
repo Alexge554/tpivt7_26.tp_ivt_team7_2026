@@ -53,6 +53,8 @@ class ReportPage extends BasePage {
     this.filterPath = this.$('filter-path-input');
     this.filterSort = this.$('filter-sort');
     this.filterSuppressed = this.$('filter-suppressed');
+    this.filterLowConfidence = this.$('filter-low-confidence');
+    this.filterLowConfidenceLabel = this.$('filter-low-confidence-label');
     this.tableWrapper = this.$('report-table-wrapper');
     this.tableBody = this.$('report-table-body');
     this.filterEmpty = this.$('report-filter-empty');
@@ -105,6 +107,7 @@ class ReportPage extends BasePage {
     this.filterRule?.addEventListener('change', () => this.changeFilter({ rule: this.filterRule.value }));
     this.filterSort?.addEventListener('change', () => this.changeFilter({ sort: this.filterSort.value }));
     this.filterSuppressed?.addEventListener('change', () => this.changeFilter({ suppressed: this.filterSuppressed.checked }));
+    this.filterLowConfidence?.addEventListener('change', () => this.changeFilter({ lowConfidence: this.filterLowConfidence.checked }));
 
     let pathTimer = null;
     this.filterPath?.addEventListener('input', () => {
@@ -261,6 +264,19 @@ class ReportPage extends BasePage {
     this.skippedList.classList.add('hidden');
 
     this.renderWarning(summary);
+    this.renderLlmSummary(summary.llm);
+  }
+
+  // Строка о работе LLM в сводке и переключатель «Показать отклонённые LLM» — только если LLM была включена
+  renderLlmSummary(llm) {
+    const enabled = Boolean(llm?.enabled);
+    this.filterLowConfidenceLabel?.classList.toggle('hidden', !enabled);
+    if (!enabled) return;
+    const text = llm.available === false
+      ? 'LLM была недоступна: замечания не подтверждены моделью'
+      : `LLM проверила ${llm.checked ?? 0}: подтверждено ${llm.confirmed ?? 0}, отклонено ${llm.rejected ?? 0}`
+        + (llm.unverified ? `, без ответа ${llm.unverified}` : '');
+    this.summaryLine.insertAdjacentHTML('beforeend', `<span class="report-llm-summary">${Dom.escapeHtml(text)}</span>`);
   }
 
   toggleSkipped() {
@@ -272,12 +288,24 @@ class ReportPage extends BasePage {
     }
   }
 
+  // Отметка LLM у замечания: verified=true — модель проверила (уверенность ниже 0.6 — сочла ложным), false — не смогла
+  static llmBadge(item) {
+    if (item.verified === true) {
+      const percent = Math.round(Number(item.confidence) * 100);
+      return Number(item.confidence) >= 0.6
+        ? `<span class="report-llm report-llm-ok" title="Замечание подтверждено LLM">LLM ✓ ${percent}%</span>`
+        : `<span class="report-llm report-llm-rejected" title="LLM считает замечание ложным">LLM: вероятно ложное · ${percent}%</span>`;
+    }
+    if (item.verified === false) return '<span class="report-llm" title="LLM была недоступна">LLM: не проверено</span>';
+    return '';
+  }
+
   // «Не проверялись: SEC-005 — отключено в настройках проверки; SEC-003, REL-002 — проверки с LLM, в MVP не выполняются.»
   renderWarning(summary) {
     const codes = (ids) => ids.map(id => `<b>${Dom.escapeHtml(id)}</b>`).join(', ');
     const parts = [];
     if (summary.rules_disabled.length) parts.push(`${codes(summary.rules_disabled)} — отключено в настройках проверки`);
-    if (summary.rules_not_run_llm.length) parts.push(`${codes(summary.rules_not_run_llm)} — проверки с LLM, в MVP не выполняются`);
+    if (summary.rules_not_run_llm.length) parts.push(`${codes(summary.rules_not_run_llm)} — проверки с LLM, LLM в этой проверке выключена`);
 
     this.warningBanner.classList.toggle('hidden', parts.length === 0);
     this.warningBanner.innerHTML = parts.length ? `
@@ -337,6 +365,7 @@ class ReportPage extends BasePage {
       file: query.get('file') ?? '',
       sort: sort === 'file' ? 'file' : 'severity',
       suppressed: query.get('suppressed') === '1',
+      lowConfidence: query.get('llm') === 'all',
       page: Number.isFinite(page) && page > 1 ? page : 1
     };
   }
@@ -350,6 +379,7 @@ class ReportPage extends BasePage {
     if (f.file) query.set('file', f.file);
     if (f.sort !== 'severity') query.set('sort', f.sort);
     if (f.suppressed) query.set('suppressed', '1');
+    if (f.lowConfidence) query.set('llm', 'all');
     if (f.page > 1) query.set('page', String(f.page));
     return query;
   }
@@ -381,6 +411,7 @@ class ReportPage extends BasePage {
     if (document.activeElement !== this.filterPath) this.filterPath.value = f.file;
     this.filterSort.value = f.sort;
     this.filterSuppressed.checked = f.suppressed;
+    if (this.filterLowConfidence) this.filterLowConfidence.checked = Boolean(f.lowConfidence);
   }
 
   // ---------- Список замечаний ----------
@@ -396,6 +427,7 @@ class ReportPage extends BasePage {
       rule_id: f.rule === 'all' ? undefined : f.rule,
       file: f.file || undefined,
       include_suppressed: f.suppressed,
+      include_low_confidence: f.lowConfidence,
       sort: f.sort,
       page: f.page,
       page_size: ReportPage.PAGE_SIZE
@@ -406,7 +438,7 @@ class ReportPage extends BasePage {
     try {
       [page, all] = await Promise.all([
         Api.getFindings(this.analysisId, params),
-        Api.getFindings(this.analysisId, { include_suppressed: f.suppressed, page_size: 1 })
+        Api.getFindings(this.analysisId, { include_suppressed: f.suppressed, include_low_confidence: f.lowConfidence, page_size: 1 })
       ]);
       if (stale()) return;
       if (!page || !all) return this.showNotFound();
@@ -447,6 +479,7 @@ class ReportPage extends BasePage {
     const feedback = item.feedback
       ? `<span class="report-feedback report-feedback-${Dom.escapeHtml(item.feedback.type)}">${ReportPage.FEEDBACK[item.feedback.type] ?? ''}</span>`
       : '';
+    const llm = ReportPage.llmBadge(item);
     return `
       <tr class="issue-row" data-id="${Dom.escapeHtml(item.id)}" tabindex="0">
         <td><span class="report-severity report-severity-${level.toLowerCase()}">${level}</span></td>
@@ -455,7 +488,7 @@ class ReportPage extends BasePage {
           <div class="report-rule-title">${Dom.escapeHtml(this.ruleTitles[item.rule_id] ?? '')}</div>
         </td>
         <td class="report-file" title="${Dom.escapeHtml(item.file)}">${Dom.escapeHtml(shortPath)}:${Dom.escapeHtml(item.line_start)}</td>
-        <td class="report-message"><a href="#" class="report-message-link" tabindex="-1">${Dom.escapeHtml(item.message)}</a>${feedback}</td>
+        <td class="report-message"><a href="#" class="report-message-link" tabindex="-1">${Dom.escapeHtml(item.message)}</a>${llm}${feedback}</td>
         <td class="report-open"><a href="#" class="report-open-link" tabindex="-1">Открыть<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M5 3l4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></a></td>
       </tr>
     `;

@@ -72,6 +72,9 @@ class NewCheckPage extends BasePage {
     this.llmEnableCheck = this.$('llm-enable-check');
     this.llmConsentCheck = this.$('llm-consent-check');
     this.llmConsentBox = this.$('llm-consent-box');
+    this.llmBlock = this.$('llm-block');
+    this.llmConsentText = this.$('llm-consent-text');
+    this.llm = { available: false, consentRequired: false };
     this.startCheckBtn = this.$('start-check-btn');
     this.noFilesHint = this.$('no-files-hint');
 
@@ -754,6 +757,8 @@ class NewCheckPage extends BasePage {
         : 'Загружаем файлы Pull Request…';
     } else if (rules === 0) {
       this.noFilesHint.textContent = 'Включите хотя бы одно правило';
+    } else if (this.llmConsentMissing()) {
+      this.noFilesHint.textContent = 'Подтвердите согласие на передачу кода провайдеру LLM или выключите проверки с LLM';
     } else if (!hasFilesUi) {
       this.noFilesHint.textContent = 'Можно запускать проверку';
     } else if (toCheck === 0) {
@@ -777,7 +782,7 @@ class NewCheckPage extends BasePage {
       if (toCheck === 0) return false;
     }
     const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:checked').length ?? 0;
-    return rules > 0;
+    return rules > 0 && !this.llmConsentMissing();
   }
 
   // --- Файлы ---
@@ -1027,9 +1032,11 @@ class NewCheckPage extends BasePage {
 
   // settings из ответа GET/PUT — объект для будущего POST /analyses по контракту
   getLaunchSettings() {
-    if (this.projectSettings?.settings) return this.projectSettings.settings;
     const disabled = this.getDisabledRuleCodes();
-    return { rules: Object.fromEntries(disabled.map(code => [code, { enabled: false }])) };
+    const base = this.projectSettings?.settings
+      ?? { rules: Object.fromEntries(disabled.map(code => [code, { enabled: false }])) };
+    if (!this.llmSelected()) return base;
+    return { ...base, llm: { enabled: true, consent: Boolean(this.llmConsentCheck?.checked) } };
   }
 
   renderCategories(categories) {
@@ -1139,6 +1146,7 @@ class NewCheckPage extends BasePage {
   }
 
   // --- LLM ---
+  // Блок показывается, только если LLM настроена на сервере. Для облачного провайдера нужна галочка согласия.
   bindLlmEvents() {
     if (!this.llmEnableCheck || !this.llmConsentCheck) return;
 
@@ -1152,7 +1160,33 @@ class NewCheckPage extends BasePage {
       } else {
         this.llmConsentBox.classList.remove('disabled');
       }
+      this.updateLaunchState();
     });
+    this.llmConsentCheck.addEventListener('change', () => this.updateLaunchState());
+    this.loadLlmConfig();
+  }
+
+  async loadLlmConfig() {
+    const config = await Api.getConfig();
+    const llm = config?.llm;
+    this.llm = { available: Boolean(llm?.enabled), consentRequired: Boolean(llm?.consent_required) };
+    this.llmBlock?.classList.toggle('hidden', !this.llm.available);
+    this.llmConsentBox?.classList.toggle('hidden', !this.llm.consentRequired);
+    if (this.llmConsentText && llm?.provider) {
+      const provider = llm.provider === 'deepseek' ? 'DeepSeek' : llm.provider;
+      this.llmConsentText.textContent = `Согласен на передачу фрагментов кода провайдеру ${provider}`
+        + `${llm.model ? ` (модель ${llm.model})` : ''}. Найденные секреты маскируются до отправки.`;
+    }
+    if (!this.llm.available && this.llmEnableCheck) this.llmEnableCheck.checked = false;
+    this.updateLaunchState();
+  }
+
+  llmSelected() {
+    return this.llm.available && Boolean(this.llmEnableCheck?.checked);
+  }
+
+  llmConsentMissing() {
+    return this.llmSelected() && this.llm.consentRequired && !this.llmConsentCheck?.checked;
   }
 
   // --- Запуск и доступ гостя ---
@@ -1179,9 +1213,14 @@ class NewCheckPage extends BasePage {
     } catch (e) {
       console.error('Не удалось запустить проверку:', e);
       if (this.noFilesHint) {
-        this.noFilesHint.textContent = e.status === 422 && e.code === 'validation_error'
-          ? 'Проверьте выбор проекта, Pull Request и правил'
-          : (e.message || 'Не удалось запустить проверку. Попробуйте ещё раз.');
+        const field = e.details?.fields?.[0]?.code;
+        this.noFilesHint.textContent = field === 'consent_required'
+          ? 'Подтвердите согласие на передачу кода провайдеру LLM'
+          : field === 'llm_unavailable'
+            ? 'Проверки с LLM сейчас недоступны на сервере. Выключите их и запустите проверку снова.'
+            : e.status === 422 && e.code === 'validation_error'
+              ? 'Проверьте выбор проекта, Pull Request и правил'
+              : (e.message || 'Не удалось запустить проверку. Попробуйте ещё раз.');
       }
     } finally {
       this.startCheckBtn.disabled = !this.canStartAnalysis();

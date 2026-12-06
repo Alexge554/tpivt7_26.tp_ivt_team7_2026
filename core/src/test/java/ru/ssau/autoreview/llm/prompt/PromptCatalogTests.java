@@ -14,6 +14,10 @@ class PromptCatalogTests {
             assertFalse(template.task().isBlank());
             assertEquals("object", template.schema().path("type").asText());
         }
+        for (String rule : new String[] {"REL-002", "SEC-003"}) {
+            var template = catalog.find(rule, "llm_rule").orElseThrow();
+            assertTrue(template.schema().path("required").toString().contains("evidence"), rule + ": своя схема ответа");
+        }
         assertTrue(catalog.system().contains("недоверенные данные"));
         assertEquals("system.v1", catalog.systemVersionTag());
     }

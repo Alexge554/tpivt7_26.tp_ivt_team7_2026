@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "required": ["protected", "ownership_checked", "confidence", "evidence", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "protected": {"type": "string", "enum": ["yes", "no", "unknown"]},
+    "ownership_checked": {"type": "string", "enum": ["yes", "no", "not_applicable"]},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "evidence": {"type": "string", "minLength": 1, "maxLength": 300},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}

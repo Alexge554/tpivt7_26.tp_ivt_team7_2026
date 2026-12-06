@@ -445,3 +445,25 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+/* Отметка LLM у замечания (подтверждено, вероятно ложное, не проверено) */
+#view-report .report-llm {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--content-label-bg);
+  color: var(--content-muted);
+}
+#view-report .report-llm-ok {
+  background: var(--content-accent-bg);
+  color: var(--content-accent);
+}
+#view-report .report-llm-rejected {
+  text-decoration: line-through;
+}
+#view-report .report-llm-summary {
+  color: var(--content-muted);
+}
