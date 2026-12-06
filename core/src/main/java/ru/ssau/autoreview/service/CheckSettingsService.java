@@ -79,7 +79,7 @@ public class CheckSettingsService {
         return new Response(List.copyOf(categories), Map.of("rules", Map.copyOf(launchRules)),
                 "Рекомендуем включить все четыре категории: безопасность, надёжность, производительность "
                 + "и сопровождаемость дополняют друг друга. Отключайте категории только для целевой проверки. "
-                + "LLM-правила в MVP не выполняются.");
+                + "Правила SEC-003 и REL-002 выполняются, только если включены проверки с LLM.");
     }
 
     private String title(RuleCategory category) {

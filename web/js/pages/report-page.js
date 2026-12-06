@@ -302,7 +302,7 @@ class ReportPage extends BasePage {
     return '';
   }
 
-  // «Не проверялись: SEC-005 — отключено в настройках проверки; SEC-003, REL-002 — проверки с LLM, в MVP не выполняются.»
+  // «Не проверялись: SEC-005 — отключено в настройках проверки; SEC-003, REL-002 — проверки с LLM, LLM в этой проверке выключена.»
   renderWarning(summary) {
     const codes = (ids) => ids.map(id => `<b>${Dom.escapeHtml(id)}</b>`).join(', ');
     const parts = [];

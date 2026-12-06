@@ -256,7 +256,7 @@ class RulesCatalogPage extends BasePage {
       <tr class="catalog-row${query ? ' catalog-row--match' : ''}" data-rule="${Dom.escapeHtml(rule.id)}">
         <td class="catalog-id">${Dom.escapeHtml(rule.id)}</td>
         <td class="catalog-name"><a href="${RuleRoute.href(rule.id)}">${this.highlight(rule.title, query)}</a></td>
-        <td><span class="catalog-type catalog-type--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM · После MVP' : 'Код'}</span></td>
+        <td><span class="catalog-type catalog-type--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM' : 'Код'}</span></td>
         <td><div class="catalog-platforms">${platforms}</div></td>
         <td>
           <div class="catalog-severity-cell">
