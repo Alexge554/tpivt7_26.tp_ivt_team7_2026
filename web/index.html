@@ -453,7 +453,7 @@
         <p class="subtitle">Правила, по которым авторевьюер проверяет код на Java и TypeScript. Откройте правило, чтобы узнать, какую проблему оно выявляет, посмотреть примеры и рекомендацию по исправлению.</p>
         <div class="catalog-legend">
           <span class="catalog-legend-item"><span class="catalog-type catalog-type--static">Код</span> статическая проверка, выполняется в MVP — <span id="catalog-static-count">0</span></span>
-          <span class="catalog-legend-item"><span class="catalog-type catalog-type--llm">LLM · После MVP</span> проверка с помощью LLM, в MVP не выполняется — <span id="catalog-llm-count">0</span></span>
+          <span class="catalog-legend-item"><span class="catalog-type catalog-type--llm">LLM</span> проверка с помощью LLM, выполняется при включённой LLM — <span id="catalog-llm-count">0</span></span>
         </div>
       </div>
 
@@ -482,7 +482,7 @@
             <select class="catalog-select" id="catalog-type">
               <option value="all">Все типы</option>
               <option value="static">Код</option>
-              <option value="llm">LLM · После MVP</option>
+              <option value="llm">LLM</option>
             </select>
           </div>
           <div class="catalog-filter">

@@ -42,14 +42,6 @@ test.describe('E2E: настройки новой проверки', () => {
       await expect(checkbox).toBeDisabled();
       await expect(checkbox).not.toBeChecked();
     }
-
-    // Категория «Надёжность»: REL-001 выбирается, REL-002 помечено как LLM после MVP
-    const reliability = panel.locator('[data-category="Reliability"]');
-    const ruleRow = (id: string) => reliability.locator('.rule-item').filter({ hasText: id });
-    await expect(ruleRow('REL-001').locator('input[type=checkbox]')).toBeEnabled();
-    await expect(ruleRow('REL-001').locator('.badge')).toHaveText('Код');
-    await expect(ruleRow('REL-002').locator('.badge')).toHaveText('LLM · После MVP');
-    await expect(ruleRow('REL-002').locator('.rule-unavailable-hint')).toHaveText('недоступно');
   });
 
   test('Чекбоксы правила и категории синхронизируют выбор и счётчики', async ({

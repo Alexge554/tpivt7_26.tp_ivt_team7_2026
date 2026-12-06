@@ -1079,17 +1079,22 @@ class NewCheckPage extends BasePage {
     this.updateTotalBadge();
   }
 
+  // available — правило можно выбрать, execution_available — оно выполняется в анализе PR
+  // (core/docs/check-settings.md). LLM-правила выбираются не поштучно, а включением LLM.
   ruleTemplate(rule) {
-    const available = rule.available !== false;
+    const selectable = rule.available !== false;
+    const executable = rule.execution_available !== false;
     const isLlm = this.ruleTypes?.[rule.code] === 'llm';
     const typeBadge = isLlm
-      ? '<span class="badge badge-llm">LLM · После MVP</span>'
+      ? '<span class="badge badge-llm">LLM</span>'
       : '<span class="badge badge-code">Код</span>';
-    const hint = available ? '' : 'недоступно';
+    const hint = !selectable
+      ? (isLlm ? 'включается с LLM' : 'недоступно')
+      : (executable ? '' : 'не выполняется');
     return `
-      <div class="rule-item ${available ? '' : 'rule-unavailable'}">
+      <div class="rule-item ${selectable ? '' : 'rule-unavailable'}">
         <label>
-          <input type="checkbox" ${rule.enabled && available ? 'checked' : ''} ${available ? '' : 'disabled'}>
+          <input type="checkbox" ${rule.enabled && selectable ? 'checked' : ''} ${selectable ? '' : 'disabled'}>
           <span class="rule-code">${Dom.escapeHtml(rule.code)}</span>${Dom.escapeHtml(rule.title)}
           ${hint ? `<span class="rule-unavailable-hint">${hint}</span>` : ''}
         </label>

@@ -26,10 +26,13 @@ class RuleDetailPage extends BasePage {
     Maintainability: 'Сопровождаемость'
   };
 
-  // Плашка LLM-правила — текст из вики «Правила: каталог и страница правила», п. 4.1(3)
-  static LLM_BANNER_LEAD = 'В MVP это правило не выполняется.';
-  static LLM_BANNER = 'Вывод о проблеме делает языковая модель по контексту, который собирает анализатор; LLM появится после MVP. В отчёте правило попадает в строку «Не проверялись», в блоке «Что проверять» показано неактивным.';
-  // Строка о MVP для статического правила — там же, п. 4.1(2)
+  // Плашка LLM-правила: LLM в проекте реализована, поэтому текст зависит от её
+  // доступности на сервере (available в GET /api/v1/rules).
+  static LLM_BANNER_LEAD = 'Правило выполняется с LLM.';
+  static LLM_BANNER = 'Модель подтверждает замечания и готовит объяснения; проверки с LLM включаются при запуске анализа.';
+  static LLM_OFF_LEAD = 'LLM на сервере не настроена.';
+  static LLM_OFF_TEXT = 'Правило сейчас не выполнится. Когда LLM будет настроена, включите проверки с LLM при запуске анализа.';
+  // Строка о MVP для статического правила — вики «Правила: каталог и страница правила», п. 4.1(2)
   static MVP_LINE = 'Входит в MVP. Правило включено по умолчанию; его можно выключить для отдельного запуска в блоке «Что проверять» на экране «Новая проверка».';
 
   async open(ruleId) {
@@ -89,24 +92,20 @@ class RuleDetailPage extends BasePage {
       this.card('Зачем нужна эта проверка', this.paragraphs(d.why)),
       this.card('Условия срабатывания', this.list(d.conditions) + this.keyFormats(d.key_formats)),
       this.card('Когда не срабатывает', this.list(d.except)),
-      this.llmRoleVisible(rule)
-        ? this.card('Роль LLM', this.llmRoleBody(rule), rule.check_type === 'llm' ? '' : 'rule-llm-role-card')
-        : '',
+      this.llmRoleVisible(rule) ? this.card('Роль LLM', this.llmRoleBody(rule)) : '',
       this.card('Рекомендация', this.paragraphs([d.recommendation]), 'rule-recommendation-card')
     ].join('');
   }
 
-  // «Роль LLM» показывается у LLM-правил и у статических, где LLM после MVP
+  // «Роль LLM» показывается у LLM-правил и у статических, где модель
   // делает больше, чем объяснение и патч (вики «Правила: каталог и страница правила», п. 4.1(9))
   llmRoleVisible(rule) {
     if (rule.check_type === 'llm') return Boolean(rule.docs?.llm_role);
     return Boolean(rule.docs?.llm_role) && !/^\s*Только объяснение и патч/i.test(rule.docs.llm_role);
   }
 
-  // «Роль LLM» у статического правила — приглушённый блок с пунктирной рамкой и меткой «После MVP»
   llmRoleBody(rule) {
-    if (rule.check_type === 'llm') return this.paragraphs([rule.docs.llm_role]);
-    return '<span class="rule-role-badge">После MVP</span>' + this.paragraphs([rule.docs.llm_role]);
+    return this.paragraphs([rule.docs.llm_role]);
   }
 
   // Шапка: ID и название, плашка LLM-правила, строка метаданных
@@ -129,7 +128,7 @@ class RuleDetailPage extends BasePage {
         </h1>
         <div class="rule-meta">
           ${this.metaItem('Категория', Dom.escapeHtml(category))}
-          ${this.metaItem('Тип проверки', `<span class="rule-type-badge rule-type-badge--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM · После MVP' : 'Код · Статическая'}</span>`)}
+          ${this.metaItem('Тип проверки', `<span class="rule-type-badge rule-type-badge--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM' : 'Код · Статическая'}</span>`)}
           ${this.metaItem('Платформы', Dom.escapeHtml(platforms))}
           ${this.metaItem('Серьёзность', `
             <div class="rule-severity-line">
@@ -139,10 +138,18 @@ class RuleDetailPage extends BasePage {
           `)}
           ${cweItems.length ? this.metaItem('CWE', `<span class="rule-cwe-list">${cwe}</span>`) : ''}
         </div>
-        ${isLlm ? `<div class="rule-llm-banner"><strong>${Dom.escapeHtml(RuleDetailPage.LLM_BANNER_LEAD)}</strong> ${Dom.escapeHtml(RuleDetailPage.LLM_BANNER)}</div>` : ''}
+        ${isLlm ? this.llmBanner(rule) : ''}
         ${isLlm ? '' : `<p class="rule-mvp-line">${Dom.escapeHtml(RuleDetailPage.MVP_LINE)}</p>`}
       </section>
     `;
+  }
+
+  // Плашка LLM-правила: включена ли LLM на сервере (available в GET /rules)
+  llmBanner(rule) {
+    const available = rule.available === true;
+    const lead = available ? RuleDetailPage.LLM_BANNER_LEAD : RuleDetailPage.LLM_OFF_LEAD;
+    const text = available ? RuleDetailPage.LLM_BANNER : RuleDetailPage.LLM_OFF_TEXT;
+    return `<div class="rule-llm-banner"><strong>${Dom.escapeHtml(lead)}</strong> ${Dom.escapeHtml(text)}</div>`;
   }
 
   metaItem(label, value) {
