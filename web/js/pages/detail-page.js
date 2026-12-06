@@ -20,6 +20,16 @@ class DetailPage {
     this.nextBtn = document.getElementById('sidebar-next');
     this.closeBtn = document.getElementById('sidebar-close');
     this.copyBtn = document.getElementById('sidebar-copy-path');
+    this.fixBox = document.getElementById('sidebar-fix');
+    this.fixHint = document.getElementById('sidebar-fix-hint');
+    this.fixConsent = document.getElementById('sidebar-fix-consent');
+    this.fixConsentCheck = document.getElementById('sidebar-fix-consent-check');
+    this.fixBtn = document.getElementById('sidebar-fix-btn');
+    this.fixStatus = document.getElementById('sidebar-fix-status');
+    this.fixDiff = document.getElementById('sidebar-fix-diff');
+    // Задаётся отчётом: может ли замечание получить исправление и запрос исправления
+    this.fixOptions = () => null;
+    this.requestFix = null;
 
     this.bindEvents();
   }
@@ -47,6 +57,10 @@ class DetailPage {
     this.copyBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       navigator.clipboard.writeText(this.filePath?.textContent || '');
+    });
+    this.fixBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.fix();
     });
     this.ruleLink?.addEventListener('click', (e) => {
       e.preventDefault();
@@ -121,6 +135,87 @@ class DetailPage {
     if (this.ruleLink) this.ruleLink.textContent = `Подробнее о правиле ${issue.rule}`;
     this.renderCode(issue);
     this.renderBadges(issue);
+    this.renderFix(issue);
+  }
+
+  static FIX_STATUS = {
+    verified: 'Проверено: после исправления правило не срабатывает.',
+    not_fixed: 'Не устраняет проблему: правило срабатывает снова.',
+    apply_failed: 'Патч не применился к коду.'
+  };
+
+  // Блок «Исправление»: показывается, если LLM настроена и правило можно проверить повторно
+  renderFix(issue) {
+    if (!this.fixBox) return;
+    const options = this.fixOptions(issue);
+    this.fixBox.classList.toggle('hidden', !options);
+    if (!options) return;
+    if (this.fixId === issue.id && this.fixPending) return;
+    this.fixId = issue.id;
+    this.fixPending = false;
+    this.fixBtn.disabled = false;
+    this.fixBtn.textContent = 'Предложить исправление';
+    this.fixConsent.classList.toggle('hidden', !options.consentRequired);
+    this.fixConsentCheck.checked = false;
+    this.fixStatus.classList.add('hidden');
+    this.fixDiff.classList.add('hidden');
+    if (issue.suggestedFix) this.showFix({ status: 'verified', diff: issue.suggestedFix, message: '' });
+  }
+
+  async fix() {
+    const issue = this.issues[this.currentIndex];
+    const options = issue && this.fixOptions(issue);
+    if (!options || !this.requestFix) return;
+    const consent = options.consentRequired && this.fixConsentCheck.checked;
+    if (options.consentRequired && !consent) {
+      this.showFixMessage('Отметьте согласие: фрагмент кода будет отправлен облачной модели.', true);
+      return;
+    }
+    const id = issue.id;
+    this.fixPending = true;
+    this.fixBtn.disabled = true;
+    this.fixBtn.textContent = 'Готовим исправление…';
+    this.fixDiff.classList.add('hidden');
+    this.showFixMessage('LLM готовит патч, затем правило запускается повторно. Это может занять до минуты.', false);
+    try {
+      const result = await this.requestFix(id, consent);
+      if (this.fixId !== id) return;
+      if (result.status === 'verified') issue.suggestedFix = result.diff;
+      this.showFix(result);
+    } catch (error) {
+      if (this.fixId !== id) return;
+      if (error.code === 'consent_required') this.fixConsent.classList.remove('hidden');
+      this.showFixMessage(error.message || 'Не удалось получить исправление. Попробуйте ещё раз.', true);
+    } finally {
+      if (this.fixId === id) {
+        this.fixPending = false;
+        this.fixBtn.disabled = false;
+        this.fixBtn.textContent = 'Предложить исправление ещё раз';
+      }
+    }
+  }
+
+  showFix(result) {
+    const title = DetailPage.FIX_STATUS[result.status] ?? result.status;
+    const details = result.message && result.status !== 'verified' ? ` ${result.message}` : '';
+    this.showFixMessage(title + details, result.status !== 'verified');
+    this.fixStatus.classList.toggle('sidebar-fix-ok', result.status === 'verified');
+    if (!result.diff) {
+      this.fixDiff.classList.add('hidden');
+      return;
+    }
+    this.fixDiff.innerHTML = result.diff.split('\n').map(line => {
+      const kind = line.startsWith('@@') ? 'hunk' : line.startsWith('+') && !line.startsWith('+++') ? 'add'
+        : line.startsWith('-') && !line.startsWith('---') ? 'del' : 'ctx';
+      return `<span class="diff-${kind}">${Dom.escapeHtml(line)}</span>`;
+    }).join('\n');
+    this.fixDiff.classList.remove('hidden');
+  }
+
+  showFixMessage(text, warning) {
+    this.fixStatus.textContent = text;
+    this.fixStatus.classList.toggle('sidebar-fix-warning', warning);
+    this.fixStatus.classList.remove('sidebar-fix-ok', 'hidden');
   }
 
   updateNavButtons() {

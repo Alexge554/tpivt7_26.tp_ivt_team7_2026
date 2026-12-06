@@ -621,12 +621,16 @@
           </div>
         </div>
 
-        <div class="sidebar-autofix-notice mb-4">
-          <span class="sidebar-autofix-icon" aria-hidden="true">🔒</span>
-          <div>
-            <strong>Автоисправление</strong>
-            <p class="muted-text text-sm">Будет доступно после MVP: предложение патча и повторная проверка правила.</p>
-          </div>
+        <div class="card sidebar-fix-card mb-4 hidden" id="sidebar-fix">
+          <div class="card-title">Исправление</div>
+          <p class="text-sm muted-text mb-2" id="sidebar-fix-hint">LLM предложит патч, сервер применит его к копии файла и повторно запустит правило. Код не запускается.</p>
+          <label class="sidebar-fix-consent text-sm mb-2 hidden" id="sidebar-fix-consent">
+            <input type="checkbox" id="sidebar-fix-consent-check">
+            Согласен передать фрагмент кода облачной модели LLM
+          </label>
+          <button class="secondary-btn" id="sidebar-fix-btn">Предложить исправление</button>
+          <p class="sidebar-fix-status text-sm hidden" id="sidebar-fix-status"></p>
+          <pre class="sidebar-fix-diff hidden" id="sidebar-fix-diff"></pre>
         </div>
 
         <div class="card sidebar-feedback-card mb-4">
