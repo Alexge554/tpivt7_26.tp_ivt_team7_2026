@@ -26,7 +26,7 @@ class RuleDetailPage extends BasePage {
     Maintainability: 'Сопровождаемость'
   };
 
-  static LLM_BANNER = 'Вывод о проблеме делает языковая модель по контексту, который собирает анализатор; LLM появится после MVP. В отчёте правило попадает в строку «не проверялись», в блоке «Что проверить» показано неактивным.';
+  static LLM_BANNER = 'Вывод о проблеме делает языковая модель по контексту, который собирает анализатор. Правило выполняется, если при запуске включены проверки с LLM; иначе в отчёте оно попадает в строку «не проверялись».';
 
   async open(ruleId) {
     const [rule, { items }] = await Promise.all([Api.getRule(ruleId), Api.getRules()]);
@@ -95,10 +95,10 @@ class RuleDetailPage extends BasePage {
           <span class="rule-title-id">${Dom.escapeHtml(rule.id)}</span>
           <span class="rule-title-text">${Dom.escapeHtml(rule.title)}</span>
         </h1>
-        ${isLlm ? `<div class="rule-llm-banner"><strong>В MVP это правило не выполняется.</strong> ${Dom.escapeHtml(RuleDetailPage.LLM_BANNER)}</div>` : ''}
+        ${isLlm ? `<div class="rule-llm-banner"><strong>Правило выполняется только с LLM.</strong> ${Dom.escapeHtml(RuleDetailPage.LLM_BANNER)}</div>` : ''}
         <div class="rule-meta">
           ${this.metaItem('Категория', Dom.escapeHtml(category))}
-          ${this.metaItem('Тип проверки', `<span class="rule-type-badge rule-type-badge--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM · После MVP' : 'Код'}</span>`)}
+          ${this.metaItem('Тип проверки', `<span class="rule-type-badge rule-type-badge--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM' : 'Код'}</span>`)}
           ${this.metaItem('Платформы', Dom.escapeHtml(platforms))}
           ${this.metaItem('Серьёзность', `
             <div class="rule-severity-line">

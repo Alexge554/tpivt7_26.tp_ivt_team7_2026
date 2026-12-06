@@ -151,7 +151,7 @@
 }
 .rule-title-text { font-weight: 700; }
 
-/* Плашка LLM-правила «После MVP» */
+/* Плашка LLM-правила */
 .rule-llm-banner {
   padding: 10px 14px;
   border: 1px solid var(--warning-border);

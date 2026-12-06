@@ -41,7 +41,7 @@ test.describe('E2E: правила', () => {
     await rules.filter('type', 'llm');
     await expect(rules.rows).toHaveCount(1);
     await expect(rules.rows.first()).toHaveAttribute('data-rule', 'SEC-003');
-    await expect(rules.rows.locator('.catalog-type')).toHaveText('LLM · После MVP');
+    await expect(rules.rows.locator('.catalog-type')).toHaveText('LLM');
   });
 
   test('Ссылка открывает выбранную карточку (TC-RUL-05, E2E-RULES-02)', async ({ page, app }) => {

@@ -9,7 +9,7 @@ class PromptCatalogTests {
 
     @Test void shippedPromptsExistForFirstRules() {
         var catalog = new PromptCatalog(MAPPER);
-        for (String rule : new String[] {"SEC-002", "SEC-004", "REL-004"}) {
+        for (String rule : new String[] {"SEC-002", "SEC-004", "SEC-005", "REL-004"}) {
             var template = catalog.find(rule, "verify").orElseThrow();
             assertFalse(template.task().isBlank());
             assertEquals("object", template.schema().path("type").asText());

@@ -171,7 +171,8 @@ class AnalysisPage extends BasePage {
     const parts = [];
     if (project) parts.push(`Проект ${project.name}`);
     if (analysis.pull_request?.number) parts.push(`PR #${analysis.pull_request.number}`);
-    parts.push(`статические проверки, ${count} ${Format.plural(count, 'правило', 'правила', 'правил')}`);
+    const llm = analysis.settings?.llm?.enabled || analysis.check_types?.includes('llm');
+    parts.push(`${llm ? 'статические проверки и LLM' : 'статические проверки'}, ${count} ${Format.plural(count, 'правило', 'правила', 'правил')}`);
     if (analysis.created_at) parts.push(`запущен ${Format.dateTime(analysis.created_at)}`);
     this.subtitle.textContent = parts.join(' · ');
   }
