@@ -1,9 +1,8 @@
 import { expect, test } from '../fixtures';
 import { RulesPage } from '../pages/rules-page';
-import { config } from '../../shared/config';
 
-// Трассировка: «Тест-кейсы: Страница Правила», TC-RUL-01–17 (задача tpivt7_26-71).
-// Авторизация настоящая, через сессию в БД. Каталог пока локальный — см. TC-RUL-17.
+// Трассировка: «Тест-кейсы: Страница Правила», TC-RUL-01–20 (задачи tpivt7_26-71 и #51).
+// Авторизация настоящая, через сессию в БД. Каталог и карточки грузятся из GET /api/v1/rules.
 test.describe('E2E: правила', () => {
   test.beforeEach(async ({ authenticated }) => { void authenticated; });
 
@@ -39,9 +38,10 @@ test.describe('E2E: правила', () => {
     const rules = new RulesPage(page);
     await rules.open();
     await rules.filter('type', 'llm');
-    await expect(rules.rows).toHaveCount(1);
-    await expect(rules.rows.first()).toHaveAttribute('data-rule', 'SEC-003');
-    await expect(rules.rows.locator('.catalog-type')).toHaveText('LLM');
+    await expect(rules.rows).toHaveCount(2);
+    expect((await rules.rows.evaluateAll(rows => rows.map(row => row.getAttribute('data-rule')))).sort())
+      .toEqual(['REL-002', 'SEC-003']);
+    await expect(rules.rows.locator('.catalog-type')).toHaveText(['LLM · После MVP', 'LLM · После MVP']);
   });
 
   test('Ссылка открывает выбранную карточку (TC-RUL-05, E2E-RULES-02)', async ({ page, app }) => {
@@ -180,15 +180,59 @@ test.describe('E2E: правила', () => {
     } finally { await tab.close(); }
   });
 
-  test('Каталог запрашивает GET /api/v1/rules (TC-RUL-17)', async ({ page }) => {
-    const requests: string[] = [];
-    page.on('request', request => {
-      if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/v1/rules') requests.push(request.url());
-    });
-    await new RulesPage(page).open();
-    await expect(new RulesPage(page).rows.first()).toBeVisible();
-    test.fail(true, 'D-03: Api.getRules читает локальный RulesCatalog вместо backend');
-    expect(requests).toContain(`${config.apiUrl}/rules`);
+  test('Каталог запрашивает GET /api/v1/rules (TC-RUL-17)', async ({ page, app }) => {
+    // Каталог кэширует успешный ответ, а панель настроек запрашивает его при загрузке
+    // приложения: поэтому запрос наблюдаем на перезагрузке, до открытия каталога.
+    const responsePromise = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/v1/rules' && response.request().method() === 'GET'
+    );
+    await app.reload('authenticated');
+    const response = await responsePromise;
+    expect(response.ok()).toBe(true);
+    const catalog: { total: number } = await response.json();
+
+    const rules = new RulesPage(page);
+    await rules.open();
+    await expect(rules.rows.first()).toBeVisible();
+    // Число строк совпадает с ответом API, а не с локальным снимком текстов
+    await expect(rules.rows).toHaveCount(catalog.total);
+  });
+
+  test('Каталог показывает правила надёжности из backend (TC-RUL-18)', async ({ page }) => {
+    const rules = new RulesPage(page);
+    await rules.open();
+    await expect(rules.rows.first()).toBeVisible();
+    const row = (id: string) => rules.rows.filter({ hasText: id });
+    await expect(row('REL-001').locator('.catalog-type')).toHaveText('Код');
+    // REL-002 — LLM-правило после MVP (по макету «06 Каталог правил»)
+    await expect(row('REL-002').locator('.catalog-type')).toHaveText('LLM · После MVP');
+    await expect(page.locator('.catalog-group-name').filter({ hasText: 'Надёжность' })).toHaveCount(1);
+  });
+
+  test('Карточка REL-006 содержит метаданные и примеры (TC-RUL-19)', async ({ page }) => {
+    await page.goto('/#/rules/REL-006');
+    const detail = new RulesPage(page).detail;
+    await expect(detail.locator('.rule-title-id')).toHaveText('REL-006');
+    await expect(detail.locator('.rule-meta')).toContainText('Надёжность');
+    await expect(detail.locator('.rule-type-badge')).toHaveText('Код · Статическая');
+    await expect(detail.locator('.rule-mvp-line')).toContainText('Входит в MVP');
+    for (const name of ['Что проверяем', 'Примеры', 'Условия срабатывания', 'Рекомендация']) {
+      await expect(detail.getByRole('heading', { name, exact: true })).toBeVisible();
+    }
+    // Внутренние разделы спецификации на странице правила не показываются
+    await expect(detail.getByRole('heading', { name: 'Пересечение с существующими инструментами', exact: true })).toHaveCount(0);
+    await expect(detail.locator('.example-box.bad')).toHaveCount(2);
+    await expect(detail.locator('.example-box.good')).toHaveCount(2);
+  });
+
+  test('Карточка REL-002 помечена как LLM-проверка после MVP (TC-RUL-20)', async ({ page }) => {
+    await page.goto('/#/rules/REL-002');
+    const detail = new RulesPage(page).detail;
+    await expect(detail.locator('.rule-title-id')).toHaveText('REL-002');
+    await expect(detail.locator('.rule-type-badge')).toHaveText('LLM · После MVP');
+    await expect(detail.locator('.rule-llm-banner')).toContainText('В MVP это правило не выполняется');
+    await expect(detail.locator('.rule-llm-banner')).toContainText('LLM появится после MVP');
+    await expect(detail.getByRole('heading', { name: 'Примеры', exact: true })).toHaveCount(0);
   });
 
   test('Совместные фильтры и общий сброс восстанавливают список', async ({ page }) => {

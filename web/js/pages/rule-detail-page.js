@@ -26,15 +26,22 @@ class RuleDetailPage extends BasePage {
     Maintainability: 'Сопровождаемость'
   };
 
-  static LLM_BANNER = 'Вывод о проблеме делает языковая модель по контексту, который собирает анализатор. Правило выполняется, если при запуске включены проверки с LLM; иначе в отчёте оно попадает в строку «не проверялись».';
+  // Плашка LLM-правила — текст из вики «Правила: каталог и страница правила», п. 4.1(3)
+  static LLM_BANNER_LEAD = 'В MVP это правило не выполняется.';
+  static LLM_BANNER = 'Вывод о проблеме делает языковая модель по контексту, который собирает анализатор; LLM появится после MVP. В отчёте правило попадает в строку «Не проверялись», в блоке «Что проверять» показано неактивным.';
+  // Строка о MVP для статического правила — там же, п. 4.1(2)
+  static MVP_LINE = 'Входит в MVP. Правило включено по умолчанию; его можно выключить для отдельного запуска в блоке «Что проверять» на экране «Новая проверка».';
 
   async open(ruleId) {
-    const [rule, { items }] = await Promise.all([Api.getRule(ruleId), Api.getRules()]);
+    // Навигация «пред./след.» не должна мешать карточке: без каталога она просто скрыта
+    const catalog = Api.getRules().catch(() => ({ items: [] }));
+    const rule = await Api.getRule(ruleId);
     if (!rule) {
       this.renderNotFound(ruleId);
       return;
     }
     this.renderRule(rule);
+    const { items } = await catalog;
     const index = items.findIndex(item => item.id === rule.id);
     this.renderNavButton(this.prevBtn, items[index - 1], id => `← ${id}`);
     this.renderNavButton(this.nextBtn, items[index + 1], id => `${id} →`);
@@ -60,20 +67,46 @@ class RuleDetailPage extends BasePage {
   }
 
   renderRule(rule) {
-    const d = rule.docs;
     this.notFound.classList.add('hidden');
     this.content.classList.remove('hidden');
+
+    // Правило есть в каталоге GET /rules, но описание ещё не добавлено в RulesCatalog
+    const d = rule.docs;
+    if (!d) {
+      this.content.innerHTML = [
+        this.headerCard(rule),
+        this.card('Описание', this.paragraphs([
+          'Подробное описание, примеры и рекомендация для этого правила ещё готовятся. Категория, платформы и доступность уже приходят из каталога GET /api/v1/rules.'
+        ]))
+      ].join('');
+      return;
+    }
+
     this.content.innerHTML = [
       this.headerCard(rule),
       this.card('Что проверяем', this.paragraphs(d.what)),
-      this.card('Примеры', d.examples.map(ex => this.exampleGroup(ex)).join('')),
+      d.examples?.length ? this.card('Примеры', d.examples.map(ex => this.exampleGroup(ex)).join('')) : '',
       this.card('Зачем нужна эта проверка', this.paragraphs(d.why)),
       this.card('Условия срабатывания', this.list(d.conditions) + this.keyFormats(d.key_formats)),
       this.card('Когда не срабатывает', this.list(d.except)),
-      this.card('Роль LLM', this.paragraphs([d.llm_role])),
-      d.overlap ? this.card('Пересечение с существующими инструментами', this.paragraphs([d.overlap])) : '',
+      this.llmRoleVisible(rule)
+        ? this.card('Роль LLM', this.llmRoleBody(rule), rule.check_type === 'llm' ? '' : 'rule-llm-role-card')
+        : '',
       this.card('Рекомендация', this.paragraphs([d.recommendation]), 'rule-recommendation-card')
     ].join('');
+  }
+
+  // «Роль LLM» показывается у LLM-правил и у статических, где LLM после MVP
+  // делает больше, чем объяснение и патч (вики «Правила: каталог и страница правила», п. 4.1(9))
+  llmRoleVisible(rule) {
+    if (rule.check_type === 'llm') return Boolean(rule.docs?.llm_role);
+    return Boolean(rule.docs?.llm_role) && !/^\s*Только объяснение и патч/i.test(rule.docs.llm_role);
+  }
+
+  // «Роль LLM» у статического правила — приглушённый блок с пунктирной рамкой и меткой «После MVP»
+  llmRoleBody(rule) {
+    if (rule.check_type === 'llm') return this.paragraphs([rule.docs.llm_role]);
+    return '<span class="rule-role-badge">После MVP</span>' + this.paragraphs([rule.docs.llm_role]);
   }
 
   // Шапка: ID и название, плашка LLM-правила, строка метаданных
@@ -85,9 +118,8 @@ class RuleDetailPage extends BasePage {
       .map(platform => RuleDetailPage.PLATFORMS[platform] ?? platform)
       .join(', ');
     const severityNote = this.severityDetail(rule.severity_note);
-    const cwe = rule.cwe.length
-      ? rule.cwe.map(item => this.cweLink(item)).join(', ')
-      : '<span class="rule-meta-empty">—</span>';
+    const cweItems = rule.cwe ?? [];
+    const cwe = cweItems.map(item => this.cweLink(item)).join(', ');
 
     return `
       <section class="rule-card rule-main-card">
@@ -95,10 +127,9 @@ class RuleDetailPage extends BasePage {
           <span class="rule-title-id">${Dom.escapeHtml(rule.id)}</span>
           <span class="rule-title-text">${Dom.escapeHtml(rule.title)}</span>
         </h1>
-        ${isLlm ? `<div class="rule-llm-banner"><strong>Правило выполняется только с LLM.</strong> ${Dom.escapeHtml(RuleDetailPage.LLM_BANNER)}</div>` : ''}
         <div class="rule-meta">
           ${this.metaItem('Категория', Dom.escapeHtml(category))}
-          ${this.metaItem('Тип проверки', `<span class="rule-type-badge rule-type-badge--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM' : 'Код'}</span>`)}
+          ${this.metaItem('Тип проверки', `<span class="rule-type-badge rule-type-badge--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM · После MVP' : 'Код · Статическая'}</span>`)}
           ${this.metaItem('Платформы', Dom.escapeHtml(platforms))}
           ${this.metaItem('Серьёзность', `
             <div class="rule-severity-line">
@@ -106,8 +137,10 @@ class RuleDetailPage extends BasePage {
               ${severityNote ? `<span class="rule-severity-note">${Dom.escapeHtml(severityNote)}</span>` : ''}
             </div>
           `)}
-          ${this.metaItem('CWE', `<span class="rule-cwe-list">${cwe}</span>`)}
+          ${cweItems.length ? this.metaItem('CWE', `<span class="rule-cwe-list">${cwe}</span>`) : ''}
         </div>
+        ${isLlm ? `<div class="rule-llm-banner"><strong>${Dom.escapeHtml(RuleDetailPage.LLM_BANNER_LEAD)}</strong> ${Dom.escapeHtml(RuleDetailPage.LLM_BANNER)}</div>` : ''}
+        ${isLlm ? '' : `<p class="rule-mvp-line">${Dom.escapeHtml(RuleDetailPage.MVP_LINE)}</p>`}
       </section>
     `;
   }

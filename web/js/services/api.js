@@ -83,6 +83,9 @@ const Api = {
   csrfHeaderName: 'X-XSRF-TOKEN',
   // Проекты, загруженные для выбора: нужны отчёту, чтобы показать название проекта
   projectsById: null,
+  // Успешно загруженный каталог правил: страница каталога и карточка правила
+  // запрашивают его несколько раз, а справочник на бэкенде меняется только миграциями
+  rulesPromise: null,
 
   // 1. Проверка доступности бэкенда (GET /health -> {"status":"ok"})
   async isBackendAvailable() {
@@ -207,8 +210,8 @@ const Api = {
   },
 
   async getDefaultCheckSettings() {
-    const { items } = await this.requestJson(BACKEND_CONFIG.RULES_ENDPOINT);
-    return defaultCheckSettings(Array.isArray(items) ? items : []);
+    const { items } = await this.getRules();
+    return defaultCheckSettings(items);
   },
 
   // 6в. Проекты, репозитории и Pull Request.
@@ -316,16 +319,54 @@ const Api = {
     return this.readJson(response, `GET ${path}`);
   },
 
-  // 6а. Каталог правил и страница правила.
-  // Пока имитация по данным RulesCatalog (rules-catalog.js) — заменить на GET /api/v1/rules
-  // и GET /api/v1/rules/{rule_id}, когда методы появятся в core (см. core/docs/roadmap.md).
-  async getRules() {
-    return { items: RulesCatalog, total: RulesCatalog.length };
+  // 6а. Каталог правил: GET /api/v1/rules отдаёт метаданные, enabled_by_default и
+  // фактическую доступность правил (available). Описания (docs), CWE и этап берём из
+  // RulesCatalog (rules-catalog.js): GET /api/v1/rules/{rule_id} пока не реализован.
+  // Правило из бэкенда без локального описания тоже показывается — только с заголовком.
+  withRuleDocs(rule) {
+    const local = RulesCatalog.find(item => item.id === rule.id);
+    return local ? { ...local, ...rule, docs: local.docs } : { ...rule, docs: null, cwe: [] };
   },
 
-  // null — правила с таким ID нет (на бэкенде это будет 404)
+  // Неудачный запрос не кэшируется: «Повторить» на странице каталога грузит заново
+  async getRules() {
+    if (!this.rulesPromise) {
+      this.rulesPromise = this.requestJson(BACKEND_CONFIG.RULES_ENDPOINT).then((data) => {
+        const items = Array.isArray(data?.items) ? data.items.map(rule => this.withRuleDocs(rule)) : [];
+        return { items, total: Number.isFinite(data?.total) ? data.total : items.length };
+      });
+    }
+    try {
+      return await this.rulesPromise;
+    } catch (error) {
+      this.rulesPromise = null;
+      throw error;
+    }
+  },
+
+  // null — правила с таким ID нет (на бэкенде это будет 404).
+  // Если каталог недоступен, карточка правила открывается по локальному снимку текстов.
   async getRule(ruleId) {
-    return RulesCatalog.find(rule => rule.id === ruleId) ?? null;
+    try {
+      const { items } = await this.getRules();
+      const found = items.find(rule => rule.id === ruleId);
+      if (found) return found;
+    } catch (error) {
+      // Ниже — локальный снимок: доступность и примеры из него не считаются актуальными
+    }
+    const local = RulesCatalog.find(rule => rule.id === ruleId);
+    return local ? this.withRuleDocs(local) : null;
+  },
+
+  // Тип проверки по коду правила: в ответе check-settings поля check_type нет,
+  // а LLM-правила (SEC-003, REL-002) в списке настроек помечаются отдельно.
+  async getRuleTypes() {
+    try {
+      const { items } = await this.getRules();
+      return Object.fromEntries(items.map(rule => [rule.id, rule.check_type]));
+    } catch (error) {
+      return Object.fromEntries(RulesCatalog.map(rule => [rule.id, rule.check_type]));
+    }
   },
 
   // 7. Анализ и отчёт: POST /analyses, GET /analyses/{id}, POST /analyses/{id}/cancel,
@@ -504,10 +545,19 @@ const Api = {
     return this.projectsById?.get(projectId) ?? null;
   },
 
-  // Названия правил для отчёта: из каталога (GET /rules) с запасным списком спецификации
+  // Названия правил для отчёта: из каталога (GET /rules) с запасным списком спецификации.
+  // Отчёт не должен падать из-за каталога, поэтому ошибка запроса перекрывается снимком.
   async getRuleTitles() {
-    const { items } = await this.getRules();
-    return { ...ReportMock.ruleTitles(), ...Object.fromEntries(items.map(rule => [rule.id, rule.title])) };
+    const fallback = {
+      ...ReportMock.ruleTitles(),
+      ...Object.fromEntries(RulesCatalog.map(rule => [rule.id, rule.title]))
+    };
+    try {
+      const { items } = await this.getRules();
+      return { ...fallback, ...Object.fromEntries(items.map(rule => [rule.id, rule.title])) };
+    } catch (error) {
+      return fallback;
+    }
   },
 
   downloadFile(filename, text) {
