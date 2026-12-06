@@ -18,6 +18,11 @@ class PromptCatalogTests {
             var template = catalog.find(rule, "llm_rule").orElseThrow();
             assertTrue(template.schema().path("required").toString().contains("evidence"), rule + ": своя схема ответа");
         }
+        for (String purpose : new String[] {"explain", "fix"}) {
+            var template = catalog.find("REL-005", purpose).orElseThrow();
+            assertEquals("REL-005", template.ruleId(), "общий промпт для любого правила");
+            assertEquals(purpose + ".v1+schema.v1", template.versionTag().substring("REL-005/".length()));
+        }
         assertTrue(catalog.system().contains("недоверенные данные"));
         assertEquals("system.v1", catalog.systemVersionTag());
     }
@@ -33,6 +38,7 @@ class PromptCatalogTests {
     @Test void missingPromptIsEmptyAndBadIdsRejected() {
         var catalog = new PromptCatalog(MAPPER);
         assertTrue(catalog.find("PERF-001", "verify").isEmpty());
+        assertTrue(catalog.find("PERF-001", "llm_rule").isEmpty(), "общие промпты только для explain и fix");
         assertThrows(IllegalArgumentException.class, () -> catalog.find("../SEC-002", "verify"));
         assertThrows(IllegalArgumentException.class, () -> catalog.find("SEC-002", "other"));
     }

@@ -16,6 +16,7 @@ class ReportPage extends BasePage {
   };
   static FEEDBACK = { false_positive: 'Ложное срабатывание', fixed: 'Исправлено' };
   static PAGE_SIZE = 50;
+  static LLM_ONLY_RULES = ['REL-002', 'SEC-003'];
 
   constructor(router, detailPage) {
     super('view-report');
@@ -275,7 +276,8 @@ class ReportPage extends BasePage {
     const text = llm.available === false
       ? 'LLM была недоступна: замечания не подтверждены моделью'
       : `LLM проверила ${llm.checked ?? 0}: подтверждено ${llm.confirmed ?? 0}, отклонено ${llm.rejected ?? 0}`
-        + (llm.unverified ? `, без ответа ${llm.unverified}` : '');
+        + (llm.unverified ? `, без ответа ${llm.unverified}` : '')
+        + (llm.explained ? `; объяснений под код: ${llm.explained}` : '');
     this.summaryLine.insertAdjacentHTML('beforeend', `<span class="report-llm-summary">${Dom.escapeHtml(text)}</span>`);
   }
 
@@ -499,6 +501,7 @@ class ReportPage extends BasePage {
   openFinding(findingId) {
     const index = this.pageItems.findIndex(item => item.id === findingId);
     if (index === -1) return;
+    this.prepareFix();
 
     const details = this.findingDetails;
     this.detailPage.open(this.pageItems.map(item => this.toPanelIssue(item)), index, async id => {
@@ -509,6 +512,19 @@ class ReportPage extends BasePage {
       details.set(id, issue);
       return issue;
     });
+  }
+
+  // «Предложить исправление» (UC-6): нужна LLM на сервере; LLM-правила повторно без модели не проверить.
+  // Если проверка шла без LLM, а модель облачная, перед запросом нужно согласие на передачу кода.
+  async prepareFix() {
+    const config = await Api.getConfig();
+    const llm = config?.llm;
+    const consentRequired = Boolean(llm?.consent_required) && !this.analysis?.summary?.llm?.enabled;
+    this.detailPage.fixOptions = issue => (!llm?.enabled || ReportPage.LLM_ONLY_RULES.includes(issue.rule))
+      ? null : { consentRequired };
+    this.detailPage.requestFix = (id, consent) => Api.fixFinding(id, consent);
+    const current = this.detailPage.issues[this.detailPage.currentIndex];
+    if (current && this.detailPage.isOpen()) this.detailPage.renderFix(current);
   }
 
   // Переходник к формату боковой панели
@@ -530,6 +546,7 @@ class ReportPage extends BasePage {
       category: ReportPage.CATEGORIES[item.category] ?? item.category,
       message: item.message,
       howFix: item.recommendation,
+      suggestedFix: item.suggested_fix ?? null,
       snippet: item.snippet,
       lines
     };

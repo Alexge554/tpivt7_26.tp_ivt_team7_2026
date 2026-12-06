@@ -35,6 +35,10 @@ import ru.ssau.autoreview.repository.RuleRepository;
  * </ul>
  * Подавленные замечания и замечания INFO модели не отправляются.
  *
+ * <p>Для показываемых замечаний модель пишет message и recommendation под конкретный код (FR-22). Если ответа
+ * нет, остаются тексты из шаблона правила. Число объяснений на анализ ограничено
+ * {@code autoreview.llm.max-explanations}, чтобы объяснения не расходовали бюджет, нужный подтверждению.
+ *
  * <p>Здесь же выполняются LLM-правила (FR-21), в которых вывод делает модель: REL-002 (валидация входных данных)
  * и SEC-003 (авторизация изменяющей операции). Анализатор находит обработчики HTTP ({@link HttpHandlers}) и
  * собирает контекст, модель отвечает по схеме правила.
@@ -56,12 +60,20 @@ public class LlmVerifier {
     private final PromptCatalog catalog;
     private final PromptBuilder builder;
     private final RuleRepository rules;
+    private final int maxExplanations;
 
     public LlmVerifier(LlmService llm, PromptCatalog catalog, PromptBuilder builder, RuleRepository rules) {
+        this(llm, catalog, builder, rules, 50);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public LlmVerifier(LlmService llm, PromptCatalog catalog, PromptBuilder builder, RuleRepository rules,
+            @org.springframework.beans.factory.annotation.Value("${autoreview.llm.max-explanations:50}") int maxExplanations) {
         this.llm = llm;
         this.catalog = catalog;
         this.builder = builder;
         this.rules = rules;
+        this.maxExplanations = Math.max(0, maxExplanations);
     }
 
     /** Подтверждение в рамках одного анализа. */
@@ -77,6 +89,8 @@ public class LlmVerifier {
         private int confirmed;
         private int rejected;
         private int unverified;
+        private int explained;
+        private int explainAttempts;
         private final Map<String, Integer> errors = new LinkedHashMap<>();
         private final Map<String, int[]> ruleStats = new LinkedHashMap<>(); // правило → {обработчиков, замечаний}
 
@@ -125,6 +139,47 @@ public class LlmVerifier {
                 unverified++;
                 errors.merge("llm_internal_error", 1, Integer::sum);
                 return with(finding, UNAVAILABLE_CONFIDENCE, false);
+            }
+        }
+
+        /**
+         * Тексты message и recommendation под конкретный код (FR-22) для замечаний, которые увидит пользователь:
+         * не подавленных, не INFO и с уверенностью не ниже порога. Ошибка LLM оставляет текст шаблона.
+         */
+        public List<SecurityFinding> explain(String path, String source, List<SecurityFinding> found) {
+            var result = new ArrayList<SecurityFinding>(found.size());
+            for (SecurityFinding finding : found) {
+                if (finding.suppressed() || finding.severity() == Severity.INFO
+                        || finding.confidence() < DEFAULT_THRESHOLD || explainAttempts >= maxExplanations) {
+                    result.add(finding);
+                    continue;
+                }
+                result.add(explainOne(path, source, finding));
+            }
+            return result;
+        }
+
+        private SecurityFinding explainOne(String path, String source, SecurityFinding finding) {
+            var template = catalog.find(finding.ruleId(), "explain");
+            if (template.isEmpty()) return finding;
+            explainAttempts++;
+            try {
+                var prompt = builder.build(template.get(), ruleInfo.computeIfAbsent(finding.ruleId(), this::loadRule),
+                        new PromptBuilder.Input(path, source, finding.lineStart(),
+                                Math.max(finding.lineStart(), finding.lineEnd()), finding.message()));
+                var answer = session.ask(prompt, LlmPurpose.explain).json();
+                explained++;
+                return new SecurityFinding(finding.ruleId(), finding.category(), finding.severity(), finding.confidence(),
+                        finding.verified(), finding.file(), finding.lineStart(), finding.lineEnd(), finding.snippet(),
+                        answer.path("message").asText().strip(), answer.path("recommendation").asText().strip(),
+                        finding.suggestedFix(), finding.suppressed());
+            } catch (LlmException exception) {
+                errors.merge(exception.code(), 1, Integer::sum);
+                return finding;
+            } catch (RuntimeException exception) {
+                log.warn("LLM explanation of {} failed: {}", finding.ruleId(), exception.getClass().getSimpleName());
+                errors.merge("llm_internal_error", 1, Integer::sum);
+                return finding;
             }
         }
 
@@ -241,6 +296,7 @@ public class LlmVerifier {
             summary.put("confirmed", confirmed);
             summary.put("rejected", rejected);
             summary.put("unverified", unverified);
+            summary.put("explained", explained);
             summary.put("requests", stats.requests());
             summary.put("cache_hits", stats.cacheHits());
             if (!errors.isEmpty()) summary.put("errors", Map.copyOf(errors));

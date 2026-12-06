@@ -455,6 +455,11 @@ const Api = {
     return this.orNull(this.requestJson(`${BACKEND_CONFIG.analysisPath(analysisId)}/findings?${query}`));
   },
 
+  // POST /findings/{id}/fix — проверенное исправление: {status, diff, message}
+  async fixFinding(findingId, consent) {
+    return this.sendJson('POST', `${BACKEND_CONFIG.findingPath(findingId)}/fix`, consent ? { consent: true } : {});
+  },
+
   async getFinding(findingId) {
     if (this.analysisDemo()) return ReportMock.getFinding(findingId);
     return this.orNull(this.requestJson(BACKEND_CONFIG.findingPath(findingId)));

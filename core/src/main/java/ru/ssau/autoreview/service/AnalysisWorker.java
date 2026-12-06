@@ -144,6 +144,8 @@ public class AnalysisWorker {
                 withRules.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
                 found = unique(withRules);
             }
+            // Тексты замечаний под конкретный код (FR-22); без ответа модели остаётся шаблон.
+            if (llmRun != null && !found.isEmpty()) found = llmRun.explain(file.path(), source.text(), found);
             var stored = sources.write(id, source.text());
             if (!store.saveFile(id, file.path(), file.platform(), stored, found)) return; // отменён
             analyzed++;

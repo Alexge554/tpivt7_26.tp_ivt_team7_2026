@@ -90,7 +90,10 @@ public class PromptBuilder {
         String extra = input.context() == null || input.context().isBlank() ? "" : masker.mask(input.context()).text().strip();
         int extraBudget = Math.max(0, budget - CodeContext.tokens(fragment.text()) - 50);
         if (CodeContext.tokens(extra) > extraBudget) extra = extra.substring(0, Math.min(extra.length(), extraBudget * 3));
-        String hash = sha256(fragment.text() + "\n" + String.join("\n", fragment.signatures()) + "\n" + extra);
+        // Объяснение и исправление относятся к конкретным строкам: два замечания в одном методе не делят ответ кэша.
+        String lines = "explain".equals(template.purpose()) || "fix".equals(template.purpose())
+                ? "\n@" + input.lineStart() + "-" + input.lineEnd() : "";
+        String hash = sha256(fragment.text() + "\n" + String.join("\n", fragment.signatures()) + "\n" + extra + lines);
         String nonce = hash.substring(0, 12);
         var user = new StringBuilder(head);
         if (!fragment.signatures().isEmpty() || !extra.isEmpty()) {
