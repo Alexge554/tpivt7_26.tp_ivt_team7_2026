@@ -56,6 +56,8 @@ class NewCheckPage extends BasePage {
     this.fileCountLabel = this.$('file-count-label');
     this.totalRulesBadge = this.$('total-rules-badge');
     this.categoriesList = this.$('categories-list');
+    // check_type по коду правила из каталога: в ответе check-settings его нет
+    this.ruleTypes = {};
     this.settingsLoading = this.$('settings-loading');
     this.settingsError = this.$('settings-error');
     this.settingsRetryBtn = this.$('settings-retry-btn');
@@ -906,11 +908,15 @@ class NewCheckPage extends BasePage {
     this.setSettingsAvailable(false);
 
     try {
-      const settings = await Api.getCheckSettings(projectId);
+      const [settings, ruleTypes] = await Promise.all([
+        Api.getCheckSettings(projectId),
+        Api.getRuleTypes()
+      ]);
       // Пока ждали ответ, пользователь сменил проект или вышел из аккаунта
       if (requestId !== this.settingsRequestId) return;
       if (!settings?.categories?.length) throw new Error('Список категорий пуст');
       this.projectSettings = settings;
+      this.ruleTypes = ruleTypes;
       this.renderCategories(settings.categories);
       this.renderRecommendation(settings.recommendation);
       this.setSettingsAvailable(true);
@@ -996,6 +1002,7 @@ class NewCheckPage extends BasePage {
     this.settingsRequestId++;
     this.currentProjectId = null;
     this.projectSettings = null;
+    this.ruleTypes = {};
     this.saving = false;
     this.categoriesList.innerHTML = '';
     this.settingsLoading.classList.add('hidden');
@@ -1030,11 +1037,12 @@ class NewCheckPage extends BasePage {
     );
   }
 
-  // settings из ответа GET/PUT — объект для будущего POST /analyses по контракту
+  // settings для POST /analyses: снимок текущего выбора в «Что проверять».
+  // Бэкенд ждёт в rules только отключённые статические правила; LLM-правила
+  // в этот объект не входят (core/docs/analyses.md).
   getLaunchSettings() {
     const disabled = this.getDisabledRuleCodes();
-    const base = this.projectSettings?.settings
-      ?? { rules: Object.fromEntries(disabled.map(code => [code, { enabled: false }])) };
+    const base = { rules: Object.fromEntries(disabled.map(code => [code, { enabled: false }])) };
     if (!this.llmSelected()) return base;
     return { ...base, llm: { enabled: true, consent: Boolean(this.llmConsentCheck?.checked) } };
   }
@@ -1073,14 +1081,19 @@ class NewCheckPage extends BasePage {
 
   ruleTemplate(rule) {
     const available = rule.available !== false;
+    const isLlm = this.ruleTypes?.[rule.code] === 'llm';
+    const typeBadge = isLlm
+      ? '<span class="badge badge-llm">LLM · После MVP</span>'
+      : '<span class="badge badge-code">Код</span>';
+    const hint = available ? '' : 'недоступно';
     return `
       <div class="rule-item ${available ? '' : 'rule-unavailable'}">
         <label>
           <input type="checkbox" ${rule.enabled && available ? 'checked' : ''} ${available ? '' : 'disabled'}>
           <span class="rule-code">${Dom.escapeHtml(rule.code)}</span>${Dom.escapeHtml(rule.title)}
-          ${available ? '' : '<span class="rule-unavailable-hint">недоступно</span>'}
+          ${hint ? `<span class="rule-unavailable-hint">${hint}</span>` : ''}
         </label>
-        <div class="flex-align-center gap-2"><span class="badge badge-code">Код</span> <a href="#" class="text-btn">Подробнее</a></div>
+        <div class="flex-align-center gap-2">${typeBadge} <a href="#" class="text-btn">Подробнее</a></div>
       </div>
     `;
   }
@@ -1135,12 +1148,14 @@ class NewCheckPage extends BasePage {
     return 'правил';
   }
 
-  // Коды отключённых правил — для плашки «Не проверялись» в отчёте
+  // Коды отключённых правил для settings.rules запроса POST /analyses.
+  // Только доступные статические правила: LLM-правила в settings не входят,
+  // а недоступные чекбоксы отключены и не считаются выбором пользователя.
   getDisabledRuleCodes() {
     const disabled = [];
-    this.root.querySelectorAll('.rule-item input[type="checkbox"]:not(:checked)').forEach(cb => {
+    this.root.querySelectorAll('.rules-list input[type="checkbox"]:enabled:not(:checked)').forEach(cb => {
       const code = cb.closest('.rule-item')?.querySelector('.rule-code')?.textContent.trim();
-      if (code) disabled.push(code);
+      if (code && this.ruleTypes?.[code] !== 'llm') disabled.push(code);
     });
     return disabled;
   }

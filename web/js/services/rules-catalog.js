@@ -1,7 +1,7 @@
-// Каталог правил безопасности SEC-001–SEC-010 — тексты из спецификации проверок 1.4
+// Каталог правил SEC-001–SEC-010 и REL-001–REL-007 — тексты из спецификации проверок 1.4
 // (тот же снимок, что загружает в БД миграция core/.../V3__seed_rule_catalogue.sql).
-// Формат повторяет ответ GET /api/v1/rules/{rule_id} (см. «3. API»); docs — поля rules.docs.
-// Пока метода нет в core, данные отдаёт Api.getRules() / Api.getRule().
+// Метаданные и доступность правил приходят из GET /api/v1/rules; описания (docs) и CWE — отсюда,
+// потому что GET /api/v1/rules/{rule_id} пока не реализован. Формат повторяет поля rules.docs.
 // В текстах `...` — встроенный код; в примерах отступы восстановлены по скобкам.
 const RulesCatalog = [
   {
@@ -564,6 +564,372 @@ const RulesCatalog = [
       "llm_role": "Только объяснение и патч.",
       "overlap": "",
       "recommendation": "Указать явный белый список origin. Не включать `credentials` без необходимости."
+    }
+  },
+  {
+    "id": "REL-001",
+    "title": "Пустой catch или потеря исключения",
+    "category": "Reliability",
+    "check_type": "static",
+    "platforms": [
+      "java",
+      "ts_backend",
+      "react",
+      "angular"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "cwe": [
+      "CWE-390"
+    ],
+    "severity_note": "Серьёзность по умолчанию MEDIUM; LOW, если перехвачен узкий тип исключения Java и в блоке есть комментарий без префикса `ignore:`.",
+    "docs": {
+      "what": [
+        "Исключение перехватывается, но не логируется, не преобразуется в осмысленный результат и не пробрасывается дальше. Ошибка фактически скрывается от вызывающего кода."
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "try {\norderService.save(order);\n} catch (Exception e) {\n}",
+          "good": "try {\norderService.save(order);\n} catch (Exception e) {\nlog.error(\"Order save failed: id={}\", order.getId(), e);\nthrow new IllegalStateException(\"Order save failed\", e);\n}",
+          "note": ""
+        },
+        {
+          "platform": "TypeScript (try / catch)",
+          "bad": "try {\nawait api.save(order);\n} catch (e) {\n}",
+          "good": "try {\nawait api.save(order);\n} catch (e) {\nlogger.error(\"Save failed\", e);\nthrow e;\n}",
+          "note": ""
+        },
+        {
+          "platform": "TypeScript (цепочка промиса)",
+          "bad": "api.save(order).catch(() => {});",
+          "good": "api.save(order).catch((e) => {\nlogger.error(\"Save failed\", e);\nnotifyUser(\"Не удалось сохранить заказ\");\n});",
+          "note": ""
+        }
+      ],
+      "why": [
+        "Пользователь видит «успех», хотя операция не выполнена, а причина сбоя нигде не записана. Диагностика превращается в поиск иголки в стоге сена. Компилятор пустой catch нарушением не считает."
+      ],
+      "conditions": [
+        "Блок `catch` пустой или содержит только комментарий.",
+        "Блок `catch`, в котором переменная исключения не используется и нет ни `throw`, ни логирования (`log.*`, `logger.*`, `LOG.*`, `console.error`, `console.warn`), ни ответа с ошибкой (`res.status(5xx)`, `sendStatus(5xx)`), ни вызова обработчика ошибки (`next(...)` или функции, в имени которой есть error, fail, reject, report, notify, alert, toast).",
+        "TypeScript: `.catch(() => {})`, `.catch(function () {})`, `.catch(noop)`."
+      ],
+      "key_formats": null,
+      "except": [
+        "В блоке есть комментарий, начинающийся с `ignore:` и содержащий причину.",
+        "`InterruptedException` с `Thread.currentThread().interrupt()`.",
+        "Перехвачен узкий тип исключения Java (не `Exception`, `Throwable`, `RuntimeException`, `Error`), и блок возвращает значение по умолчанию (`return 0;`)."
+      ],
+      "llm_role": "Только объяснение и патч. Решение принимает анализатор.",
+      "overlap": "Пустые блоки ловит ESLint (no-empty) и SpotBugs. Наша добавочная ценность: распознавание «неиспользованного исключения» и .catch(() => {}).",
+      "recommendation": "Логировать ошибку с контекстом и пробросить её либо преобразовать в осмысленный результат. Если игнорирование намеренное, оставить комментарий ignore: с причиной. Логировать ошибку и сообщить пользователю либо пробросить её дальше.",
+      "limitations": ""
+    }
+  },
+  {
+    "id": "REL-002",
+    "title": "Отсутствие валидации входных данных",
+    "category": "Reliability",
+    "check_type": "llm",
+    "platforms": [
+      "java",
+      "ts_backend"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "cwe": [
+      "CWE-20"
+    ],
+    "severity_note": "",
+    "docs": {
+      "what": [
+        "Проверка с помощью LLM. Появится после MVP: модель оценит, проверены ли все поля входных данных, которые используются в обработчике."
+      ],
+      "examples": [],
+      "why": [
+        "Компилятор не знает бизнес-ограничений: пустой заголовок или скидка 150% для него допустимые значения. Некорректный ввод доходит до базы или до критичной логики и приводит к ошибкам уже во время работы. Забытая @Valid в Spring делает аннотации DTO бесполезными."
+      ],
+      "conditions": [
+        "Анализатор выделяет обработчики с внешними данными: Java — параметры @RequestBody, @RequestParam, @PathVariable; TypeScript — req.body, req.query, req.params.",
+        "Собирается контекст: DTO-класс или тип со всеми аннотациями (@NotNull, @NotBlank, @Size, @Min, @Pattern), наличие @Valid и @Validated, вызовы валидатора (schema.parse и safeParse из zod, validate из Joi, middleware express-validator), ручные проверки в начале метода.",
+        "LLM оценивает, проверены ли по смыслу все поля, которые используются дальше: обязательность, длина, диапазон, формат, допустимые значения enum. Приведение as Type не считается проверкой.",
+        "В отчёте перечисляются конкретные непроверенные поля."
+      ],
+      "key_formats": null,
+      "except": [
+        "Параметры, ограничение которых гарантирует сама типизация (@PathVariable Long id, UUID).",
+        "Внутренние методы, недоступные из HTTP."
+      ],
+      "llm_role": "Основной исполнитель. Получает обработчик, DTO и найденные проверки. Возвращает список полей без нужных ограничений и уверенность. Цитаты полей проверяются по тексту файла.",
+      "overlap": "",
+      "recommendation": "Добавить декларативную валидацию (@Valid и Bean Validation в Java; zod или Joi в TypeScript) и ограничения по каждому полю DTO.",
+      "limitations": "Выполняется после MVP"
+    }
+  },
+  {
+    "id": "REL-003",
+    "title": "Неосвобождённые ресурсы",
+    "category": "Reliability",
+    "check_type": "static",
+    "platforms": [
+      "java",
+      "ts_backend"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 2,
+    "cwe": [
+      "CWE-772"
+    ],
+    "severity_note": "",
+    "docs": {
+      "what": [
+        "Создан ресурс, который необходимо закрыть (соединение с БД, поток, файл), но нет гарантированного освобождения на всех путях выполнения."
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "Connection conn = dataSource.getConnection();\nPreparedStatement ps = conn.prepareStatement(\"SELECT id FROM users\");\nResultSet rs = ps.executeQuery();",
+          "good": "try (Connection conn = dataSource.getConnection();\nPreparedStatement ps = conn.prepareStatement(\"SELECT id FROM users\");\nResultSet rs = ps.executeQuery()) {\n// работа с rs\n}",
+          "note": ""
+        },
+        {
+          "platform": "TypeScript (node-postgres)",
+          "bad": "const client = await pool.connect();\nconst res = await client.query(\"SELECT id FROM users\");\nreturn res.rows;",
+          "good": "const client = await pool.connect();\ntry {\nconst res = await client.query(\"SELECT id FROM users\");\nreturn res.rows;\n} finally {\nclient.release();\n}",
+          "note": ""
+        }
+      ],
+      "why": [
+        "На малой нагрузке код работает, но при многократных вызовах соединения и дескрипторы накапливаются, пул исчерпывается, и приложение начинает зависать. Причину найти трудно, потому что она проявляется только под нагрузкой."
+      ],
+      "conditions": [
+        "Java: локальная переменная типа `Connection`, `Statement`, `PreparedStatement`, `ResultSet`, потоков ввода-вывода (`InputStream`, `FileInputStream`, `BufferedReader` и т.д.), `Reader`, `Writer`, `Scanner`, `Socket`, `ZipFile`, `RandomAccessFile`, `FileChannel` создаётся через `new` или фабрику (`getConnection`, `prepareStatement`, `createStatement`, `executeQuery`, `openStream`, `newInputStream`, `getInputStream` и др.) вне заголовка `try (...)`.",
+        "Переменная, объявленная через `var`, тоже проверяется, если её значение создаётся фабрикой из списка или через `new` одного из типов выше.",
+        "После создания нет `close()` в `finally`.",
+        "TS-бэкенд: `pool.connect()` без `client.release()` в `finally`; `fs.promises.open()` без `close()` в `finally`."
+      ],
+      "key_formats": null,
+      "except": [
+        "Ресурс создан в заголовке `try (...)` (try-with-resources).",
+        "`close()` или `release()` вызывается в `finally`.",
+        "Передача владения: ресурс возвращается из метода, присваивается полю или другой переменной, передаётся целиком в другой вызов.",
+        "Ресурсом управляет контейнер: `JdbcTemplate`, `EntityManager`, `DataSource` не создаются вручную."
+      ],
+      "llm_role": "Разбирает неочевидные случаи передачи владения (ресурс передан в другой метод, закрывается в колбэке) и подтверждает или отклоняет найденное место.",
+      "overlap": "",
+      "recommendation": "Использовать try-with-resources. Освобождать ресурс в finally: client.release() или filehandle.close().",
+      "limitations": "Передача ресурса в другой метод считается сменой владельца"
+    }
+  },
+  {
+    "id": "REL-004",
+    "title": "Подписки и эффекты без очистки",
+    "category": "Reliability",
+    "check_type": "static",
+    "platforms": [
+      "react",
+      "angular"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "cwe": [
+      "CWE-401"
+    ],
+    "severity_note": "",
+    "docs": {
+      "what": [
+        "Компонент запускает таймер, слушатель или подписку на долгоживущий источник, но не отменяет её при уничтожении компонента."
+      ],
+      "examples": [
+        {
+          "platform": "React",
+          "bad": "useEffect(() => {\nconst id = setInterval(() => setTick(t => t + 1), 1000);\n}, []);",
+          "good": "useEffect(() => {\nconst id = setInterval(() => setTick(t => t + 1), 1000);\nreturn () => clearInterval(id);\n}, []);",
+          "note": ""
+        },
+        {
+          "platform": "Angular (16+)",
+          "bad": "ngOnInit() {\ninterval(1000).subscribe(n => this.counter = n);\n}",
+          "good": "private destroyRef = inject(DestroyRef);\n\nngOnInit() {\ninterval(1000)\n.pipe(takeUntilDestroyed(this.destroyRef))\n.subscribe(n => this.counter = n);\n}",
+          "note": ""
+        }
+      ],
+      "why": [
+        "После ухода со страницы таймер и подписка продолжают работать, обновляют уничтоженный компонент и удерживают его в памяти. При каждом входе на страницу создаётся ещё один экземпляр, и приложение постепенно замедляется. Компилятор такой код принимает."
+      ],
+      "conditions": [
+        "React: в колбэке `useEffect` или `useLayoutEffect` есть `setInterval`, `addEventListener`, `new WebSocket`, `new EventSource`, `.subscribe(`, `.observe(`, и колбэк не возвращает функцию очистки с парной операцией (`clearInterval`, `removeEventListener`, `close`, `unsubscribe`, `disconnect` или `unobserve`).",
+        "Angular: в классе с `@Component` или `@Directive` вызывается `.subscribe(` на долгоживущем потоке: `interval(...)`, `timer(...)`, `fromEvent(...)`, `new Subject/BehaviorSubject/ReplaySubject`, `store.select(...)`, `valueChanges`, `router.events`, либо на поле, которому в этом файле присвоен такой поток (`tick$ = interval(1000)`).",
+        "Angular: в цепочке нет `takeUntil`, `takeUntilDestroyed`, `take(...)`, `first(...)`, и подписка не отменяется в `ngOnDestroy`."
+      ],
+      "key_formats": null,
+      "except": [
+        "React: эффект возвращает функцию очистки с парной операцией.",
+        "React: эффект возвращает переменную (`return unsubscribe;`). Что в ней, анализатор не знает, поэтому замечания нет.",
+        "Angular: подписка сохранена в поле (`this.sub = ...subscribe(...)`) или добавлена в `Subscription` (`this.subs.add(...)`), и в `ngOnDestroy` вызывается `unsubscribe()` у этого поля.",
+        "Angular: HTTP-запросы (`this.http.get(...)`): они завершаются сами.",
+        "Angular: сервисы (классы без `@Component`/`@Directive`)."
+      ],
+      "llm_role": "Определяет, завершается ли источник сам (HTTP, of()) и есть ли отмена нестандартным способом. Отсекает ложные срабатывания на HttpClient.",
+      "overlap": "",
+      "recommendation": "Вернуть из эффекта функцию очистки с `<clearInterval | removeEventListener | close | unsubscribe | disconnect>`. Использовать takeUntilDestroyed(this.destroyRef), async-пайп или отписку в ngOnDestroy.",
+      "limitations": "Нестандартная отписка (базовый класс) не распознаётся"
+    }
+  },
+  {
+    "id": "REL-005",
+    "title": "Забытый await (floating promise)",
+    "category": "Reliability",
+    "check_type": "static",
+    "platforms": [
+      "ts_backend",
+      "react",
+      "angular"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 2,
+    "cwe": [],
+    "severity_note": "",
+    "docs": {
+      "what": [
+        "Асинхронная операция запущена, но её результат не ожидается и ошибки не обрабатываются."
+      ],
+      "examples": [
+        {
+          "platform": "TypeScript",
+          "bad": "async function saveOrder(order: Order) {\nrepository.save(order);\nreturn { status: \"saved\" };\n}",
+          "good": "async function saveOrder(order: Order) {\nawait repository.save(order);\nreturn { status: \"saved\" };\n}",
+          "note": ""
+        },
+        {
+          "platform": "TypeScript (forEach)",
+          "bad": "items.forEach(async (item) => {\nawait repository.save(item);\n});",
+          "good": "await Promise.all(items.map((item) => repository.save(item)));",
+          "note": ""
+        }
+      ],
+      "why": [
+        "Функция возвращает «saved», не дождавшись сохранения. Если сохранение упадёт, ошибка уйдёт в необработанное отклонение промиса, а начиная с Node.js 15 это завершает процесс. forEach не ждёт асинхронные колбэки вообще."
+      ],
+      "conditions": [
+        "Отдельным оператором (не в выражении) вызывается: функция или метод, объявленные `async` в этом же файле (в том числе `this.method()`); `fetch(...)`; `Promise.all`, `Promise.allSettled`, `Promise.race`, `Promise.any`.",
+        "Вызов не ожидается через `await`, не возвращается, не присваивается, не помечен `void`, и в цепочке после него нет обработки ошибки.",
+        "Цепочка только из `.then(onFulfilled)` и `.finally(...)` ошибку не обрабатывает: замечание остаётся.",
+        "Отдельный случай: `array.forEach(async ...)`."
+      ],
+      "key_formats": null,
+      "except": [
+        "`await`, `return`, присваивание (`const p = save()`), передача аргументом (`Promise.all([save()])`).",
+        "`void fireAndForget()`: явное намерение.",
+        "В цепочке есть `.catch(...)` или `.then(onFulfilled, onRejected)`.",
+        "Angular: `this.router.navigate(...)`, `navigateByUrl(...)`. Это методы из импортированного класса, анализатор их не проверяет.",
+        "Промисы из функций, импортированных из других файлов: без информации о типах они не распознаются."
+      ],
+      "llm_role": "Только объяснение и патч.",
+      "overlap": "Дублирует @typescript-eslint/no-floating-promises. Оставлено ради единого отчёта; реализуется по типам, а не по шаблону.",
+      "recommendation": "Использовать await Promise.all(items.map(...)) или цикл for...of с await. Добавить await, вернуть промис или явно обработать ошибку через .catch; для явного «запустить и забыть",
+      "limitations": "Промисы из импортированных функций не находятся"
+    }
+  },
+  {
+    "id": "REL-006",
+    "title": "Небезопасное разыменование значения, которого может не быть",
+    "category": "Reliability",
+    "check_type": "static",
+    "platforms": [
+      "java",
+      "ts_backend",
+      "react",
+      "angular"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 2,
+    "cwe": [
+      "CWE-476 (близкое по смыслу)"
+    ],
+    "severity_note": "",
+    "docs": {
+      "what": [
+        "Значение, которого может не быть, используется без проверки: Optional.get() в Java или оператор ! (non-null assertion) на данных извне в TypeScript."
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "User user = userRepository.findById(id).get();",
+          "good": "User user = userRepository.findById(id)\n.orElseThrow(() -> new NotFoundException(\"User \" + id));",
+          "note": ""
+        },
+        {
+          "platform": "TypeScript",
+          "bad": "const session = sessions.get(req.cookies.sid)!;\nconst userId = session.userId;",
+          "good": "const session = sessions.get(req.cookies.sid);\nif (!session) return res.sendStatus(401);\nconst userId = session.userId;",
+          "note": "sessions имеет тип Map<string, Session>, поэтому sessions.get(...) возвращает Session | undefined. Оператор ! заставляет компилятор «поверить», что сессия есть, хотя клиент может прислать любой идентификатор."
+        }
+      ],
+      "why": [
+        "Optional.get() без проверки бросает NoSuchElementException там, где нужно вернуть осмысленную ошибку. Оператор ! отключает проверку компилятора TypeScript и превращает возможный undefined в падение во время работы."
+      ],
+      "conditions": [
+        "Java: `.get()`, `.getAsInt()`, `.getAsLong()`, `.getAsDouble()` сразу после вызова `find...(...)`, `max`, `min`, `average`, `reduce`, `Optional.ofNullable(...)`.",
+        "Java: `.get()` у переменной, объявленной в файле как `Optional`, `OptionalInt`, `OptionalLong`, `OptionalDouble`, если выше в методе нет `isPresent()` или `isEmpty()` у этой переменной.",
+        "TypeScript: оператор `!` сразу после `map.get(key)`, `find(...)`, `findLast(...)`, `querySelector(...)`, `getElementById(...)`, `getItem(...)`, `closest(...)`."
+      ],
+      "key_formats": null,
+      "except": [
+        "Java: `get()` после проверки `isPresent()` / `isEmpty()`; `get()` у `AtomicReference`, `ThreadLocal`, `Supplier`, `Map` и других не-Optional.",
+        "TypeScript: точка входа React `createRoot(document.getElementById(\"root\")!)`.",
+        "TypeScript: объявление `@ViewChild(...) el!: ElementRef` (это не оператор `!`); сравнения `!=`, `!==`.",
+        "TypeScript: значения типа `any` без вызова из списка (например, `req.body.x!`): это зона REL-002."
+      ],
+      "llm_role": "Только объяснение и патч.",
+      "overlap": "Пересекается с Sonar (Optional) и @typescript-eslint/no-non-null-assertion.",
+      "recommendation": "Использовать orElseThrow с осмысленным исключением, orElse или ifPresent. Проверить значение явно и вернуть осмысленную ошибку (например, ответ 4xx) вместо !.",
+      "limitations": "TypeScript проверяется по списку вызовов, а не по типу"
+    }
+  },
+  {
+    "id": "REL-007",
+    "title": "Сравнение строк через == (Java)",
+    "category": "Reliability",
+    "check_type": "static",
+    "platforms": [
+      "java"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "cwe": [
+      "CWE-597"
+    ],
+    "severity_note": "",
+    "docs": {
+      "what": [
+        "Строки сравниваются оператором == или !=, который сравнивает ссылки, а не содержимое."
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "if (role == \"ADMIN\") {\ngrantAccess();\n}",
+          "good": "if (\"ADMIN\".equals(role)) {\ngrantAccess();\n}",
+          "note": ""
+        }
+      ],
+      "why": [
+        "Строки из ввода или базы данных — разные объекты, и == даст false, даже если текст совпадает. Со строковыми литералами == иногда работает благодаря интернированию, поэтому ошибка плавающая: тесты проходят, а в проде доступ не выдаётся или, наоборот, выдаётся неверно."
+      ],
+      "conditions": [
+        "Оператор `==` или `!=`, где хотя бы один операнд: строковый литерал в двойных кавычках; переменная, параметр или поле, объявленные в этом файле с типом `String`; вызов метода этого файла с возвращаемым типом `String` (`role() == ADMIN`, `x == this.role()`)."
+      ],
+      "key_formats": null,
+      "except": [
+        "Сравнение с `null`.",
+        "`char`-литералы (`c == 'a'`), числа, значения enum.",
+        "Строки из полей и методов других классов, если второй операнд не строковый литерал: их тип в файле не виден."
+      ],
+      "llm_role": "Только объяснение и патч.",
+      "overlap": "Ловит SpotBugs (ES_COMPARING_STRINGS_WITH_EQ) и Sonar. Оставлено ради единого отчёта и как простое правило для первого этапа.",
+      "recommendation": "Использовать .equals(): \"ADMIN\".equals(role) или Objects.equals(a, b).",
+      "limitations": "Типы из других файлов не видны"
     }
   }
 ];
