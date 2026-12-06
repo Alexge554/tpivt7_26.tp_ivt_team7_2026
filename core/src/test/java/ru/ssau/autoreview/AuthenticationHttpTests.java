@@ -96,6 +96,7 @@ class AuthenticationHttpTests {
     @MockitoBean private ru.ssau.autoreview.service.AnalysisLaunchService analysisLaunches;
     @MockitoBean private ru.ssau.autoreview.service.AnalysisStore analysisStore;
     @MockitoBean private ru.ssau.autoreview.llm.LlmCacheService llmCache;
+    @MockitoBean private ru.ssau.autoreview.llm.fix.FixService fixService;
     @MockitoBean private ru.ssau.autoreview.service.AnalysisWorker analysisWorker;
 
     private User user;
@@ -793,6 +794,32 @@ class AuthenticationHttpTests {
         mvc.perform(post("/api/v1/analyses").cookie(sessionCookie(), csrf.cookie()).header(csrf.headerName(), csrf.token())
                         .contentType("application/json").content("{\"project_id\":"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void findingFixRequiresCsrfAndReturnsPatch() throws Exception {
+        UUID finding = UUID.fromString("c1d2e3f4-0000-4000-8000-000000000012");
+        activeSession();
+        mvc.perform(post("/api/v1/findings/" + finding + "/fix").cookie(sessionCookie()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(fixService);
+
+        CsrfRequest csrf = csrf();
+        when(fixService.fix(finding, USER_ID, false)).thenReturn(new ru.ssau.autoreview.llm.fix.FixService.Result(
+                ru.ssau.autoreview.entity.enums.FixStatus.verified, "--- a/A.java\n+++ b/A.java\n", "Готово."));
+        mvc.perform(post("/api/v1/findings/" + finding + "/fix").cookie(sessionCookie(), csrf.cookie())
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.status").value("verified"))
+                .andExpect(jsonPath("$.diff").value("--- a/A.java\n+++ b/A.java\n"));
+
+        when(fixService.fix(finding, USER_ID, true)).thenThrow(new ru.ssau.autoreview.llm.fix.FixException(409,
+                "source_unavailable", "Код файла больше не хранится."));
+        mvc.perform(post("/api/v1/findings/" + finding + "/fix").cookie(sessionCookie(), csrf.cookie())
+                        .header(csrf.headerName(), csrf.token()).contentType("application/json").content("{\"consent\":true}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("source_unavailable"));
     }
 
     @Test

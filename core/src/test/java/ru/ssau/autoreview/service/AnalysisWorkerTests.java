@@ -167,6 +167,26 @@ class AnalysisWorkerTests {
     }
 
     @Test @SuppressWarnings("unchecked")
+    void confirmedFindingGetsExplanationFromLlm() {
+        var llmWorker = worker(new ru.ssau.autoreview.llm.StubLlmProvider("stub-model", request ->
+                request.user().contains("Опиши её для этого кода")
+                        ? "{\"message\":\"c.text из пропсов выводится как HTML.\",\"recommendation\":\"Очистите c.text "
+                                + "через DOMPurify.sanitize.\",\"quote\":\"" + QUOTE + "\"}"
+                        : "{\"verdict\":\"problem\",\"confidence\":0.9,\"quote\":\"" + QUOTE + "\",\"reason\":\"Данные из API.\"}"));
+        llmWorker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, reactPr(), llmLaunch()));
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Comment.tsx"), eq(Platform.react), any(), findings.capture());
+        SecurityFinding finding = (SecurityFinding) findings.getValue().getFirst();
+        assertEquals(0.9, finding.confidence(), 1e-9);
+        assertEquals("c.text из пропсов выводится как HTML.", finding.message());
+        assertEquals("Очистите c.text через DOMPurify.sanitize.", finding.recommendation());
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        assertEquals(1, ((Map<String, Object>) summary.getValue().get("llm")).get("explained"));
+    }
+
+    @Test @SuppressWarnings("unchecked")
     void unavailableLlmMarksFindingUnverified() {
         var llmWorker = worker(new ru.ssau.autoreview.llm.StubLlmProvider("stub-model", request -> {
             throw new ru.ssau.autoreview.llm.LlmException(ru.ssau.autoreview.llm.LlmException.UNAVAILABLE, "down", false);

@@ -161,15 +161,56 @@ class LlmVerifierTests {
     }
 
     /** Верификатор без БД: описание правила из пустого репозитория не нужно. */
+    static String explainAnswer(LlmRequest request) {
+        if (!request.user().contains("Опиши её для этого кода")) return answer("problem", 0.9);
+        return "{\"message\":\"Поле c.text из пропсов выводится как HTML: скрипт в комментарии выполнится.\","
+                + "\"recommendation\":\"Очистите c.text через DOMPurify.sanitize перед выводом.\",\"quote\":\"" + QUOTE + "\"}";
+    }
+
+    @Test void explanationReplacesTemplateTexts() {
+        var run = new Verifier(LlmVerifierTests::explainAnswer, 10).run;
+        var shown = finding("SEC-004", 2, Severity.HIGH, false);
+        var low = new SecurityFinding("SEC-004", "Security", Severity.HIGH, 0.3, true, "Comment.tsx", 2, 2, QUOTE,
+                "Шаблон", "Шаблон", null, false);
+        var result = run.explain("Comment.tsx", SOURCE, List.of(shown, low, finding("SEC-004", 2, Severity.INFO, false)));
+        assertTrue(result.get(0).message().contains("c.text"), result.get(0).message());
+        assertTrue(result.get(0).recommendation().contains("DOMPurify.sanitize"));
+        assertEquals(shown.confidence(), result.get(0).confidence());
+        assertEquals("Шаблон", result.get(1).message(), "ниже порога не объясняется");
+        assertEquals("HTML выводится без экранирования.", result.get(2).message(), "INFO не объясняется");
+        assertEquals(1, run.summary().get("explained"));
+
+        // Другая строка того же метода — отдельный запрос, а не ответ из кэша
+        var second = run.explain("Comment.tsx", SOURCE, List.of(finding("SEC-004", 1, Severity.HIGH, false)));
+        assertTrue(second.getFirst().message().contains("c.text"));
+        assertEquals(0, run.summary().get("cache_hits"));
+    }
+
+    @Test void failedExplanationKeepsTemplateAndRespectsLimit() {
+        var run = new Verifier(request -> "{\"message\":\"нет цитаты\"}", 10).run;
+        var input = finding("SEC-004", 2, Severity.HIGH, false);
+        var result = run.explain("Comment.tsx", SOURCE, List.of(input));
+        assertEquals(input, result.getFirst());
+        assertEquals(Map.of(LlmException.INVALID_RESPONSE, 1), run.summary().get("errors"));
+
+        var limited = new Verifier(LlmVerifierTests::explainAnswer, 10, 0).run;
+        assertEquals(List.of(input), limited.explain("Comment.tsx", SOURCE, List.of(input)));
+        assertEquals(0, limited.summary().get("requests"));
+    }
+
     final class Verifier {
         final LlmVerifier.Run run;
         Verifier(Function<LlmRequest, String> answer, int budget) {
+            this(answer, budget, 50);
+        }
+
+        Verifier(Function<LlmRequest, String> answer, int budget, int maxExplanations) {
             var provider = new StubLlmProvider("stub-model", answer);
             var service = new LlmService(provider, new LlmGateway(provider, 2), new LlmSessionTests.MemoryCache(), catalog, budget);
             var rules = (ru.ssau.autoreview.repository.RuleRepository) java.lang.reflect.Proxy.newProxyInstance(
                     getClass().getClassLoader(), new Class<?>[] {ru.ssau.autoreview.repository.RuleRepository.class},
                     (proxy, method, args) -> method.getName().equals("findById") ? java.util.Optional.empty() : null);
-            run = new LlmVerifier(service, catalog, new PromptBuilder(catalog, MAPPER), rules).start();
+            run = new LlmVerifier(service, catalog, new PromptBuilder(catalog, MAPPER), rules, maxExplanations).start();
         }
     }
 }

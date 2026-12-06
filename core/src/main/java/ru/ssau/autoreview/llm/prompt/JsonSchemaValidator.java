@@ -40,6 +40,7 @@ public final class JsonSchemaValidator {
             if (schema.has("maxLength") && length > schema.get("maxLength").asInt()) errors.add(path + ": слишком длинная строка");
         }
         if (value.isArray()) {
+            if (schema.has("minItems") && value.size() < schema.get("minItems").asInt()) errors.add(path + ": слишком мало элементов");
             if (schema.has("maxItems") && value.size() > schema.get("maxItems").asInt()) errors.add(path + ": слишком много элементов");
             if (schema.has("items")) {
                 for (int i = 0; i < value.size(); i++) check(value.get(i), schema.get("items"), path + "[" + i + "]", errors);

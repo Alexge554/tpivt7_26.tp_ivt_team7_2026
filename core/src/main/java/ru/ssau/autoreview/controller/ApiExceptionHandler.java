@@ -27,6 +27,12 @@ public class ApiExceptionHandler {
                 exception.code(), exception.getMessage(), exception.details()));
     }
 
+    @ExceptionHandler(ru.ssau.autoreview.llm.fix.FixException.class)
+    ResponseEntity<?> fix(ru.ssau.autoreview.llm.fix.FixException exception) {
+        return ResponseEntity.status(exception.status()).body(ApiErrors.body(
+                exception.code(), exception.getMessage(), Map.of()));
+    }
+
     @ExceptionHandler(ru.ssau.autoreview.service.ProjectNameTakenException.class)
     ResponseEntity<?> projectNameTaken(ru.ssau.autoreview.service.ProjectNameTakenException exception) {
         return error(HttpStatus.CONFLICT, "conflict", exception.getMessage(),

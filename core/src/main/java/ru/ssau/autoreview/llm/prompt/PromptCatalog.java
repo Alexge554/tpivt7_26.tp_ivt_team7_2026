@@ -15,13 +15,16 @@ import org.springframework.stereotype.Component;
 
 /**
  * Промпты из ресурсов {@code prompts/}. Для правила и назначения берётся наибольшая версия файла. Общие
- * системные инструкции — {@code prompts/_common/system.v<N>.md}.
+ * системные инструкции — {@code prompts/_common/system.v<N>.md}. Объяснение и исправление ({@code explain},
+ * {@code fix}) подходят для любого правила: если у правила нет своего промпта, берётся
+ * {@code prompts/_common/<purpose>.v<N>.md}.
  */
 @Component
 public class PromptCatalog {
     static final int MAX_VERSION = 50;
     private static final Pattern RULE = Pattern.compile("[A-Z]{3,4}-\\d{3}");
     private static final Pattern PURPOSE = Pattern.compile("verify|llm_rule|explain|fix");
+    private static final Pattern COMMON = Pattern.compile("explain|fix");
 
     private final ObjectMapper mapper;
     private final String root;
@@ -66,6 +69,7 @@ public class PromptCatalog {
 
     private Optional<PromptTemplate> load(String ruleId, String purpose) {
         var task = latest(root + "/" + ruleId + "/" + purpose);
+        if (task.isEmpty() && COMMON.matcher(purpose).matches()) task = latest(root + "/_common/" + purpose);
         if (task.isEmpty()) return Optional.empty();
         // Схема правила (prompts/<RULE>/<purpose>.schema.v<N>.json) или общая для назначения (prompts/_schemas).
         var schemaText = latest(root + "/" + ruleId + "/" + purpose + ".schema", ".json")
