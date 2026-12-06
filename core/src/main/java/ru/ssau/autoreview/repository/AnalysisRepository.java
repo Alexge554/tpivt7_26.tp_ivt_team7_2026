@@ -43,4 +43,17 @@ public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
     Optional<AnalysisStatus> findStatusById(@Param("id") UUID id);
 
     List<Analysis> findAllByStatusIn(Collection<AnalysisStatus> statuses);
+
+    /** Завершённые анализы, чей исходный код хранится дольше срока: время окончания (или создания) до cutoff. */
+    @Query("""
+            select a.id from Analysis a
+            where a.codeDeletedAt is null and a.status in :finished
+              and coalesce(a.finishedAt, a.createdAt) < :cutoff
+            order by a.createdAt""")
+    List<UUID> findCodeExpired(@Param("finished") Collection<AnalysisStatus> finished, @Param("cutoff") Instant cutoff,
+            Pageable page);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update Analysis a set a.codeDeletedAt = :at where a.id = :id and a.codeDeletedAt is null")
+    int markCodeDeleted(@Param("id") UUID id, @Param("at") Instant at);
 }

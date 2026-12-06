@@ -218,4 +218,16 @@ public class AnalysisStore {
             throw new IllegalStateException(exception);
         }
     }
+
+    /** Анализы, у которых пора удалить сохранённый исходный код (не больше {@code limit} за раз). */
+    @Transactional(readOnly = true)
+    public List<UUID> codeExpired(Instant cutoff, int limit) {
+        return analyses.findCodeExpired(EnumSet.of(AnalysisStatus.completed, AnalysisStatus.failed, AnalysisStatus.cancelled),
+                cutoff, org.springframework.data.domain.PageRequest.of(0, limit));
+    }
+
+    @Transactional
+    public void markCodeDeleted(UUID id, Instant at) {
+        analyses.markCodeDeleted(id, at);
+    }
 }
