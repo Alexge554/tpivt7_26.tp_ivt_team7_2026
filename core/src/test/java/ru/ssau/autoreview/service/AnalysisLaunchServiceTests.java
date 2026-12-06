@@ -83,7 +83,7 @@ class AnalysisLaunchServiceTests {
                 "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":0}",
                 "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":\"7\"}",
                 "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":1.5}",
-                "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":7,\"settings\":{\"llm\":{}}}")) {
+                "{\"project_id\":\"" + PROJECT + "\",\"pull_request_number\":7,\"settings\":{\"llm\":{\"enabled\":\"yes\"}}}")) {
             var error = assertThrows(AnalysisLaunchException.class, () -> service.start(USER, mapper.readTree(body)), body);
             assertEquals(422, error.status(), body);
         }
