@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "required": ["findings", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["evidence", "confidence"],
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {"type": "string", "minLength": 1, "maxLength": 300},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+        }
+      }
+    },
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}
