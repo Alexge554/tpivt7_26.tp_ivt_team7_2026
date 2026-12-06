@@ -186,7 +186,10 @@ UTF-8 исходник в общем каталоге `ANALYSIS_SOURCE_DIRECTORY
 относительный `analysis_files.storage_key`, размер в байтах и SHA-256
 именно этой версии. API сверяет размер и SHA-256. После семи суток с
 `finished_at` (для старых записей без него — с `created_at`), при удалении
-или отсутствии проверенной копии `code` равен null, `snippet` сохраняется.
+или отсутствии проверенной копии `code` равен null, `snippet` сохраняется. Раз в час `AnalysisSourceCleanup` удаляет каталог
+`<analysis_id>/` анализов, завершённых больше семи суток назад, и заполняет
+`analyses.code_deleted_at`; замечания и отчёт остаются. Расписание задаёт
+`autoreview.analysis.source-cleanup-cron`.
 
 Выгрузка возвращает `Content-Disposition: attachment` с именем
 `report-<проект>-pr<номер>-<дата>.json`. Дата соответствует созданию анализа

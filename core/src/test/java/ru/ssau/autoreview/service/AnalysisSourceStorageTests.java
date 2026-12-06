@@ -11,7 +11,9 @@ import org.springframework.beans.BeanUtils;
 import ru.ssau.autoreview.entity.AnalysisFile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AnalysisSourceStorageTests {
     @TempDir Path temporaryDirectory;
@@ -40,5 +42,24 @@ class AnalysisSourceStorageTests {
         assertNull(storage.read(file));
         file.setStorageKey(outside.toString());
         assertNull(storage.read(file));
+    }
+
+    @Test
+    void deletesOnlyTheAnalysisDirectory() throws Exception {
+        var root = Files.createDirectory(temporaryDirectory.resolve("snapshots"));
+        var storage = new AnalysisSourceStorage(root.toString());
+        var first = java.util.UUID.fromString("c1d2e3f4-0000-4000-8000-000000000001");
+        var second = java.util.UUID.fromString("c1d2e3f4-0000-4000-8000-000000000002");
+        var stored = storage.write(first, "class A {}\n");
+        storage.write(second, "class B {}\n");
+
+        storage.delete(first);
+
+        assertFalse(Files.exists(root.resolve(first.toString())));
+        assertTrue(Files.exists(root.resolve(stored.storageKey().replace(first.toString(), second.toString())).getParent()));
+        storage.delete(first);
+        new AnalysisSourceStorage("").delete(first);
+        assertFalse(new AnalysisSourceStorage("").enabled());
+        assertTrue(storage.enabled());
     }
 }

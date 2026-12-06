@@ -60,6 +60,27 @@ public class AnalysisSourceStorage {
         return new Stored(key, sha, bytes.length);
     }
 
+    /** Каталог исходников задан ({@code ANALYSIS_SOURCE_DIRECTORY}). */
+    public boolean enabled() {
+        return root != null;
+    }
+
+    /**
+     * Удаляет исходники анализа (каталог {@code <analysis_id>/}). Ссылки внутри каталога не разыменовываются:
+     * удаляется сама ссылка, а не файл, на который она указывает.
+     */
+    public void delete(UUID analysisId) {
+        if (root == null) return;
+        Path directory = root.resolve(analysisId.toString()).normalize();
+        if (!directory.startsWith(root) || directory.equals(root)) throw new IllegalStateException("Некорректный каталог анализа");
+        if (!Files.exists(directory, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+        try (var paths = Files.walk(directory)) {
+            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Could not delete the analyzed source snapshots", exception);
+        }
+    }
+
     private static String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
