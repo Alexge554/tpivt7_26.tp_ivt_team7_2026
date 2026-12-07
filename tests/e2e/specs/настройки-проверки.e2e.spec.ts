@@ -31,7 +31,7 @@ test.describe('E2E: настройки новой проверки', () => {
     expect((await panel.locator('.rule-code').allTextContents()).sort())
       .toEqual(catalog.items.map(rule => rule.id).sort());
     await expect(newCheck.totalRulesBadge).toHaveText(
-      `Категорий: ${enabledCategories} из ${categories.length} · правил: ${enabled.length} из ${staticRules.length}`
+      `Категорий: ${enabledCategories} из ${categories.length} · правил: ${enabled.length} из ${catalog.items.length}`
     );
 
     await newCheck.openGroup('Security');
@@ -55,15 +55,17 @@ test.describe('E2E: настройки новой проверки', () => {
     const rules = group.locator('.rules-list input:enabled');
     const count = group.locator('.accordion-subtext');
     const totalRules = await rules.count();
+    // В подписи категории учитываются все правила, включая LLM-правило SEC-003
+    const allCategoryRules = await group.locator('.rules-list input').count();
     expect(totalRules).toBeGreaterThan(1);
 
     // Клик по частично отмеченной категории также включает все её правила.
     if (!(await category.isChecked())) await category.click();
     await expect(category).toBeChecked();
-    await expect(count).toHaveText(`Включено ${totalRules} из ${totalRules}`);
+    await expect(count).toHaveText(`Включено ${totalRules} из ${allCategoryRules}`);
     const fullCategories = await panel.locator('.accordion-item:not(.category-off)').count();
     const fullRules = await panel.locator('.rules-list input:checked').count();
-    const allRules = await panel.locator('.rules-list input:enabled').count();
+    const allRules = await panel.locator('.rules-list input').count();
     const allCategories = categories.length;
     const fullSelection = `Категорий: ${fullCategories} из ${allCategories} · правил: ${fullRules} из ${allRules}`;
     await expect(newCheck.totalRulesBadge).toHaveText(fullSelection);
@@ -71,7 +73,7 @@ test.describe('E2E: настройки новой проверки', () => {
     const rule = rules.first();
     await rule.uncheck();
     await expect(category).toHaveJSProperty('indeterminate', true);
-    await expect(count).toHaveText(`Включено ${totalRules - 1} из ${totalRules}`);
+    await expect(count).toHaveText(`Включено ${totalRules - 1} из ${allCategoryRules}`);
     await expect(newCheck.totalRulesBadge)
       .toHaveText(`Категорий: ${fullCategories} из ${allCategories} · правил: ${fullRules - 1} из ${allRules}`);
 
@@ -86,7 +88,7 @@ test.describe('E2E: настройки новой проверки', () => {
     await expect(group).toHaveClass(/\bcategory-off\b/);
     await expect(title).not.toHaveCSS('color', activeColor);
     await expect(group.locator('.rules-list input:checked')).toHaveCount(0);
-    await expect(count).toHaveText(`Включено 0 из ${totalRules}`);
+    await expect(count).toHaveText(`Включено 0 из ${allCategoryRules}`);
     await expect(newCheck.totalRulesBadge).toHaveText(
       `Категорий: ${fullCategories - 1} из ${allCategories} · правил: ${fullRules - totalRules} из ${allRules}`
     );
