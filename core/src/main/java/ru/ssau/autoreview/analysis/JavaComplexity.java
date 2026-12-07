@@ -177,7 +177,7 @@ final class JavaComplexity {
             if (is(action, "block")) {
                 action = onlyChild(action);
             }
-            if (!isLookupAction(action, pendingCase, is(group, "switch_rule"))) {
+            if (!isLookupAction(action, pendingCase, is(group, "switch_rule"), body)) {
                 return false;
             }
             hasCase |= pendingCase;
@@ -192,19 +192,19 @@ final class JavaComplexity {
         return children(label).stream().anyMatch(child -> is(child, "guard"));
     }
 
-    private boolean isLookupAction(TSNode action, boolean caseAction, boolean arrowRule) {
+    private boolean isLookupAction(TSNode action, boolean caseAction, boolean arrowRule, TSNode body) {
         if (is(action, "throw_statement")) {
             return !caseAction;
         }
         if (is(action, "return_statement") || is(action, "yield_statement")
             || (arrowRule && is(action, "expression_statement"))) {
             TSNode value = unwrapParentheses(onlyChild(action));
-            return present(value) && (!caseAction || isConstant(value));
+            return present(value) && (!caseAction || isConstant(value, body));
         }
         return false;
     }
 
-    private boolean isConstant(TSNode node) {
+    private boolean isConstant(TSNode node, TSNode body) {
         String type = node.getType();
         if (NUMBER_LITERALS.contains(type)) {
             return true;
@@ -213,11 +213,75 @@ final class JavaComplexity {
             case "string_literal" -> children(node).stream().noneMatch(child -> is(child, "string_interpolation"));
             case "character_literal", "true", "false", "null_literal" -> true;
             case "unary_expression" -> isSignedNumber(node);
-            case "identifier" -> isConstantName(node);
-            case "field_access" -> isConstantName(node.getChildByFieldName("field"))
-                && isQualifiedName(node.getChildByFieldName("object"));
+            case "identifier" -> isConstantReference(node, body, null);
+            case "field_access" -> isConstantReference(node.getChildByFieldName("field"), body,
+                node.getChildByFieldName("object"));
             default -> false;
         };
+    }
+
+    private boolean isConstantReference(TSNode identifier, TSNode body, TSNode qualifier) {
+        if (!is(identifier, "identifier")) return false;
+        String name = source.text(identifier);
+        if (qualifier == null && isParameter(body.getParent(), name)) return false;
+
+        for (TSNode scope = body.getParent(); present(scope); scope = scope.getParent()) {
+            if (!is(scope, "class_body") && !is(scope, "interface_body") && !is(scope, "enum_body")) continue;
+            TSNode owner = scope.getParent().getChildByFieldName("name");
+            if (qualifier != null && !is(qualifier, "this")
+                    && !(present(owner) && source.text(owner).equals(source.text(qualifier)))) continue;
+            Boolean local = fieldConstant(scope, name);
+            if (local != null) return local;
+            if (is(qualifier, "this")) return false;
+        }
+        return isConstantName(identifier) && (qualifier == null || isQualifiedName(qualifier));
+    }
+
+    private boolean isParameter(TSNode declaration, String name) {
+        TSNode parameters = declaration.getChildByFieldName("parameters");
+        if (!present(parameters)) return false;
+        if (is(parameters, "identifier")) return source.text(parameters).equals(name);
+        return children(parameters).stream().anyMatch(parameter -> {
+            TSNode parameterName = parameter.getChildByFieldName("name");
+            if (!present(parameterName) && is(parameter, "spread_parameter")) {
+                parameterName = children(parameter).stream().filter(child -> is(child, "variable_declarator"))
+                    .findFirst().map(child -> child.getChildByFieldName("name")).orElse(null);
+            }
+            TSNode identifier = is(parameter, "identifier") ? parameter : parameterName;
+            return present(identifier) && source.text(identifier).equals(name);
+        });
+    }
+
+    private Boolean fieldConstant(TSNode scope, String name) {
+        for (TSNode member : children(scope)) {
+            if (is(member, "enum_body_declarations")) {
+                Boolean local = fieldConstant(member, name);
+                if (local != null) return local;
+            }
+            if (is(member, "enum_constant") && hasName(member, name)) {
+                return true;
+            }
+            if (!is(member, "field_declaration") && !is(member, "constant_declaration")) continue;
+            for (TSNode declarator : children(member)) {
+                if (!is(declarator, "variable_declarator") || !hasName(declarator, name)) continue;
+                return is(member, "constant_declaration") || children(member).stream()
+                    .filter(child -> is(child, "modifiers"))
+                    .anyMatch(modifiers -> hasModifier(modifiers, "static") && hasModifier(modifiers, "final"));
+            }
+        }
+        return null;
+    }
+
+    private boolean hasName(TSNode declaration, String name) {
+        TSNode identifier = declaration.getChildByFieldName("name");
+        return present(identifier) && source.text(identifier).equals(name);
+    }
+
+    private static boolean hasModifier(TSNode modifiers, String expected) {
+        for (int index = 0; index < modifiers.getChildCount(); index++) {
+            if (is(modifiers.getChild(index), expected)) return true;
+        }
+        return false;
     }
 
     private static boolean isSignedNumber(TSNode node) {

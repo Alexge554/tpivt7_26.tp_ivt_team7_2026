@@ -116,4 +116,25 @@ class JavaComplexityTests {
         assertThat(units).extracting(ComplexityUnit::lookupSwitch).containsExactly(true, true, false, false);
         assertThat(units).extracting(unit -> unit.branches().get("case")).containsExactly(2, 2, 1, 1);
     }
+
+    @Test
+    void resolvesKnownBindingsBeforeGuessingConstantNames() {
+        ComplexitySource source = new ComplexitySource("""
+            class Lookup {
+                static final String label = "yes";
+                static String MUTABLE = "no";
+                String fromField(int key) {
+                    return switch (key) { case 1 -> label; case 2 -> Lookup.label; default -> ""; };
+                }
+                String fromParameter(int key, String VALUE) {
+                    return switch (key) { case 1 -> VALUE; default -> ""; };
+                }
+                String fromMutableField(int key) {
+                    return switch (key) { case 1 -> MUTABLE; default -> ""; };
+                }
+            }
+            """);
+        assertThat(JavaComplexity.analyze(source)).extracting(ComplexityUnit::lookupSwitch)
+            .containsExactly(true, false, false);
+    }
 }
