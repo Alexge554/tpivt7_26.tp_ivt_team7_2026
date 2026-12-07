@@ -326,7 +326,8 @@ public final class ReliabilityAnalyzer {
             else if (at(k, "subscribe") && at(k - 1, ".") && at(k + 1, "(")) { pair = "unsubscribe"; what = "Подписка"; }
             else if (at(k, "observe") && at(k - 1, ".") && at(k + 1, "(")) { pair = "disconnect"; what = "Наблюдатель"; }
             if (pair == null) continue;
-            if (cleanup != null && containsPair(cleanup, pair)) continue;
+            String handle = pair.equals("clearInterval") ? intervalHandle(k) : null;
+            if (cleanup != null && containsPair(cleanup, pair, handle)) continue;
             emit("REL-004", Severity.MEDIUM, k, k, what + " в эффекте не отменяется при размонтировании компонента.",
                     "Вернуть из эффекта функцию очистки с " + pair + ".");
         }
@@ -337,9 +338,21 @@ public final class ReliabilityAnalyzer {
         return false;
     }
 
-    private static boolean containsPair(List<Token> cleanup, String pair) {
-        for (Token token : cleanup) {
-            if (token.is(pair)) return true;
+    private String intervalHandle(int call) {
+        int start = at(call - 1, ".") ? call - 2 : call;
+        int target = start - 2;
+        if (!at(start - 1, "=") || target < 0 || !identifier(tokens.get(target))
+                || at(target - 1, ".") || at(target - 1, ":")) return null;
+        return text(target);
+    }
+
+    private static boolean containsPair(List<Token> cleanup, String pair, String handle) {
+        for (int i = 0; i < cleanup.size(); i++) {
+            Token token = cleanup.get(i);
+            if (token.is(pair) && (handle == null || i + 3 < cleanup.size()
+                    && cleanup.get(i + 1).is("(") && cleanup.get(i + 2).is(handle) && cleanup.get(i + 3).is(")"))) {
+                return true;
+            }
             if (pair.equals("disconnect") && token.is("unobserve")) return true;
         }
         return false;
