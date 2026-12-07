@@ -135,6 +135,11 @@ export class ApiClient {
     return this.send('POST', `${config.apiBasePath}${path}`, options);
   }
 
+  /** PUT под /api/v1 */
+  put(path: string, options: RequestOptions = {}): Promise<ApiResponse> {
+    return this.send('PUT', `${config.apiBasePath}${path}`, options);
+  }
+
   /** OPTIONS под /api/v1 — CORS preflight */
   preflight(path: string, options: RequestOptions = {}): Promise<ApiResponse> {
     return this.send('OPTIONS', `${config.apiBasePath}${path}`, options);
