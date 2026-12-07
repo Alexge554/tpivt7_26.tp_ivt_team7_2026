@@ -77,9 +77,20 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Start backend and run Playwright tests
         run: |
+          pids=()
+          trap 'if ((${#pids[@]})); then kill "${pids[@]}" 2>/dev/null || true; fi' EXIT
+          if [ "${{ matrix.suite }}" = api ]; then
+            export GITHUB_APP_ID=54
+            export GITHUB_API_BASE_URL=http://127.0.0.1:8089
+            export GITHUB_PRIVATE_KEY_PATH="$RUNNER_TEMP/reliability-github.pem"
+            export RELIABILITY_GITHUB_FIXTURE=1
+            export ANALYSIS_SOURCE_DIRECTORY="$RUNNER_TEMP/reliability-analysis-sources"
+            node tests/scripts/reliability-github-fixture.mjs "$GITHUB_PRIVATE_KEY_PATH" > github-fixture.log 2>&1 &
+            pids+=("$!")
+          fi
           java -jar core/target/*.jar > backend.log 2>&1 &
           backend_pid=$!
-          trap 'kill "$backend_pid" 2>/dev/null || true' EXIT
+          pids+=("$backend_pid")
           ready=false
           for attempt in {1..90}; do
             if curl --silent --fail http://localhost:8080/api/v1/config > /dev/null; then
@@ -106,4 +117,5 @@ jobs:
             tests/playwright-report/
             tests/test-results/
             backend.log
+            github-fixture.log
           if-no-files-found: ignore
