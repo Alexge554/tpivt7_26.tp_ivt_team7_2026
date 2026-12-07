@@ -487,15 +487,37 @@ public final class ReliabilityAnalyzer {
             risky = method.startsWith("find") || Set.of("max", "min", "average", "reduce", "ofNullable").contains(method);
         } else {
             String variable = text(i - 2);
-            risky = optionals.contains(variable) && !at(i - 3, ".") && !checkedBefore(variable, i);
+            risky = optionals.contains(variable) && !at(i - 3, ".") && !guardedOptionalGet(variable, i);
         }
         if (risky) emit("REL-006", Severity.MEDIUM, i - 2, i + 2, "Optional.get() без проверки наличия значения.",
                 "Использовать orElseThrow с осмысленным исключением, orElse или ifPresent.");
     }
 
-    private boolean checkedBefore(String variable, int i) {
+    private boolean guardedOptionalGet(String variable, int i) {
         for (int k = i - 1; k >= 1 && depth[k] >= 2; k--) {
-            if (at(k, variable) && at(k + 1, ".") && (at(k + 2, "isPresent") || at(k + 2, "isEmpty"))) return true;
+            if (!at(k, "if") || !at(k + 1, "(")) continue;
+            boolean negated = at(k + 2, "!");
+            int check = k + (negated ? 3 : 2);
+            boolean present = at(check + 2, "isPresent");
+            if (!at(check, variable) || !at(check + 1, ".") || (!present && !at(check + 2, "isEmpty"))
+                    || !at(check + 3, "(") || !at(check + 4, ")") || !at(check + 5, ")")) continue;
+
+            int body = check + 6;
+            if (body >= i) continue;
+            boolean braced = at(body, "{");
+            if (present != negated) {
+                int end = braced ? close(body) : body;
+                if (!braced) {
+                    while (end < i && !at(end, ";") && !at(end, "{") && !at(end, "}")) end++;
+                    if (end == i) return true;
+                } else if (i < end) return true;
+            } else if ((at(k - 1, "{") || at(k - 1, ";") || at(k - 1, "}")) && i < blockEnd(k)) {
+                int first = braced ? body + 1 : body;
+                if (!at(first, "return") && !at(first, "throw")) continue;
+                int semi = expressionEnd(first + 1);
+                int end = braced ? close(body) : semi;
+                if (at(semi, ";") && (!braced || semi + 1 == end) && end < i && !at(end + 1, "else")) return true;
+            }
         }
         return false;
     }

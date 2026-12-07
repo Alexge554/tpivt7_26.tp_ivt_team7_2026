@@ -107,9 +107,13 @@ test('Анализ PR учитывает сохранённую категори
         const findings = report.findings as { rule_id: string; line_start: number; suppressed: boolean }[];
         expect(findings).toHaveLength(enabled ? 7 : 0);
         if (enabled) {
+          expect(findings.filter(item => item.rule_id === 'REL-006')).toEqual([
+            expect.objectContaining({ file: 'tests/fixtures/reliability-pr/Example.java',
+              line_start: 10, severity: 'MEDIUM', suppressed: false }),
+          ]);
           expect(findings.filter(item => item.rule_id === 'REL-007')).toEqual(expect.arrayContaining([
-            expect.objectContaining({ line_start: 10, suppressed: false }),
-            expect.objectContaining({ line_start: 13, suppressed: true }),
+            expect.objectContaining({ line_start: 11, suppressed: false }),
+            expect.objectContaining({ line_start: 14, suppressed: true }),
           ]));
         }
         await testInfo.attach(enabled ? 'reliability-enabled' : 'reliability-disabled', {
