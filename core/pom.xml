@@ -32,6 +32,28 @@
 		<test.groups>!postgres</test.groups>
 	</properties>
 	<dependencies>
+		<!-- Синтаксические деревья для подсчёта цикломатической сложности -->
+		<dependency>
+			<groupId>io.github.bonede</groupId>
+			<artifactId>tree-sitter</artifactId>
+			<version>0.26.6</version>
+		</dependency>
+		<dependency>
+			<groupId>io.github.bonede</groupId>
+			<artifactId>tree-sitter-java</artifactId>
+			<version>0.23.5</version>
+		</dependency>
+		<dependency>
+			<groupId>io.github.bonede</groupId>
+			<artifactId>tree-sitter-typescript</artifactId>
+			<version>0.23.2</version>
+		</dependency>
+		<dependency>
+			<groupId>io.github.bonede</groupId>
+			<artifactId>tree-sitter-tsx</artifactId>
+			<version>0.23.2</version>
+		</dependency>
+
 		<!-- REST API: контроллеры, HTTP, JSON -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

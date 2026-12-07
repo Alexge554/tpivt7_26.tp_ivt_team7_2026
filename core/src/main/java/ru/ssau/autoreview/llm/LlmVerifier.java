@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import ru.ssau.autoreview.analysis.MaintainabilityAnalyzer;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
 import ru.ssau.autoreview.entity.enums.LlmPurpose;
 import ru.ssau.autoreview.entity.enums.Platform;
@@ -106,7 +107,8 @@ public class LlmVerifier {
         public List<SecurityFinding> verify(String path, String source, List<SecurityFinding> found) {
             var result = new ArrayList<SecurityFinding>(found.size());
             for (SecurityFinding finding : found) {
-                if (finding.suppressed() || finding.severity() == Severity.INFO || !verifies(finding.ruleId())) {
+                if (MaintainabilityAnalyzer.RULE_ID.equals(finding.ruleId()) || finding.suppressed()
+                        || finding.severity() == Severity.INFO || !verifies(finding.ruleId())) {
                     result.add(finding);
                     continue;
                 }
@@ -149,7 +151,7 @@ public class LlmVerifier {
         public List<SecurityFinding> explain(String path, String source, List<SecurityFinding> found) {
             var result = new ArrayList<SecurityFinding>(found.size());
             for (SecurityFinding finding : found) {
-                if (finding.suppressed() || finding.severity() == Severity.INFO
+                if (MaintainabilityAnalyzer.RULE_ID.equals(finding.ruleId()) || finding.suppressed() || finding.severity() == Severity.INFO
                         || finding.confidence() < DEFAULT_THRESHOLD || explainAttempts >= maxExplanations) {
                     result.add(finding);
                     continue;

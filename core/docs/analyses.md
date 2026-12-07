@@ -47,13 +47,17 @@
 1. `queued` → `running`, этап `rules`, `started_at`.
 2. Для каждого проверяемого файла PR исходник читается из GitHub по закреплённому head SHA, доступ проверяется при каждом чтении. Если снимок предпросмотра вытеснен из кеша, PR читается заново. При другом head SHA анализ завершается ошибкой `pull_request_changed`.
 3. Исходник сохраняется в `ANALYSIS_SOURCE_DIRECTORY` по ключу `<analysis_id>/<sha256>`. В `analysis_files` записываются путь, платформа, размер, SHA-256 и ключ. Без настроенного каталога исходник не хранится, и карточка замечания показывается без кода.
-4. Выполняются включённые правила, у которых есть реализация. Сейчас это SEC-001, SEC-004, SEC-005, SEC-009 ([безопасность](security-analysis.md)) и REL-001, REL-003–REL-007 ([надёжность](reliability-analysis.md)); список задаёт `ImplementedRules`. Замечания обоих анализаторов файла сортируются по строке и учитываются в `summary` (`by_severity`, `by_category`). Замечания записываются в `findings`, одно на правило и строку файла. Отпечаток `fingerprint` — SHA-256 от правила, пути и фрагмента без учёта номера строки.
+4. Включённые реализованные правила из `ImplementedRules` проверяют файл. В их число входят SEC-001, SEC-004, SEC-005 и SEC-009 ([безопасность](security-analysis.md)), REL-001 и REL-003–REL-007 ([надёжность](reliability-analysis.md)), а также MNT-001 (цикломатическая сложность). Замечания учитываются в `summary` (`by_severity`, `by_category`) и записываются в `findings`. Для MNT-001 колонка имени метода или функции позволяет сохранить отдельное замечание для каждого объявления на одной строке. Отпечаток `fingerprint` — SHA-256 от правила, пути и фрагмента без учёта номера строки.
 5. После каждого файла увеличивается `files_done`. Между файлами проверяется отмена.
 6. `running` → `completed`, этап `report`, `finished_at` и сводка.
 
 Сводка (`summary`): `files_analyzed`, `files_skipped` (`file` и `reason` из предпросмотра PR), `findings_total`, `by_severity`, `by_category`, `rules_disabled` (выключены пользователем), `rules_not_run_llm`, `rules_not_implemented` (включены, но реализации проверки пока нет), `llm` (`{"enabled":false}` или результат подтверждения: `available`, `checked`, `confirmed`, `rejected`, `unverified`, `requests`, `cache_hits`, `errors`), `duration_sec` добавляет API статуса. Подробнее о подтверждении — [LLM](llm.md#подтверждение-замечаний).
 
 Ошибки GitHub завершают анализ статусом `failed` с кодом и сообщением ошибки (`app_not_installed`, `github_unavailable`, `pull_request_changed` и т.д.). Прочие сбои дают `internal_error` без внутренних подробностей.
+
+### Пороги MNT-001
+
+Серверные свойства `autoreview.rules.mnt-001.low-threshold` и `autoreview.rules.mnt-001.medium-threshold` по умолчанию равны 10 и 15. Правило срабатывает при превышении порога. `autoreview.rules.mnt-001.react-component-bonus` задаёт надбавку к обоим порогам для функциональных компонентов React. По умолчанию она равна 5. В настройках проекта правило можно включить или выключить.
 
 ## POST /api/v1/analyses/{id}/cancel
 

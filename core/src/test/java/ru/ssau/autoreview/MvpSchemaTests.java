@@ -113,7 +113,8 @@ class MvpSchemaTests {
                 .andExpect(jsonPath("$.items.length()").value(24))
                 .andExpect(jsonPath("$.items[?(@.check_type == 'static')]", org.hamcrest.Matchers.hasSize(22)))
                 .andExpect(jsonPath("$.items[?(@.check_type == 'llm')]", org.hamcrest.Matchers.hasSize(2)))
-                .andExpect(jsonPath("$.items[?(@.available == true)]", org.hamcrest.Matchers.hasSize(10)))
+                .andExpect(jsonPath("$.items[?(@.available == true)]", org.hamcrest.Matchers.hasSize(11)))
+                .andExpect(jsonPath("$.items[?(@.id == 'MNT-001')].available", org.hamcrest.Matchers.contains(true)))
                 .andExpect(jsonPath("$.items[?(@.id == 'REL-007')].available", org.hamcrest.Matchers.contains(true)))
                 .andExpect(jsonPath("$.items[?(@.id == 'REL-002')].available", org.hamcrest.Matchers.contains(false)))
                 .andExpect(jsonPath("$.items[?(@.id == 'PERF-001')].available", org.hamcrest.Matchers.contains(false)));

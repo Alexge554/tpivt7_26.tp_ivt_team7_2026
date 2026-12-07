@@ -40,7 +40,7 @@ import ru.ssau.autoreview.repository.FindingRepository;
 @Transactional(readOnly = true)
 public class AnalysisReportService {
     private static final BigDecimal DEFAULT_CONFIDENCE = new BigDecimal("0.60");
-    private static final Sort FILE_ORDER = Sort.by("file.path", "lineStart", "id");
+    private static final Sort FILE_ORDER = Sort.by("file.path", "lineStart", "columnStart", "id");
     private static final Sort SEVERITY_ORDER = Sort.by("severityRank").and(FILE_ORDER);
     private final AnalysisRepository analyses;
     private final FindingRepository findings;
@@ -139,7 +139,8 @@ public class AnalysisReportService {
         return new Item(f.getId(), rule.getId(), rule.getCheckType(), rule.getCategory(), f.getSeverity(), f.getConfidence(),
                 f.getVerified(), f.getFile().getPath(), f.getLineStart(), f.getLineEnd(), f.getSnippet(), f.getMessage(),
                 f.getRecommendation(), f.getSuggestedFix(), f.isSuppressed(),
-                mark == null ? null : new Mark(mark.getType(), mark.getComment(), mark.getUpdatedAt()));
+                mark == null ? null : new Mark(mark.getType(), mark.getComment(), mark.getUpdatedAt()),
+                f.getComplexity(), f.getColumnStart() == 0 ? null : f.getColumnStart());
     }
 
     private Code code(Finding finding, Instant now) {

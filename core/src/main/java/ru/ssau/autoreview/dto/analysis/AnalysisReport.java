@@ -29,7 +29,9 @@ public record AnalysisReport(Status analysis, List<Item> findings) {
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Item(UUID id, String rule_id, CheckType check_type, RuleCategory category, Severity severity,
             BigDecimal confidence, Boolean verified, String file, int line_start, int line_end, String snippet,
-            String message, String recommendation, String suggested_fix, boolean suppressed, Mark feedback) {}
+            String message, String recommendation, String suggested_fix, boolean suppressed, Mark feedback,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer complexity,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer column_start) {}
     public record Mark(FeedbackType type, String comment, Instant updated_at) {}
     public record FindingsPage(List<Item> items, long total, int page, int page_size) {}
     public record FindingCard(@JsonUnwrapped Item item, @JsonInclude(JsonInclude.Include.ALWAYS) Code code) {}

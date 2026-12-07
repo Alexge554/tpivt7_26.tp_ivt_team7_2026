@@ -19,5 +19,5 @@ public record RuleItem(
         @JsonProperty("enabled_by_default")
         @Schema(description = "Настройка включения по умолчанию; не означает доступность запуска")
         boolean enabledByDefault,
-        @Schema(description = "Фактическая готовность к запуску. Пока алгоритмы отсутствуют, false для всех правил, включая SEC-003 и REL-002")
+        @Schema(description = "Фактическая готовность к запуску независимо от настройки включения по умолчанию")
         boolean available) {}
