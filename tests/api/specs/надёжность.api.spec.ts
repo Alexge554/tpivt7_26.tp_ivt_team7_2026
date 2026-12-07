@@ -20,7 +20,11 @@ test('Каталог отдаёт шесть доступных статичес
   expect(relevant.map(rule => rule.id).sort()).toEqual([...staticRules, llmRule].sort());
   expect(relevant.filter(rule => rule.check_type === 'static' && rule.available).map(rule => rule.id).sort())
     .toEqual(staticRules);
-  expect(relevant.find(rule => rule.id === llmRule)).toMatchObject({ check_type: 'llm' });
+  const config = await client.get('/config');
+  expect(config.status).toBe(200);
+  const llm = expectJsonObject(config).llm as { enabled: boolean };
+  expect(llm.enabled).toEqual(expect.any(Boolean));
+  expect(relevant.find(rule => rule.id === llmRule)).toMatchObject({ check_type: 'llm', available: llm.enabled });
 });
 
 test('Анализ PR учитывает сохранённую категорию, отчёт и JSON отражают результат (API-REL-02)', async ({
