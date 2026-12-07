@@ -230,6 +230,16 @@
   cursor: not-allowed;
 }
 
+/* LLM-правило включается переключателем «Проверки с помощью LLM», а не кликом по строке:
+   курсор обычный, чекбокс только показывает состояние */
+.rule-item.rule-llm-locked label {
+  cursor: default;
+}
+
+.rule-item.rule-llm-locked input[type="checkbox"] {
+  pointer-events: none;
+}
+
 .rule-unavailable-hint {
   font-size: 0.75rem;
   padding: 1px 6px;

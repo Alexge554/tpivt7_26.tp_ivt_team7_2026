@@ -746,7 +746,7 @@ class NewCheckPage extends BasePage {
     const toCheck = this.prFiles
       ? (this.prFiles.totals?.to_check ?? this.prFiles.files.filter(file => !file.skip_reason).length)
       : 0;
-    const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:checked').length ?? 0;
+    const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:not(:disabled):checked').length ?? 0;
     const filesReady = !hasFilesUi || Boolean(this.prFiles);
     this.startCheckBtn.disabled = !this.canStartAnalysis();
 
@@ -783,7 +783,7 @@ class NewCheckPage extends BasePage {
         ?? this.prFiles.files.filter(file => !file.skip_reason).length;
       if (toCheck === 0) return false;
     }
-    const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:checked').length ?? 0;
+    const rules = this.categoriesList?.querySelectorAll('.rules-list input[type="checkbox"]:not(:disabled):checked').length ?? 0;
     return rules > 0 && !this.llmConsentMissing();
   }
 
@@ -981,7 +981,7 @@ class NewCheckPage extends BasePage {
   // Категории, где отмечен хотя бы один доступный статический чекбокс
   categoriesForSave() {
     return [...this.categoriesList.querySelectorAll('.accordion-item')]
-      .filter(item => item.querySelectorAll('.rules-list input[type="checkbox"]:checked').length > 0)
+      .filter(item => item.querySelectorAll('.rules-list input[type="checkbox"]:not(:disabled):checked').length > 0)
       .map(item => item.dataset.category);
   }
 
@@ -1076,23 +1076,27 @@ class NewCheckPage extends BasePage {
       this.updateCategoryState(item);
     });
 
+    this.syncLlmRules();
     this.updateTotalBadge();
   }
 
   // available — правило можно выбрать, execution_available — оно выполняется в анализе PR
-  // (core/docs/check-settings.md). LLM-правила выбираются не поштучно, а включением LLM.
+  // (core/docs/check-settings.md). LLM-правила выбираются не поштучно, а включением LLM:
+  // их чекбоксы отражают состояние переключателя и не блокируют курсор.
   ruleTemplate(rule) {
     const selectable = rule.available !== false;
     const executable = rule.execution_available !== false;
     const isLlm = this.ruleTypes?.[rule.code] === 'llm';
+    const locked = !selectable && isLlm;
     const typeBadge = isLlm
       ? '<span class="badge badge-llm">LLM</span>'
       : '<span class="badge badge-code">Код</span>';
     const hint = !selectable
       ? (isLlm ? 'включается с LLM' : 'недоступно')
       : (executable ? '' : 'не выполняется');
+    const itemClass = locked ? 'rule-llm-locked' : (selectable ? '' : 'rule-unavailable');
     return `
-      <div class="rule-item ${selectable ? '' : 'rule-unavailable'}">
+      <div class="rule-item ${itemClass}">
         <label>
           <input type="checkbox" ${rule.enabled && selectable ? 'checked' : ''} ${selectable ? '' : 'disabled'}>
           <span class="rule-code">${Dom.escapeHtml(rule.code)}</span>${Dom.escapeHtml(rule.title)}
@@ -1103,6 +1107,19 @@ class NewCheckPage extends BasePage {
     `;
   }
 
+  // Чекбоксы LLM-правил следуют за переключателем «Проверки с помощью LLM»:
+  // поштучно они не выбираются, но пользователь должен видеть, что они включены.
+  syncLlmRules() {
+    if (!this.categoriesList) return;
+    const enabled = this.llmSelected();
+    this.root.querySelectorAll('.rule-item.rule-llm-locked').forEach(item => {
+      const checkbox = item.querySelector('input[type="checkbox"]');
+      if (checkbox) checkbox.checked = enabled;
+      const hint = item.querySelector('.rule-unavailable-hint');
+      if (hint) hint.textContent = enabled ? 'включено с LLM' : 'включается с LLM';
+    });
+  }
+
   // Чекбоксы правил категории, которые пользователь может переключать
   ruleCheckboxes(item) {
     return item.querySelectorAll('.rules-list input[type="checkbox"]:not(:disabled)');
@@ -1111,7 +1128,7 @@ class NewCheckPage extends BasePage {
   // Состояние категории: выбрана целиком, частично (indeterminate) или выключена
   updateCategoryState(item) {
     const checkboxes = this.ruleCheckboxes(item);
-    const checkedCount = item.querySelectorAll('.rules-list input[type="checkbox"]:checked').length;
+    const checkedCount = [...checkboxes].filter(cb => cb.checked).length;
     const categoryCheckbox = item.querySelector('.category-checkbox');
     const subtext = item.querySelector('.accordion-subtext');
 
@@ -1126,20 +1143,21 @@ class NewCheckPage extends BasePage {
   }
 
   updateTotalBadge() {
-    const all = this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]:not(:disabled)');
-    const total = this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]').length;
-    const checked = this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]:checked');
+    // Счётчики — по выбираемым статическим правилам; LLM-правила включаются отдельным переключателем
+    const selectable = [...this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]')]
+      .filter(cb => !cb.disabled);
+    const checked = selectable.filter(cb => cb.checked);
     const categoriesOn = this.categoriesList.querySelectorAll('.accordion-item:not(.category-off)').length;
     const categoriesTotal = this.categoriesList.querySelectorAll('.accordion-item').length;
 
     this.totalRulesBadge.textContent =
-      `Категорий: ${categoriesOn} из ${categoriesTotal} · правил: ${checked.length} из ${all.length}`;
+      `Категорий: ${categoriesOn} из ${categoriesTotal} · правил: ${checked.length} из ${selectable.length}`;
     this.totalRulesBadge.classList.remove('hidden');
     this.settingsNoneSelected.classList.toggle('hidden', checked.length > 0);
 
     // Подпись под «Статическими проверками» в карточке «Что проверять»
     if (this.staticCheckMeta) {
-      this.staticCheckMeta.textContent = `${total} ${this.pluralRules(total)} · включено ${checked.length}`;
+      this.staticCheckMeta.textContent = `${selectable.length} ${this.pluralRules(selectable.length)} · включено ${checked.length}`;
     }
     this.updateLaunchState();
   }
@@ -1181,6 +1199,8 @@ class NewCheckPage extends BasePage {
         this.llmConsentBox.classList.remove('disabled');
       }
       this.updateLaunchState();
+      this.syncLlmRules();
+      this.updateTotalBadge();
     });
     this.llmConsentCheck.addEventListener('change', () => this.updateLaunchState());
     this.loadLlmConfig();
@@ -1198,6 +1218,7 @@ class NewCheckPage extends BasePage {
         + `${llm.model ? ` (модель ${llm.model})` : ''}. Найденные секреты маскируются до отправки.`;
     }
     if (!this.llm.available && this.llmEnableCheck) this.llmEnableCheck.checked = false;
+    this.syncLlmRules();
     this.updateLaunchState();
   }
 
