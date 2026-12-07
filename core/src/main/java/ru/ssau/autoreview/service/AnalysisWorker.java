@@ -21,6 +21,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import ru.ssau.autoreview.analysis.ImplementedRules;
+import ru.ssau.autoreview.analysis.MaintainabilityAnalyzer;
 import ru.ssau.autoreview.analysis.ReliabilityAnalyzer;
 import ru.ssau.autoreview.analysis.SecurityAnalyzer;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
@@ -37,11 +38,11 @@ import ru.ssau.autoreview.service.ProjectAccessService.RepositoryAccess;
  *
  * <p>Для каждого проверяемого файла PR исходник читается из GitHub по закреплённому head SHA (доступ
  * проверяется при каждом чтении), сохраняется в хранилище исходников, затем выполняются включённые правила,
- * у которых есть реализация ({@link ImplementedRules}): безопасность и надёжность. Между файлами проверяется отмена.
+ * у которых есть реализация ({@link ImplementedRules}). Между файлами проверяется отмена.
  */
 @Component
 public class AnalysisWorker {
-    static final String ANALYZER_VERSION = "static-mvp-1";
+    static final String ANALYZER_VERSION = "static-mvp-2";
     private static final Logger log = LoggerFactory.getLogger(AnalysisWorker.class);
 
     private final AnalysisStore store;
@@ -49,17 +50,20 @@ public class AnalysisWorker {
     private final AnalysisSourceStorage sources;
     private final SecurityAnalysisService security;
     private final ReliabilityAnalysisService reliability;
+    private final MaintainabilityAnalyzer maintainability;
     private final ru.ssau.autoreview.llm.LlmVerifier verifier;
     private final ExecutorService executor;
 
     public AnalysisWorker(AnalysisStore store, GithubPullRequestClient github, AnalysisSourceStorage sources,
             SecurityAnalysisService security, ReliabilityAnalysisService reliability,
+            MaintainabilityAnalyzer maintainability,
             ru.ssau.autoreview.llm.LlmVerifier verifier, @Value("${autoreview.analysis.workers:2}") int workers) {
         this.store = store;
         this.github = github;
         this.sources = sources;
         this.security = security;
         this.reliability = reliability;
+        this.maintainability = maintainability;
         this.verifier = verifier;
         var number = new AtomicInteger();
         this.executor = Executors.newFixedThreadPool(Math.max(1, workers), task -> {
@@ -111,6 +115,7 @@ public class AnalysisWorker {
         securityRules.retainAll(SecurityAnalyzer.SUPPORTED_RULES);
         Set<String> reliabilityRules = new HashSet<>(job.launch().enabledRules());
         reliabilityRules.retainAll(ReliabilityAnalyzer.SUPPORTED_RULES);
+        boolean checkComplexity = job.launch().enabledRules().contains(MaintainabilityAnalyzer.RULE_ID);
 
         var bySeverity = new LinkedHashMap<String, Integer>();
         for (Severity severity : Severity.values()) bySeverity.put(severity.name(), 0);
@@ -133,6 +138,14 @@ public class AnalysisWorker {
             if (!securityRules.isEmpty()) all.addAll(security.analyze(file.path(), source.text(), file.platform(), securityRules));
             if (!reliabilityRules.isEmpty()) {
                 all.addAll(reliability.analyze(file.path(), source.text(), file.platform(), reliabilityRules));
+            }
+            if (checkComplexity && MaintainabilityAnalyzer.supports(file.path())) {
+                for (var result : maintainability.analyze(file.path(), source.text())) {
+                    all.add(new SecurityFinding(MaintainabilityAnalyzer.RULE_ID, RuleCategory.Maintainability.name(),
+                            result.severity(), 1.0, null, file.path(), result.lineStart(), result.lineEnd(),
+                            result.snippet(), result.message(), result.recommendation(), null, false,
+                            result.complexity(), result.columnStart()));
+                }
             }
             all.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
             List<SecurityFinding> found = unique(all);
@@ -200,12 +213,12 @@ public class AnalysisWorker {
                 fresh.snapshot_id());
     }
 
-    /** В БД одно замечание правила на строку файла. */
+    /** Для правила с колонкой различаем объявления на одной строке. */
     private static List<SecurityFinding> unique(List<SecurityFinding> found) {
         var seen = new HashSet<String>();
         var result = new ArrayList<SecurityFinding>();
         for (SecurityFinding finding : found) {
-            if (seen.add(finding.ruleId() + ":" + finding.lineStart())) result.add(finding);
+            if (seen.add(finding.ruleId() + ":" + finding.lineStart() + ":" + finding.columnStart())) result.add(finding);
         }
         return result;
     }

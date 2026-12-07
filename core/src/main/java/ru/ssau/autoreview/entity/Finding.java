@@ -29,6 +29,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -46,7 +47,8 @@ import org.hibernate.type.SqlTypes;
         "analysis_id",
         "rule_id",
         "file_id",
-        "line_start"
+        "line_start",
+        "column_start"
 }))
 public class Finding {
 
@@ -98,6 +100,14 @@ public class Finding {
     @Positive
     @Column(name = "line_end", nullable = false)
     private int lineEnd;
+
+    @PositiveOrZero
+    @Column(name = "column_start", nullable = false)
+    private int columnStart;
+
+    @Positive
+    @Column(name = "complexity")
+    private Integer complexity;
 
     @NotNull(message = "Фрагмент кода обязателен")
     @Size(max = 200)

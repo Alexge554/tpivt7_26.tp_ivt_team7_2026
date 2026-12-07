@@ -19,5 +19,14 @@ public record SecurityFinding(
         String message,
         String recommendation,
         @JsonProperty("suggested_fix") String suggestedFix,
-        boolean suppressed) {
+        boolean suppressed,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Integer complexity,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("column_start") Integer columnStart) {
+
+    public SecurityFinding(String ruleId, String category, Severity severity, double confidence, Boolean verified,
+            String file, int lineStart, int lineEnd, String snippet, String message, String recommendation,
+            String suggestedFix, boolean suppressed) {
+        this(ruleId, category, severity, confidence, verified, file, lineStart, lineEnd, snippet, message, recommendation,
+                suggestedFix, suppressed, null, null);
+    }
 }

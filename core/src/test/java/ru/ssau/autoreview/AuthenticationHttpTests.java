@@ -576,7 +576,7 @@ class AuthenticationHttpTests {
         Analysis analysis = reportAnalysis();
         analysis.setSettings(Map.of("llm", Map.of("min_confidence", 0.7)));
         var item = reportFinding(analysis, true, "0.70");
-        var sort = Sort.by("file.path", "lineStart", "id");
+        var sort = Sort.by("file.path", "lineStart", "columnStart", "id");
         var page = PageRequest.of(1, 1, sort);
         when(findings.searchReport(analysis.getId(), new BigDecimal("0.7"), true, java.util.Set.of(Severity.HIGH, Severity.LOW),
                 RuleCategory.Security, "SEC-001", "%_literal", page)).thenReturn(new PageImpl<>(List.of(item), page, 3));

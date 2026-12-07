@@ -13,6 +13,7 @@ public final class ImplementedRules {
     static {
         var all = new HashSet<String>(SecurityAnalyzer.SUPPORTED_RULES);
         all.addAll(ReliabilityAnalyzer.SUPPORTED_RULES);
+        all.add(MaintainabilityAnalyzer.RULE_ID);
         ALL = Set.copyOf(all);
     }
 

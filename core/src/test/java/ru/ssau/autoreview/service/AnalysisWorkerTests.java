@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import ru.ssau.autoreview.analysis.MaintainabilityAnalyzer;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
 import ru.ssau.autoreview.dto.github.PullRequestFiles;
 import ru.ssau.autoreview.dto.github.PullRequestSource;
@@ -40,7 +41,7 @@ class AnalysisWorkerTests {
         var verifier = new ru.ssau.autoreview.llm.LlmVerifier(service, catalog,
                 new ru.ssau.autoreview.llm.prompt.PromptBuilder(catalog, mapper), ruleRepository);
         return new AnalysisWorker(store, github, sources, new SecurityAnalysisService(), new ReliabilityAnalysisService(),
-                verifier, 1);
+                new MaintainabilityAnalyzer(10, 15, 5), verifier, 1);
     }
     final AnalysisLaunchSettings launch = new AnalysisLaunchSettings(Map.of("rules", Map.of()),
             Set.of("SEC-001", "SEC-005", "REL-001", "REL-007", "PERF-001"), List.of("SEC-004"), List.of("REL-002"));
@@ -122,6 +123,32 @@ class AnalysisWorkerTests {
         source("src/Secret.java", "class A { void f() { try { x(); } catch (Exception e) {} } }\n", pr.snapshot_id());
         worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, securityOnly));
         verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), eq(List.of()));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void staticComplexityAndAdviceArePreservedWhenLlmIsEnabled() {
+        String complex = "class Branching {\n  void route(boolean retry) {\n"
+                + "    if (retry) work();\n".repeat(10) + "  }\n}\n";
+        source("src/Secret.java", complex, pr.snapshot_id());
+        var llmWorker = worker(new ru.ssau.autoreview.llm.StubLlmProvider("stub-model", request ->
+                "{\"message\":\"Изменённое описание\",\"recommendation\":\"Изменённая рекомендация\",\"quote\":\"if (retry) work();\"}"));
+        var launch = new AnalysisLaunchSettings(Map.of(), Set.of("MNT-001"), List.of(), List.of(),
+                new AnalysisLaunchSettings.Llm(true, true, "local"));
+
+        llmWorker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, launch));
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), findings.capture());
+        SecurityFinding finding = (SecurityFinding) findings.getValue().getFirst();
+        assertEquals("MNT-001", finding.ruleId());
+        assertEquals(11, finding.complexity());
+        assertTrue(finding.message().contains("`route`: 11"));
+        assertTrue(finding.recommendation().contains("ранние возвраты"));
+        assertNull(finding.suggestedFix());
+
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        assertEquals(0, ((Map<String, Object>) summary.getValue().get("llm")).get("requests"));
     }
 
     static final String COMMENT = "export function Comment({ c }) {\n  return <div dangerouslySetInnerHTML={{ __html: c.text }} />;\n}\n";

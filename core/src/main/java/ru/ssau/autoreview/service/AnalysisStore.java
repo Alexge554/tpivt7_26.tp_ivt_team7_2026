@@ -196,6 +196,8 @@ public class AnalysisStore {
         finding.setVerified(item.verified());
         finding.setLineStart(item.lineStart());
         finding.setLineEnd(Math.max(item.lineStart(), item.lineEnd()));
+        finding.setColumnStart(item.columnStart() == null ? 0 : item.columnStart());
+        finding.setComplexity(item.complexity());
         String snippet = item.snippet() == null ? "" : item.snippet();
         finding.setSnippet(snippet.length() <= SNIPPET_LIMIT ? snippet : snippet.substring(0, SNIPPET_LIMIT));
         finding.setMessage(item.message());
