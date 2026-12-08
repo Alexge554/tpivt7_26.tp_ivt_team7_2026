@@ -158,24 +158,32 @@ const Api = {
     window.location.href = `${BACKEND_CONFIG.BASE_URL}${BACKEND_CONFIG.GITHUB_OAUTH_URL}`;
   },
 
-  // 5. Выход из аккаунта и отзыв сессии в PostgreSQL
+  // 5. Выход из аккаунта и отзыв сессии в PostgreSQL.
+  // CSRF запрашиваем заново: токен из стартового ответа мог устареть, а cookie
+  // XSRF-TOKEN — не сохраниться (например, при cross-origin локальном запуске).
+  // При 403 обновляем токен и повторяем один раз, как в sendJson().
   async logoutFromBackend() {
-    if (!this.csrfToken) {
-      await this.fetchCsrfToken();
-    }
-
-    const headers = { 'Accept': 'application/json' };
-    if (this.csrfToken) {
-      headers[this.csrfHeaderName] = this.csrfToken;
-    }
+    this.csrfToken = null;
+    await this.fetchCsrfToken();
 
     for (const path of BACKEND_CONFIG.LOGOUT_ENDPOINTS) {
-      try {
-        const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
+      const send = () => {
+        const headers = { 'Accept': 'application/json' };
+        if (this.csrfToken) headers[this.csrfHeaderName] = this.csrfToken;
+        return fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, {
           method: 'POST',
           credentials: 'include',
           headers
         });
+      };
+
+      try {
+        let response = await send();
+        if (response.status === 403) {
+          this.csrfToken = null;
+          await this.fetchCsrfToken();
+          response = await send();
+        }
         if (response.ok || response.status === 204) {
           this.csrfToken = null;
           return;
