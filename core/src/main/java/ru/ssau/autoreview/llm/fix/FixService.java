@@ -81,7 +81,8 @@ public class FixService {
         var analysis = finding.getAnalysis();
         if (analysis.getStatus() != AnalysisStatus.completed) throw new ResponseStatusException(HttpStatus.CONFLICT);
         String ruleId = finding.getRule().getId();
-        if (!SecurityAnalyzer.SUPPORTED_RULES.contains(ruleId) && !ReliabilityAnalyzer.SUPPORTED_RULES.contains(ruleId)) {
+        if (!SecurityAnalyzer.SUPPORTED_RULES.contains(ruleId) && !ReliabilityAnalyzer.SUPPORTED_RULES.contains(ruleId)
+                && !ru.ssau.autoreview.analysis.PerformanceAnalyzer.SUPPORTED_RULES.contains(ruleId)) {
             throw new FixException(422, "fix_not_supported",
                     "Для правила " + ruleId + " исправление нельзя проверить повторным запуском статического анализатора.");
         }
@@ -163,6 +164,9 @@ public class FixService {
         var found = new ArrayList<SecurityFinding>();
         if (SecurityAnalyzer.SUPPORTED_RULES.contains(ruleId)) found.addAll(security.analyze(path, source, platform, rules));
         if (ReliabilityAnalyzer.SUPPORTED_RULES.contains(ruleId)) found.addAll(reliability.analyze(path, source, platform, rules));
+        if (ru.ssau.autoreview.analysis.PerformanceAnalyzer.SUPPORTED_RULES.contains(ruleId)) {
+            found.addAll(new ru.ssau.autoreview.analysis.PerformanceAnalyzer(path, source, platform, rules).analyze());
+        }
         return (int) found.stream().filter(f -> ruleId.equals(f.ruleId())).count();
     }
 

@@ -44,7 +44,7 @@ class AnalysisWorkerTests {
                 new MaintainabilityAnalyzer(10, 15, 5), verifier, 1);
     }
     final AnalysisLaunchSettings launch = new AnalysisLaunchSettings(Map.of("rules", Map.of()),
-            Set.of("SEC-001", "SEC-005", "REL-001", "REL-007", "PERF-001"), List.of("SEC-004"), List.of("REL-002"));
+            Set.of("SEC-001", "SEC-005", "REL-001", "REL-007", "SEC-006"), List.of("SEC-004"), List.of("REL-002"));
     PullRequestFiles pr;
 
     @BeforeEach void setup() {
@@ -89,7 +89,7 @@ class AnalysisWorkerTests {
         assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Security"));
         assertEquals(List.of("SEC-004"), value.get("rules_disabled"));
         assertEquals(List.of("REL-002"), value.get("rules_not_run_llm"));
-        assertEquals(List.of("PERF-001"), value.get("rules_not_implemented"));
+        assertEquals(List.of("SEC-006"), value.get("rules_not_implemented"));
         verify(store, never()).fail(any(), any(), any());
     }
 
@@ -114,7 +114,37 @@ class AnalysisWorkerTests {
         assertEquals(3, value.get("findings_total"));
         assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Security"));
         assertEquals(2, ((Map<String, Integer>) value.get("by_category")).get("Reliability"));
-        assertEquals(List.of("PERF-001"), value.get("rules_not_implemented"));
+        assertEquals(List.of("SEC-006"), value.get("rules_not_implemented"));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void performanceFindingsAreStoredAndCountedInSummary() {
+        String loops = "class Users {\n  private final UserRepository userRepository;\n  String names(List<Long> ids) {\n"
+                + "    String csv = \"\";\n    for (Long id : ids) {\n      csv += userRepository.findById(id).orElseThrow().getName();\n"
+                + "    }\n    return csv;\n  }\n}\n";
+        source("src/Secret.java", loops, pr.snapshot_id());
+        var withPerformance = new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("PERF-001", "PERF-006"),
+                List.of(), List.of("REL-002"));
+
+        worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, withPerformance));
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), findings.capture());
+        List<SecurityFinding> found = findings.getValue();
+        assertEquals(List.of("PERF-001@6:MEDIUM", "PERF-006@6:LOW"),
+                found.stream().map(f -> f.ruleId() + "@" + f.lineStart() + ":" + f.severity()).toList());
+        assertEquals("Performance", found.getFirst().category());
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        assertEquals(2, ((Map<String, Integer>) summary.getValue().get("by_category")).get("Performance"));
+        assertEquals(List.of(), summary.getValue().get("rules_not_implemented"));
+    }
+
+    @Test void disabledPerformanceRulesAreNotRun() {
+        source("src/Secret.java", "class A { void f() { for (Long id : ids) repo.findById(id); } }\n", pr.snapshot_id());
+        var disabled = new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("SEC-001"), List.of("PERF-001"), List.of("REL-002"));
+        worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, disabled));
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), eq(List.of()));
     }
 
     @Test void disabledReliabilityRulesAreNotRun() {
