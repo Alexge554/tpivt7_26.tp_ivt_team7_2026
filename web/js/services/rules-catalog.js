@@ -1,5 +1,5 @@
-// Каталог правил SEC-001–SEC-010, REL-001–REL-007 и MNT-001 — тексты из спецификации проверок 1.4
-// и согласованных требований к правилам (REL #50, MNT #43).
+// Каталог правил SEC-001–SEC-010, REL-001–REL-007, PERF-001–PERF-006 и MNT-001 — тексты из спецификации
+// проверок 1.4 и требований к правилам на вики (SEC #36, REL #50, MNT #43, PERF #46).
 // (тот же снимок, что загружает в БД миграция core/.../V3__seed_rule_catalogue.sql).
 // Метаданные и доступность правил приходят из GET /api/v1/rules; описания (docs) и CWE — отсюда,
 // потому что GET /api/v1/rules/{rule_id} пока не реализован. Формат повторяет поля rules.docs.
@@ -132,35 +132,45 @@ const RulesCatalog = [
       ],
       "examples": [
         {
-          "platform": "Java (JDBC)",
-          "bad": "String sql = \"SELECT * FROM users WHERE email = '\" + email + \"'\";\nResultSet rs = statement.executeQuery(sql);",
-          "good": "PreparedStatement ps = conn.prepareStatement(\n    \"SELECT * FROM users WHERE email = ?\");\nps.setString(1, email);\nResultSet rs = ps.executeQuery();",
-          "note": ""
+          "platform": "Java",
+          "bad": "@GetMapping(\"/users\")\npublic User find(@RequestParam String email) throws SQLException {\n    String sql = \"SELECT * FROM users WHERE email = '\" + email + \"'\";\n    ResultSet rs = statement.executeQuery(sql);\n    return map(rs);\n}",
+          "good": "PreparedStatement ps = conn.prepareStatement(\"SELECT * FROM users WHERE email = ?\");\nps.setString(1, email);\nResultSet rs = ps.executeQuery();",
+          "note": "Плохо: значение из запроса. Хорошо: параметризованный запрос."
         },
         {
-          "platform": "TypeScript (node-postgres)",
-          "bad": "const { rows } = await pool.query(\n  `SELECT * FROM users WHERE email = '${email}'`);",
-          "good": "const { rows } = await pool.query(\n  \"SELECT * FROM users WHERE email = $1\", [email]);",
-          "note": ""
+          "platform": "TypeScript (Node.js)",
+          "bad": "app.get(\"/users\", async (req, res) => {\n  const email = req.query.email;\n  const { rows } = await pool.query(`SELECT * FROM users WHERE email = '${email}'`);\n  res.json(rows);\n});",
+          "good": "const { rows } = await pool.query(\"SELECT * FROM users WHERE email = $1\", [email]);",
+          "note": "Плохо: шаблонная строка из req.query. Хорошо: плейсхолдер $1."
+        },
+        {
+          "platform": "Java",
+          "bad": "List<Order> byStatus(String status) {\n    return em.createQuery(\"select o from Order o where o.status = '\" + status + \"'\", Order.class)\n             .getResultList();\n}",
+          "good": "private static final String TABLE = \"users\";\nList<User> all() {\n    return jdbcTemplate.query(\"SELECT * FROM \" + TABLE, mapper);\n}",
+          "note": "Плохо: значение неизвестного происхождения. Хорошо: конкатенация только констант."
         }
       ],
       "why": [
         "Подставленное значение становится частью SQL-команды. Ввод `' OR '1'='1` возвращает всех пользователей, а `'; DROP TABLE users; --` может уничтожить данные. Компилятор видит обычную строку и не знает, что в неё попало значение из запроса пользователя."
       ],
       "conditions": [
-        "Найден вызов, выполняющий SQL. Java: `Statement.execute*`, `createQuery`, `createNativeQuery`, `JdbcTemplate.query*/update/execute`. TypeScript (драйвер node-postgres): `pool.query`, `client.query`.",
-        "Аргумент — строка, собранная через `+`, `String.format`, `.formatted()`, `StringBuilder.append`, шаблонный литерал с `${}`, либо переменная, которой такая строка присвоена в этом же методе.",
-        "В строке есть хотя бы одна нелитеральная часть: переменная, параметр или вызов метода.",
-        "Серьёзность повышается до CRITICAL, если нелитеральная часть прослеживается до данных запроса (`@RequestParam`, `@PathVariable`, `@RequestBody`, `req.query`, `req.body`, `req.params`). На этапе 1 отслеживание идёт в пределах одного метода, с этапа 2 между методами."
+        "Найден вызов, выполняющий SQL: Java: `execute`, `executeQuery`, `executeUpdate`, `executeLargeUpdate`, `addBatch` у переменной типа `Statement`; `prepareStatement`, `prepareCall` у `Connection`; `createQuery`, `createNativeQuery` у `EntityManager` или `Session`; `query*`, `update`, `execute`, `batchUpdate` у `JdbcTemplate` и `NamedParameterJdbcTemplate`.; TS-бэкенд: `query` у переменной с именем `pool`, `client`, `db`, `conn`, `connection` или созданной через `new Pool(...)`, `new Client(...)`, `pool.connect()`.",
+        "Первый аргумент вызова похож на SQL: содержит литеральную часть, в которой встречается одно из слов `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `WITH`, `CALL` (без учёта регистра), либо это переменная, которой такая строка присвоена в этом же методе. Это условие отсекает одноимённые методы вроде `ExecutorService.execute(task)`.",
+        "Строка собрана одним из способов: `+` или `+=`, `String.format(...)`, `.formatted(...)`, `.concat(...)`, `StringBuilder.append(...)` с последующим `toString()`, шаблонная строка с `${...}`.",
+        "В строке есть хотя бы одна нелитеральная часть.",
+        "Серьёзность: HIGH. CRITICAL, если хотя бы одна нелитеральная часть прослеживается до данных HTTP-запроса в том же методе."
       ],
       "key_formats": null,
       "except": [
-        "Все части строки — константы (`static final`, литералы).",
-        "Динамическая часть — имя таблицы или столбца из белого списка (enum, фиксированный набор). Это решает LLM."
+        "Все части строки литеральные или константы.",
+        "Нелитеральная часть объявлена в этом же методе с типом `int`, `long`, `short`, `byte`, `double`, `float`, `boolean`, их обёртками или `UUID`. SQL-код через такое значение не подставить.",
+        "Значения передаются плейсхолдерами: `?` в JDBC, `:name` в JPA и JdbcTemplate, `$1` в node-postgres.",
+        "Динамическое имя таблицы или столбца из белого списка. Это решает LLM после MVP, сейчас такое место подавляется комментарием `reviewer-ignore`."
       ],
       "llm_role": "Получает метод целиком. Определяет, откуда берётся подставляемое значение (ввод пользователя, константа, белый список) и действительно ли оно попадает в SQL. Возвращает вердикт и уверенность.",
       "overlap": "",
-      "recommendation": "Использовать параметризованные запросы: `PreparedStatement` с плейсхолдером `?` в Java, плейсхолдеры `$1`, `$2` с массивом значений в node-postgres."
+      "recommendation": "Используйте параметризованный запрос: PreparedStatement с плейсхолдером ? в Java, плейсхолдеры $1, $2 с массивом значений в node-postgres. Значения не должны попадать в текст SQL.",
+      "limitations": "Источник значения отслеживается только внутри метода. Имена таблиц из белого списка не распознаются, подавляйте их комментарием"
     }
   },
   {
@@ -344,34 +354,42 @@ const RulesCatalog = [
       "examples": [
         {
           "platform": "Java",
-          "bad": "new ProcessBuilder(\"sh\", \"-c\", \"ping -c 1 \" + host).start();",
-          "good": "if (!host.matches(\"[a-zA-Z0-9][a-zA-Z0-9.-]*\")) {\n    throw new IllegalArgumentException(\"Bad host\");\n}\nnew ProcessBuilder(\"ping\", \"-c\", \"1\", host).start();",
-          "note": ""
+          "bad": "@PostMapping(\"/ping\")\npublic String ping(@RequestParam String host) throws IOException {\n    Process p = new ProcessBuilder(\"sh\", \"-c\", \"ping -c 1 \" + host).start();\n    return read(p);\n}",
+          "good": "new ProcessBuilder(\"ping\", \"-c\", \"1\", host).start();",
+          "note": "Плохо: sh -c со значением из запроса. Хорошо: раздельные аргументы без оболочки."
         },
         {
           "platform": "TypeScript (Node.js)",
-          "bad": "import { exec } from \"node:child_process\";\nexec(`ping -c 1 ${host}`, callback);",
-          "good": "import { execFile } from \"node:child_process\";\nif (!/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(host)) throw new Error(\"Bad host\");\nexecFile(\"ping\", [\"-c\", \"1\", host], callback);",
-          "note": ""
+          "bad": "import { exec } from \"node:child_process\";\n\nexport function convert(file: string) {\n  exec(`convert ${file} out.png`, (err) => log(err));\n}",
+          "good": "import { execFile } from \"child_process\";\nexecFile(\"git\", [\"log\", \"--oneline\", branch], onDone);",
+          "note": "Плохо: exec с шаблонной строкой. Хорошо: execFile с массивом."
+        },
+        {
+          "platform": "Java",
+          "bad": "void archive(String name) throws IOException {\n    Runtime.getRuntime().exec(\"tar -czf backup.tgz \" + name);\n}",
+          "good": "new ProcessBuilder(\"sh\", \"-c\", \"ls -la /var/log\").start();",
+          "note": "Плохо: Runtime.exec одной строкой. Хорошо: оболочка с литеральной командой."
         }
       ],
       "why": [
         "Если команда запускается через shell (`sh -c` в Java, `exec` в Node.js), ввод `example.com; rm -rf /` превращает вызов ping в выполнение произвольных команд на сервере. Даже без shell (`Runtime.exec(String)`) внешнее значение может подменить аргументы команды, например передать ключ `-f`. Компилятор видит обычные строки."
       ],
       "conditions": [
-        "Java: `ProcessBuilder` или `Runtime.exec`, где запуск идёт через `\"sh\", \"-c\"` или `\"cmd\", \"/c\"` со строкой, собранной конкатенацией (HIGH). Вызов `Runtime.exec(String)` с подстановкой внешнего значения без shell даёт подмену аргументов (MEDIUM).",
-        "TypeScript: `exec`, `execSync` из `child_process`; `spawn` и `execFile` с опцией `shell: true`.",
-        "В команде есть нелитеральная часть.",
-        "LLM определяет, приходит ли значение извне. Внешний источник: CRITICAL, иначе HIGH."
+        "Java, запуск через оболочку: `new ProcessBuilder(...)`, `processBuilder.command(...)` или `Runtime.getRuntime().exec(...)` с массивом или списком, где первые элементы – оболочка и ключ команды: `\"sh\"`, `\"bash\"`, `\"/bin/sh\"`, `\"/bin/bash\"`, `\"zsh\"` с `\"-c\"`; `\"cmd\"`, `\"cmd.exe\"` с `\"/c\"`; `\"powershell\"`, `\"pwsh\"` с `\"-Command\"`. Строка команды после ключа содержит нелитеральную часть. Серьёзность HIGH.",
+        "Java, без оболочки: `Runtime.getRuntime().exec(<строка>)`, где строка с нелитеральной частью передаётся одним аргументом. Java разбивает её по пробелам, и значение может подменить или добавить аргументы. Серьёзность MEDIUM.",
+        "TS-бэкенд: `exec`, `execSync` из `child_process` с командой, где есть нелитеральная часть; `spawn`, `spawnSync`, `execFile`, `execFileSync` с опцией `shell: true` (или строкой-путём к оболочке) и нелитеральной частью в команде или аргументах. Серьёзность HIGH.",
+        "Функция должна происходить из `child_process`: импорт `import { exec } from \"child_process\"` или `\"node:child_process\"`, `require(\"child_process\")`, обращение `child_process.exec`, `cp.exec`, переменная, которой присвоено `promisify(exec)`. Так отсекается `RegExp.prototype.exec` (`/\\d+/.exec(text)`).",
+        "Для пунктов 1 и 3: если нелитеральная часть прослеживается до данных HTTP-запроса в том же методе, серьёзность CRITICAL."
       ],
       "key_formats": null,
       "except": [
-        "Команда целиком константа.",
-        "`execFile` или `ProcessBuilder` с раздельными аргументами и значением, прошедшим проверку по белому списку."
+        "Команда целиком из литералов и констант.",
+        "`ProcessBuilder`, `execFile`, `spawn` с раздельными аргументами без оболочки. Значение передаётся одним аргументом и не разбирается оболочкой. Достаточность проверки значения (белый список) по спецификации оценивает LLM после MVP."
       ],
       "llm_role": "Оценивает происхождение значения и достаточность проверки перед вызовом (белый список, регулярное выражение).",
       "overlap": "",
-      "recommendation": "Не запускать shell. Передавать аргументы массивом (`ProcessBuilder`, `execFile`), проверять ввод по белому списку. По возможности заменить вызов команды библиотекой."
+      "recommendation": "Не запускайте оболочку. Передавайте программу и аргументы раздельно (ProcessBuilder со списком, execFile с массивом) и проверяйте значение по белому списку. Если есть библиотека для этой задачи, используйте её вместо внешней команды.",
+      "limitations": "Наличие проверки по белому списку перед вызовом не оценивается"
     }
   },
   {
@@ -396,35 +414,44 @@ const RulesCatalog = [
       "examples": [
         {
           "platform": "Java",
-          "bad": "Path file = Path.of(\"/var/uploads/\" + fileName);\nreturn Files.readAllBytes(file);",
-          "good": "Path base = Path.of(\"/var/uploads\").toRealPath();\nPath file = base.resolve(fileName).normalize();\nif (!file.startsWith(base)) {\n    throw new SecurityException(\"Bad path\");\n}\nreturn Files.readAllBytes(file);",
-          "note": ""
+          "bad": "@GetMapping(\"/files/{name}\")\npublic byte[] download(@PathVariable String name) throws IOException {\n    Path file = Paths.get(UPLOAD_DIR, name);\n    return Files.readAllBytes(file);\n}",
+          "good": "@GetMapping(\"/files/{name}\")\npublic byte[] download(@PathVariable String name) throws IOException {\n    Path file = base.resolve(name).normalize();\n    if (!file.startsWith(base)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);\n    return Files.readAllBytes(file);\n}",
+          "note": "Плохо: имя файла из @PathVariable. Хорошо: нормализация и проверка префикса."
         },
         {
-          "platform": "TypeScript (Express)",
-          "bad": "const file = path.join(\"/var/uploads\", String(req.query.name));\nconst data = await fs.readFile(file);",
-          "good": "const base = path.resolve(\"/var/uploads\");\nconst file = path.resolve(base, String(req.query.name));\nif (!file.startsWith(base + path.sep)) return res.sendStatus(400);\nconst data = await fs.readFile(file);",
-          "note": ""
+          "platform": "TypeScript (Node.js)",
+          "bad": "app.get(\"/files/:name\", (req, res) => {\n  const file = path.join(UPLOAD_DIR, req.params.name);\n  fs.createReadStream(file).pipe(res);\n});",
+          "good": "app.get(\"/files/:name\", (req, res) => {\n  res.sendFile(path.join(UPLOAD_DIR, path.basename(req.params.name)));\n});",
+          "note": "Плохо: path.join с req.params. Хорошо: path.basename."
+        },
+        {
+          "platform": "Java",
+          "bad": "void save(MultipartFile upload) throws IOException {\n    upload.transferTo(new File(uploadDir, upload.getOriginalFilename()));\n}",
+          "good": "byte[] load(String reportName) throws IOException {\n    return Files.readAllBytes(Path.of(reportsDir, reportName + \".pdf\"));\n}",
+          "note": "Плохо: имя загруженного файла. Хорошо: путь из конфигурации."
         }
       ],
       "why": [
         "Имя файла `../../etc/passwd` уводит чтение за пределы каталога загрузок и раскрывает любые файлы, доступные процессу. Код с конкатенацией пути отлично компилируется и работает на обычных именах."
       ],
       "conditions": [
-        "Найден вызов файлового API. Java: `new File`, `Paths.get`, `Path.of`, `Files.*`, `FileInputStream`. TypeScript: `fs.readFile*`, `fs.writeFile*`, `fs.createReadStream`, `res.sendFile`.",
-        "В построении пути участвует нелитеральная часть.",
-        "Перед использованием нет нормализации с проверкой, что итоговый путь начинается с базового каталога.",
-        "LLM определяет источник значения. Из HTTP-запроса или другого внешнего источника: HIGH."
+        "Найдено построение пути или вызов файлового API: Java: `new File(...)`, `Paths.get(...)`, `Path.of(...)`, `<path>.resolve(...)`, `new FileInputStream(...)`, `new FileOutputStream(...)`, `new FileReader(...)`, `new FileWriter(...)`, `Files.*(...)` со строковым аргументом;; TS-бэкенд: первый аргумент `fs.readFile*`, `fs.writeFile*`, `fs.createReadStream`, `fs.createWriteStream`, `fs.promises.*`, `res.sendFile`, `res.download`. Если аргумент – переменная, проверяется выражение, которое ей присвоено в этом же методе (`path.join(...)`, `path.resolve(...)`, конкатенация, шаблонная строка).",
+        "В пути есть нелитеральная часть, и она прослеживается до данных HTTP-запроса в том же методе (см. «Общие положения»). Отдельно источником считается имя загруженного файла: `file.getOriginalFilename()` у `MultipartFile`, `req.file.originalname` в multer.",
+        "В методе до этого вызова нет проверки «нормализовать и сравнить с базовым каталогом»: Java – `normalize()`, `toRealPath()` или `getCanonicalPath()` вместе с `startsWith(...)`; TS – `path.resolve(...)` или `path.normalize(...)` вместе с `.startsWith(...)`.",
+        "Серьёзность: HIGH."
       ],
       "key_formats": null,
       "except": [
-        "Путь целиком константный.",
-        "Значение генерирует сервер (UUID, идентификатор из БД) и оно не приходит от клиента.",
-        "Имя очищено функцией `path.basename` или `FilenameUtils.getName`."
+        "Путь целиком литеральный или из констант.",
+        "Нелитеральная часть не прослеживается до HTTP-запроса (например, `this.storageDir`, значение из `@Value`, `UUID.randomUUID()`, идентификатор из БД).",
+        "Значение очищено: `path.basename(...)`, `FilenameUtils.getName(...)`, `Paths.get(x).getFileName()`.",
+        "Есть проверка из пункта 3.",
+        "`res.sendFile(name, { root: dir })`: Express с опцией `root` сам запрещает выход за каталог."
       ],
       "llm_role": "Оценивает происхождение значения и корректность проверки (нормализация и префикс).",
       "overlap": "",
-      "recommendation": "Нормализовать путь и проверять, что он находится внутри базового каталога. Хранить файлы под серверными идентификаторами, а не под именами из запроса."
+      "recommendation": "Нормализуйте путь и проверьте, что он начинается с базового каталога: base.resolve(name).normalize() и startsWith(base) в Java, path.resolve(base, name) и startsWith(base + path.sep) в Node.js. Храните файлы под серверными идентификаторами, а не под именами из запроса.",
+      "limitations": "Проверяются только значения, пришедшие из HTTP-запроса в том же методе"
     }
   },
   {
@@ -440,7 +467,7 @@ const RulesCatalog = [
     "cwe": [
       "CWE-502"
     ],
-    "severity_note": "Серьёзность по умолчанию HIGH.",
+    "severity_note": "Серьёзность по умолчанию HIGH; MEDIUM, если источник потока не определён или валидатор Jackson не найден в файле.",
     "docs": {
       "what": [
         "Объекты читаются из недоверенного источника встроенной сериализацией Java (`ObjectInputStream`) либо включена небезопасная полиморфная десериализация в Jackson."
@@ -448,27 +475,39 @@ const RulesCatalog = [
       "examples": [
         {
           "platform": "Java",
-          "bad": "ObjectInputStream in = new ObjectInputStream(request.getInputStream());\nObject obj = in.readObject();",
-          "good": "ObjectMapper mapper = new ObjectMapper();\nUserDto dto = mapper.readValue(request.getInputStream(), UserDto.class);",
-          "note": ""
+          "bad": "@PostMapping(\"/import\")\npublic void importData(HttpServletRequest request) throws Exception {\n    ObjectInputStream in = new ObjectInputStream(request.getInputStream());\n    Settings s = (Settings) in.readObject();\n    apply(s);\n}",
+          "good": "ObjectInputStream in = new ObjectInputStream(socket.getInputStream());\nin.setObjectInputFilter(ObjectInputFilter.Config.createFilter(\"com.example.dto.*;!*\"));\nMessage m = (Message) in.readObject();",
+          "note": "Плохо: поток из HTTP-запроса. Хорошо: ObjectInputFilter установлен."
+        },
+        {
+          "platform": "Java",
+          "bad": "try (ObjectInputStream in = new ObjectInputStream(new FileInputStream(\"cache.bin\"))) {\n    return (Map<String, Object>) in.readObject();\n}",
+          "good": "PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()\n        .allowIfSubType(\"com.example.events.\")\n        .build();\nmapper.activateDefaultTyping(ptv, ObjectMapper.DefaultTyping.NON_FINAL);",
+          "note": "Плохо: поток из локального файла. Хорошо: Jackson с ограниченным валидатором."
         }
       ],
       "why": [
         "Специально подготовленный поток байт при десериализации может запустить цепочку вызовов и выполнить произвольный код на сервере. Это одна из самых известных категорий уязвимостей Java."
       ],
       "conditions": [
-        "Вызов `readObject()` у `ObjectInputStream`, если поток создан из HTTP-запроса, сокета, очереди сообщений или загруженного файла. Признак ищется по имени и происхождению переменной; остальные случаи получают серьёзность MEDIUM.",
-        "Вызов `ObjectMapper.enableDefaultTyping()` или `activateDefaultTyping(...)` с не ограниченным белым списком типов.",
-        "Использование `XMLDecoder` и `XStream.fromXML` без белого списка типов."
+        "Вызов `readObject()` или `readUnshared()` у переменной типа `ObjectInputStream` (или у выражения `new ObjectInputStream(...)`).; HIGH, если поток создан из внешнего источника: в аргументе конструктора есть `getInputStream()`, `getReader()` у запроса, сокета или `MultipartFile`, `getBody()` сообщения очереди, либо переменная с именем, содержащим `request`, `socket`, `upload`, `multipart`, `message`, `payload`, `body`, либо параметр метода с аннотацией `@RequestBody`.; MEDIUM в остальных случаях (например, чтение из локального файла).",
+        "Вызов `enableDefaultTyping(...)` у `ObjectMapper`: HIGH (метод не принимает ограничений по типам).",
+        "Вызов `activateDefaultTyping(...)`: HIGH, если первый аргумент – `LaissezFaireSubtypeValidator.instance` или валидатор с `allowIfSubType(Object.class)`; MEDIUM, если первый аргумент – переменная или поле, чьё значение в файле не найдено. Если валидатор построен в этом файле через `BasicPolymorphicTypeValidator.builder()` с ограничением пакета или базового типа, замечания нет.",
+        "`new XMLDecoder(...)`: HIGH.",
+        "`xstream.fromXML(...)`: HIGH, если в файле нет ограничения типов (`allowTypes`, `allowTypesByWildcard`, `allowTypeHierarchy`, `addPermission(NoTypePermission.NONE)`) или есть `addPermission(AnyTypePermission.ANY)`."
       ],
       "key_formats": null,
       "except": [
-        "Установлен `ObjectInputFilter` (`setObjectInputFilter`) с белым списком.",
-        "Тестовые каталоги."
+        "У того же потока в методе вызывается `setObjectInputFilter(...)`.",
+        "Валидатор Jackson ограничивает типы (пункт 3).",
+        "XStream с ограничением типов (пункт 5).",
+        "Тестовые файлы.",
+        "Глобальный фильтр `ObjectInputFilter.Config.setSerialFilter(...)` в другом файле лексический анализатор не видит. В таком случае замечание подавляется комментарием `reviewer-ignore: SEC-008 глобальный фильтр`."
       ],
       "llm_role": "Только объяснение и патч.",
       "overlap": "",
-      "recommendation": "Заменить встроенную сериализацию на JSON или Protobuf с явным целевым типом. Если сериализация необходима, ограничить допустимые классы через `ObjectInputFilter`."
+      "recommendation": "Замените встроенную сериализацию на JSON или Protobuf с явным целевым типом. Если ObjectInputStream необходим, ограничьте классы через ObjectInputFilter. Для Jackson используйте BasicPolymorphicTypeValidator с разрешёнными пакетами, для XStream – allowTypes.",
+      "limitations": "Глобальный фильтр сериализации из другого файла не учитывается"
     }
   },
   {
@@ -530,41 +569,55 @@ const RulesCatalog = [
     "cwe": [
       "CWE-942"
     ],
-    "severity_note": "Серьёзность по умолчанию HIGH; LOW для * и без credentials.",
+    "severity_note": "Серьёзность по умолчанию HIGH; LOW для звёздочки вместе с credentials и для любого origin без credentials.",
     "docs": {
       "what": [
         "Сервер разрешает запросы с любого origin одновременно с передачей cookie и заголовков авторизации."
       ],
       "examples": [
         {
-          "platform": "Java (Spring)",
-          "bad": "registry.addMapping(\"/**\")\n    .allowedOriginPatterns(\"*\")\n    .allowCredentials(true);",
-          "good": "registry.addMapping(\"/**\")\n    .allowedOrigins(\"https://app.example.com\")\n    .allowCredentials(true);",
-          "note": ""
+          "platform": "Java",
+          "bad": "@CrossOrigin(origins = \"*\", allowCredentials = \"true\")\n@RestController\npublic class PublicController { }",
+          "good": "registry.addMapping(\"/api/**\")\n        .allowedOrigins(\"https://autoreview.example.ru\")\n        .allowCredentials(true);",
+          "note": "Плохо: звёздочка и credentials. Хорошо: явный список origin."
         },
         {
-          "platform": "TypeScript (Express)",
-          "bad": "app.use(cors({ origin: true, credentials: true }));",
-          "good": "app.use(cors({\n  origin: [\"https://app.example.com\"],\n  credentials: true,\n}));",
-          "note": ""
+          "platform": "TypeScript (Node.js)",
+          "bad": "app.use(cors({\n  origin: true,\n  credentials: true,\n}));",
+          "good": "app.use(cors({ origin: process.env.CORS_ORIGIN, credentials: true }));",
+          "note": "Плохо: origin: true и credentials. Хорошо: origin из переменной окружения."
+        },
+        {
+          "platform": "TypeScript (Node.js)",
+          "bad": "app.use((req, res, next) => {\n  res.setHeader(\"Access-Control-Allow-Origin\", req.headers.origin ?? \"\");\n  res.setHeader(\"Access-Control-Allow-Credentials\", \"true\");\n  next();\n});",
+          "good": "app.use(cors({\n  origin: (origin, cb) => cb(null, allowedOrigins.includes(origin)),\n  credentials: true,\n}));",
+          "note": "Плохо: ручная установка заголовков. Хорошо: функция с проверкой по списку."
         }
       ],
       "why": [
         "Если сервер «отражает» любой Origin и разрешает `credentials`, браузер считает ответ разрешённым для любого сайта. Тогда вредоносный сайт может от имени вошедшего пользователя обращаться к вашему API и читать ответы. Такая настройка компилируется и работает у всех."
       ],
       "conditions": [
-        "Настройка CORS «отражает» любой origin, то есть возвращает в ответе тот Origin, с которого пришёл запрос: `origin: true`, `allowedOriginPatterns(\"*\")`, функция, всегда возвращающая true или сам origin, ручная установка заголовка Access-Control-Allow-Origin значением заголовка Origin из запроса.",
-        "В той же настройке включены `credentials`: `credentials: true`, `allowCredentials(true)`. Совпадение пунктов 1 и 2: HIGH.",
-        "Буквальная звёздочка вместе с `credentials` (`origin: \"*\"` + `credentials: true`, `allowedOrigins(\"*\")` + `allowCredentials(true)`): LOW. Это не уязвимость, а ошибка конфигурации: браузер откажется передавать cookie при `*`, а Spring отклоняет такую настройку исключением `IllegalArgumentException`. Скорее всего, запросы с авторизацией просто не работают.",
-        "Произвольный origin без `credentials`: LOW с рекомендацией проверить, что API не отдаёт приватные данные."
+        "Java: одна цепочка вызовов у `CorsRegistry` (`registry.addMapping(...)...`), один объект `CorsConfiguration` в методе, одна аннотация `@CrossOrigin`, установка заголовков в одном методе.",
+        "TS-бэкенд: один объектный литерал, переданный в `cors(...)`, или установка заголовков в одном обработчике.",
+        "Любой origin «отражается»: Java: `allowedOriginPatterns(\"*\")`, `addAllowedOriginPattern(\"*\")`, `setAllowedOriginPatterns(List.of(\"*\"))`, `@CrossOrigin(originPatterns = \"*\")`; `setHeader` или `addHeader` для `Access-Control-Allow-Origin` со значением `request.getHeader(\"Origin\")`;; TS-бэкенд: `origin: true`; `origin` – функция, которая всегда вызывает колбэк с `true` или возвращает переданный origin; `res.setHeader(\"Access-Control-Allow-Origin\", req.headers.origin)` или `req.get(\"origin\")`.",
+        "Включены credentials: `allowCredentials(true)`, `setAllowCredentials(true)`, `allowCredentials = \"true\"` в `@CrossOrigin`, заголовок `Access-Control-Allow-Credentials: true`; `credentials: true` в `cors`.",
+        "Буквальная звёздочка: `allowedOrigins(\"*\")`, `addAllowedOrigin(\"*\")`, `@CrossOrigin(origins = \"*\")`, `@CrossOrigin` без атрибутов (по умолчанию разрешены все origin), заголовок `Access-Control-Allow-Origin: *`, `origin: \"*\"`, вызов `cors()` без аргументов.",
+        "Любой origin вместе с credentials — HIGH",
+        "Звёздочка вместе с credentials — LOW: ошибка конфигурации, а не уязвимость. Браузер не передаёт cookie при `*`, Spring выбрасывает IllegalArgumentException при старте",
+        "Любой origin или звёздочка без credentials — LOW"
       ],
       "key_formats": null,
       "except": [
-        "Явный список конкретных origin."
+        "Явный список origin: `allowedOrigins(\"https://app.example.ru\")`, `origin: [\"https://app.example.ru\"]`.",
+        "Шаблон с доменом: `allowedOriginPatterns(\"https://*.example.ru\")`, регулярное выражение `origin: /\\.example\\.ru$/`.",
+        "Origin из конфигурации: `origin: process.env.CORS_ORIGIN`, `allowedOrigins(props.getOrigins())`. Значение в коде не видно, анализатор его не оценивает.",
+        "Функция `origin`, которая сверяет значение со списком (`allowed.includes(origin)`)."
       ],
       "llm_role": "Только объяснение и патч.",
       "overlap": "",
-      "recommendation": "Указать явный белый список origin. Не включать `credentials` без необходимости."
+      "recommendation": "Укажите явный список разрешённых origin. Не включайте credentials, если API не использует cookie или заголовок Authorization из браузера.",
+      "limitations": "Origin из конфигурации и переменных окружения не оценивается"
     }
   },
   {
@@ -931,6 +984,341 @@ const RulesCatalog = [
       "overlap": "Ловит SpotBugs (ES_COMPARING_STRINGS_WITH_EQ) и Sonar. Оставлено ради единого отчёта и как простое правило для первого этапа.",
       "recommendation": "Использовать .equals(): \"ADMIN\".equals(role) или Objects.equals(a, b).",
       "limitations": "Типы из других файлов не видны"
+    }
+  },
+  {
+    "id": "PERF-001",
+    "title": "Запрос к базе данных внутри цикла",
+    "category": "Performance",
+    "check_type": "static",
+    "platforms": [
+      "java",
+      "ts_backend"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "cwe": [],
+    "severity_note": "Серьёзность по умолчанию MEDIUM; LOW, если запрос не зависит от элемента цикла.",
+    "docs": {
+      "what": [
+        "Отдельный запрос к БД для каждого элемента цикла (N+1).",
+        "В цикле вызывается репозиторий Spring Data, EntityManager, JdbcTemplate, Statement или `pool.query`. MEDIUM, если запрос зависит от элемента, LOW, если нет"
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "for (Long userId : userIds) {\n    User user = userRepository.findById(userId).orElseThrow();\n    names.add(user.getName());\n}",
+          "good": "List<User> users = userRepository.findAllById(userIds);\nusers.forEach(u -> names.add(u.getName()));",
+          "note": "Плохо: findById в for-each. Хорошо: пакетная выборка."
+        },
+        {
+          "platform": "Java",
+          "bad": "for (Order order : orders) {\n    Settings s = settingsRepository.findByCode(\"DEFAULT\");\n    order.applyLimits(s);\n}",
+          "good": "int page = 0;\nPage<Order> batch;\ndo {\n    batch = orderRepository.findByStatus(Status.NEW, PageRequest.of(page++, 500));\n    process(batch.getContent());\n} while (batch.hasNext());",
+          "note": "Плохо: запрос не зависит от элемента. Хорошо: пагинация."
+        }
+      ],
+      "why": [
+        "Каждый запрос идёт к базе по сети. Для 500 элементов цикл делает 500 запросов там, где хватило бы одного, и время ответа растёт вместе с объёмом данных. На тестовой базе из пяти записей проблему не видно, она проявляется на рабочих данных."
+      ],
+      "conditions": [
+        "В теле цикла есть обращение к БД: Java, Spring Data: вызов у переменной, поля или параметра, чей тип в этом файле заканчивается на `Repository` или `Repo`, либо имя заканчивается на `Repository` или `Repo`, методов `find*`, `exists*`, `count*`, `getById`;; Java, JPA: `find`, `createQuery`, `createNativeQuery`, `createNamedQuery` у `EntityManager` (тип в файле или имя `entityManager`, `em`);; Java, JDBC: `query*`, `update`, `batchUpdate` у `JdbcTemplate` и `NamedParameterJdbcTemplate` (тип в файле или имя `jdbcTemplate`, `jdbc`); `execute`, `executeQuery`, `executeUpdate` у переменной типа `Statement`, `PreparedStatement`, `CallableStatement`;; TS-бэкенд, node-postgres: `query` у `pool`, `client`, `db`, `conn`, `connection` или у переменной, созданной через `new Pool(...)`, `new Client(...)`, `pool.connect()`.",
+        "Серьёзность MEDIUM, если в аргументах вызова есть переменная цикла или переменная, объявленная в теле цикла. Иначе LOW: запрос на каждой итерации возвращает одно и то же, и его можно просто вынести из цикла.",
+        "`Promise.all(ids.map((id) => pool.query(...)))` тоже даёт замечание: запросы идут параллельно, но их по-прежнему столько же, сколько элементов, и они занимают соединения пула."
+      ],
+      "key_formats": null,
+      "except": [
+        "Малый фиксированный цикл (не больше 3 итераций).",
+        "Пагинация: цикл `while` или `do ... while`, у которого в аргументах запроса есть переменная с именем, содержащим `page`, `offset`, `cursor`, `after`, `pageable` или `lastId` (без учёта регистра). В спецификации это решает LLM, здесь предлагается правило по именам.",
+        "Пакетные методы вне цикла: `findAllById`, `WHERE id = ANY($1)`.",
+        "Запрос в методе, который вызывается из цикла (глубина 1 по спецификации). В MVP не проверяется."
+      ],
+      "llm_role": "Только объяснение и патч. Решение принимает анализатор.",
+      "overlap": "",
+      "recommendation": "MEDIUM: Соберите идентификаторы и выполните один запрос: findAllById в Spring Data, WHERE id = ANY($1) в node-postgres. Затем работайте с результатом через Map по идентификатору. LOW: Выполните запрос один раз перед циклом и используйте результат внутри цикла.",
+      "limitations": "Запросы в методах, вызванных из цикла, не находятся. Пагинация распознаётся по именам переменных"
+    }
+  },
+  {
+    "id": "PERF-002",
+    "title": "Блокирующий вызов в асинхронном контексте",
+    "category": "Performance",
+    "check_type": "static",
+    "platforms": [
+      "java",
+      "ts_backend"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 2,
+    "cwe": [],
+    "severity_note": "Серьёзность MEDIUM.",
+    "docs": {
+      "what": [
+        "Блокирующий вызов там, где поток не должен ждать.",
+        "`.block()`, `.join()`, `Future.get()`, `Thread.sleep` в методах WebFlux и колбэках CompletableFuture; `fs.*Sync`, `execSync`, `hashSync` в async-функциях и обработчиках Express"
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "@GetMapping(\"/users/{id}\")\npublic Mono<User> get(@PathVariable Long id) {\n    User user = userClient.fetchUser(id).block();\n    return Mono.just(user);\n}",
+          "good": "public Mono<byte[]> pdf(Long id) {\n    return Mono.fromCallable(() -> legacyPdfService.render(id).get())\n               .subscribeOn(Schedulers.boundedElastic());\n}",
+          "note": "Плохо: block() в WebFlux. Хорошо: fromCallable с boundedElastic."
+        },
+        {
+          "platform": "TypeScript (Node.js)",
+          "bad": "app.get(\"/report\", async (req, res) => {\n  const data = fs.readFileSync(\"./big-report.json\", \"utf8\");\n  res.send(data);\n});",
+          "good": "app.get(\"/report\", async (req, res) => {\n  const data = await fs.promises.readFile(\"./big-report.json\", \"utf8\");\n  res.send(data);\n});",
+          "note": "Плохо: readFileSync в обработчике. Хорошо: асинхронная версия."
+        },
+        {
+          "platform": "TypeScript (Node.js)",
+          "bad": "import bcrypt from \"bcrypt\";\n\nexport async function register(email: string, password: string) {\n  const hash = bcrypt.hashSync(password, 12);\n  await users.insert(email, hash);\n}",
+          "good": "const config = JSON.parse(fs.readFileSync(\"./config.json\", \"utf8\"));\n\nexport function port() {\n  return config.port;\n}",
+          "note": "Плохо: hashSync в async-функции. Хорошо: чтение конфигурации при старте."
+        }
+      ],
+      "why": [
+        "Реактивный сервер и Node.js обслуживают много запросов небольшим числом потоков. Блокирующий вызов занимает такой поток целиком: пока операция не закончится, остальные запросы ждут, и под нагрузкой сервис перестаёт отвечать."
+      ],
+      "conditions": [
+        "Java, асинхронный контекст: тело метода, чей тип возврата `Mono<...>`, `Flux<...>`, `Mono` или `Flux`, включая лямбды внутри него;; лямбды в `thenApply`, `thenAccept`, `thenCompose`, `thenRun`, `thenCombine`, `whenComplete`, `handle` у CompletableFuture.",
+        "Java, блокирующие вызовы: `.block()`, `.block(<таймаут>)`, `.blockFirst()`, `.blockLast()`, `.toFuture().join()`, `.join()` без аргументов, `.get()` и `.get(<таймаут>)` у переменной, объявленной в файле как `Future` или `CompletableFuture`, `Thread.sleep(...)`.",
+        "TS-бэкенд, асинхронный контекст: `async function`, `async`-метод, `async`-стрелочная функция, а также любой колбэк, переданный в `app.get`, `app.post`, `app.put`, `app.patch`, `app.delete`, `app.all`, `app.use` и то же у `router`.",
+        "TS-бэкенд, синхронные вызовы: `fs.*Sync`, `child_process.execSync`, `spawnSync`, `execFileSync`, `crypto.pbkdf2Sync`, `crypto.scryptSync`, `zlib.*Sync`, `bcrypt.hashSync`, `bcrypt.compareSync`. Распознаются обращения через модуль (`fs.readFileSync`, `cp.execSync`) и функции, импортированные из этих модулей по имени (`import { readFileSync } from \"node:fs\"`)."
+      ],
+      "key_formats": null,
+      "except": [
+        "Код верхнего уровня модуля и `main`: инициализация при старте.",
+        "Скрипты и утилиты: файлы с первой строкой `#!`, файлы в каталогах `scripts`, `bin`, `tools`, конфигурации сборки (`*.config.ts`).",
+        "Тестовые файлы.",
+        "Java: блокирующий код внутри `Mono.fromCallable(...)` или `Mono.fromRunnable(...)`, если в той же цепочке есть `.subscribeOn(Schedulers.boundedElastic())`. Это рекомендуемый способ вызвать блокирующую библиотеку из WebFlux.",
+        "Java: `supplyAsync` и `runAsync` с явным пулом потоков вторым аргументом."
+      ],
+      "llm_role": "Только объяснение и патч. Решение принимает анализатор.",
+      "overlap": "",
+      "recommendation": "Java: возвращайте Mono или Flux и комбинируйте их через flatMap, блокирующие библиотеки вызывайте через Mono.fromCallable с subscribeOn(Schedulers.boundedElastic()). TypeScript: используйте асинхронные версии API (fs.promises.*, bcrypt.hash) с await.",
+      "limitations": "Код запуска и скрипты сборки не проверяются"
+    }
+  },
+  {
+    "id": "PERF-003",
+    "title": "Вложенный subscribe в RxJS",
+    "category": "Performance",
+    "check_type": "static",
+    "platforms": [
+      "angular"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "cwe": [],
+    "severity_note": "Серьёзность по умолчанию MEDIUM; LOW, если внутренний поток не зависит от значения внешнего.",
+    "docs": {
+      "what": [
+        "Подписка внутри подписки RxJS.",
+        "`.subscribe` внутри колбэка другого `.subscribe` в Angular. MEDIUM, если внутренний поток зависит от внешнего значения"
+      ],
+      "examples": [
+        {
+          "platform": "Angular",
+          "bad": "ngOnInit(): void {\n  this.route.params.subscribe((params) => {\n    this.userService.getUser(params[\"id\"]).subscribe((user) => {\n      this.user = user;\n    });\n  });\n}",
+          "good": "this.route.params\n  .pipe(switchMap((params) => this.userService.getUser(params[\"id\"])))\n  .subscribe((user) => (this.user = user));",
+          "note": "Плохо: параметр маршрута во внутреннем запросе. Хорошо: switchMap."
+        },
+        {
+          "platform": "Angular",
+          "bad": "this.auth.user$.subscribe(() => {\n  this.settings.load().subscribe((s) => (this.settings = s));\n});",
+          "good": "this.config$.subscribe((cfg) => {\n  setTimeout(() => this.api.ping(cfg.url).subscribe(), 5000);\n});",
+          "note": "Плохо: внутренний поток не зависит от внешнего. Хорошо: подписка в обработчике таймера."
+        }
+      ],
+      "why": [
+        "Внутренняя подписка живёт отдельно от внешней. Когда внешний поток выдаёт новое значение, старый запрос не отменяется, и его поздний ответ может перезаписать актуальные данные. Ошибки внутреннего потока тоже не попадают в общий обработчик."
+      ],
+      "conditions": [
+        "Вызов `.subscribe(...)` находится внутри колбэка другого `.subscribe(...)`: стрелочной функции, `function` или объекта наблюдателя `{ next, error, complete }`.",
+        "Серьёзность MEDIUM, если во внутреннем вызове (в выражении перед `.subscribe` или в его аргументах) используется параметр колбэка внешнего `subscribe` или переменная, объявленная в этом колбэке.",
+        "Иначе LOW.",
+        "Проверяются все файлы платформы Angular, не только компоненты: вложенные подписки встречаются и в сервисах."
+      ],
+      "key_formats": null,
+      "except": [
+        "Внутренний `subscribe` находится в обработчике, не связанном с потоком: колбэк `addEventListener`, `setTimeout`, `setInterval`, `requestAnimationFrame`, вложенный между внешним и внутренним `subscribe`.",
+        "Внутренний `subscribe` в методе, который вызывается из колбэка. Такой случай лексически не виден.",
+        "Операторы `switchMap`, `mergeMap`, `concatMap`, `exhaustMap` внутри `pipe` без вложенного `subscribe`."
+      ],
+      "llm_role": "Только объяснение и патч. Решение принимает анализатор.",
+      "overlap": "",
+      "recommendation": "Объедините потоки операторами в pipe: switchMap отменяет предыдущий запрос, mergeMap выполняет параллельно, concatMap по очереди; для независимых потоков используйте forkJoin или combineLatest. Подписывайтесь один раз.",
+      "limitations": "Подписки в методах, вызванных из колбэка, не находятся"
+    }
+  },
+  {
+    "id": "PERF-004",
+    "title": "Линейный поиск по коллекции внутри цикла",
+    "category": "Performance",
+    "check_type": "static",
+    "platforms": [
+      "java",
+      "ts_backend",
+      "react",
+      "angular"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 3,
+    "cwe": [],
+    "severity_note": "Серьёзность MEDIUM.",
+    "docs": {
+      "what": [
+        "Поиск по списку на каждой итерации цикла.",
+        "`contains`, `indexOf`, `includes`, `find`, `some` по списку или массиву внутри цикла"
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "List<Long> blockedIds = blockedUserRepository.findAllIds();\nfor (Order order : orders) {\n    if (blockedIds.contains(order.getUserId())) {\n        order.reject();\n    }\n}",
+          "good": "Set<Long> blockedIds = new HashSet<>(blockedUserRepository.findAllIds());\nfor (Order order : orders) {\n    if (blockedIds.contains(order.getUserId())) order.reject();\n}",
+          "note": "Плохо: List.contains в for-each. Хорошо: поиск по Set."
+        },
+        {
+          "platform": "TypeScript",
+          "bad": "const blockedIds: string[] = await loadBlocked();\nconst rejected = orders.filter((o) => blockedIds.includes(o.userId));",
+          "good": "for (const doc of docs) {\n  if ([\"draft\", \"review\"].includes(doc.status)) pending.push(doc);\n}",
+          "note": "Плохо: includes в filter. Хорошо: маленький литерал."
+        }
+      ],
+      "why": [
+        "Поиск по списку перебирает элементы по одному. Внутри цикла число сравнений равно произведению размеров коллекций: для двух коллекций по 10 000 элементов это до 100 млн сравнений. Set или Map находят элемент за одно обращение."
+      ],
+      "conditions": [
+        "В теле цикла, включая колбэк итерационного метода, вызывается линейный поиск: Java: `contains`, `indexOf`, `lastIndexOf`, `remove(<объект>)` у списка; `Collections.frequency(<список>, ...)`;; TypeScript: `includes`, `indexOf`, `lastIndexOf`, `find`, `findIndex`, `some` у массива.",
+        "Коллекция, по которой идёт поиск, – список или массив, и это видно в том же файле: Java: объявление с типом `List<...>`, `ArrayList<...>`, `LinkedList<...>` или инициализатор `new ArrayList<>(...)`, `new LinkedList<>(...)`, `Arrays.asList(...)`, `List.of(...)`, `.toList()`, `.collect(Collectors.toList())`;; TypeScript: тип `T[]`, `Array<T>`, `ReadonlyArray<T>` или инициализатор `[...]`, `Array.from(...)`, `Object.keys(...)`, `Object.values(...)`, результат `.map(...)`, `.filter(...)`, `.slice(...)`.",
+        "Коллекция объявлена вне цикла и не является коллекцией, которую этот цикл обходит.",
+        "Если тип коллекции определить нельзя (поле из другого класса, результат метода без объявленного типа, `var` с неизвестным инициализатором), правило не срабатывает. Так исключаются ложные срабатывания на строках: `name.includes(\"x\")` и `text.indexOf(\":\")` у строки не являются поиском по коллекции."
+      ],
+      "key_formats": null,
+      "except": [
+        "Коллекция поиска – литерал не больше чем из 10 элементов: `[\"draft\", \"review\"].includes(status)`, `List.of(\"A\", \"B\").contains(x)`, а также переменная, объявленная таким литералом.",
+        "Малый фиксированный цикл (не больше 10 итераций).",
+        "Поиск по `Set` или `Map` (`contains`, `has`, `get`, `containsKey`)."
+      ],
+      "llm_role": "Только объяснение и патч. Решение принимает анализатор.",
+      "overlap": "",
+      "recommendation": "Перед циклом постройте Set (для проверки наличия) или Map по ключу (для поиска объекта) и используйте внутри цикла contains, has или get.",
+      "limitations": "Тип коллекции должен быть виден в том же файле"
+    }
+  },
+  {
+    "id": "PERF-005",
+    "title": "Повторное дорогое вычисление внутри цикла",
+    "category": "Performance",
+    "check_type": "static",
+    "platforms": [
+      "java",
+      "ts_backend",
+      "react",
+      "angular"
+    ],
+    "default_severity": "LOW",
+    "stage": 3,
+    "cwe": [],
+    "severity_note": "Серьёзность LOW.",
+    "docs": {
+      "what": [
+        "Одинаковое дорогое вычисление на каждой итерации.",
+        "Компиляция регулярного выражения, создание форматтера, `JSON.parse` одной строки, сортировка неизменного массива в цикле"
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "for (String line : lines) {\n    if (line.matches(\"\\\\d{4}-\\\\d{2}-\\\\d{2}\")) {\n        dates.add(line);\n    }\n}",
+          "good": "Pattern datePattern = Pattern.compile(\"\\\\d{4}-\\\\d{2}-\\\\d{2}\");\nfor (String line : lines) {\n    if (datePattern.matcher(line).matches()) dates.add(line);\n}",
+          "note": "Плохо: String.matches с литералом. Хорошо: скомпилированный Pattern."
+        },
+        {
+          "platform": "TypeScript",
+          "bad": "for (const row of rows) {\n  const config = JSON.parse(configText);\n  row.currency = config.currency;\n}",
+          "good": "for (const msg of messages) {\n  handle(JSON.parse(msg.body));\n}",
+          "note": "Плохо: JSON.parse одной и той же строки. Хорошо: разбирается строка из итерации."
+        }
+      ],
+      "why": [
+        "Компиляция регулярного выражения, создание форматтера или разбор JSON стоят заметно больше обычной операции. Если аргумент не меняется, цикл повторяет одну и ту же работу на каждой итерации."
+      ],
+      "conditions": [
+        "В теле цикла вызывается дорогая операция:",
+        "Java: `Pattern.compile(p)`, значение `p`",
+        "Java: `s.matches(p)`, `s.replaceAll(p, r)`, `s.replaceFirst(p, r)`, значение `p`",
+        "Java: `s.split(p)`, если `p` – литерал длиннее одного символа, значение `p`",
+        "Java: `DateTimeFormatter.ofPattern(f)`, `new SimpleDateFormat(f)`, `new DecimalFormat(f)`, значение `f`",
+        "Java: `new ObjectMapper()`, `new Gson()` (результат всегда одинаков)",
+        "Java: `MessageDigest.getInstance(a)`, `Cipher.getInstance(a)`, значение `a`",
+        "TypeScript: `new RegExp(p, flags)`, значение `p`",
+        "TypeScript: `JSON.parse(x)`, `JSON.stringify(x)`, `structuredClone(x)`, значение `x`",
+        "TypeScript: `arr.sort(...)`, `arr.toSorted(...)`, значение `arr`",
+        "TypeScript: `new Intl.NumberFormat(...)`, `new Intl.DateTimeFormat(...)`, `new Intl.Collator(...)`, все аргументы",
+        "Аргумент операции не зависит от итерации: это литерал, константа или переменная, объявленная вне цикла и не изменяемая в нём. Изменением считается присваивание (`=`, `+=`), `++`/`--`, а для массивов и объектов также `push`, `pop`, `splice`, `shift`, `unshift`, присваивание элементу или свойству (`arr[i] =`, `obj.x =`)."
+      ],
+      "key_formats": null,
+      "except": [
+        "Аргумент зависит от итерации: переменная цикла, переменная из тела цикла или изменяемая в цикле.",
+        "Малый фиксированный цикл (не больше 10 итераций).",
+        "`Matcher.matches()` без аргументов, `Pattern` из поля: уже скомпилированный шаблон.",
+        "Литерал регулярного выражения `/.../` в TypeScript: движок компилирует его один раз."
+      ],
+      "llm_role": "Только объяснение и патч. Решение принимает анализатор.",
+      "overlap": "",
+      "recommendation": "Выполните вычисление один раз перед циклом и переиспользуйте результат: скомпилированный Pattern, готовый форматтер, разобранный объект, отсортированный массив. В Java неизменяемые значения уровня класса вынесите в поля private static final.",
+      "limitations": "Список операций фиксирован, пользователь его не меняет"
+    }
+  },
+  {
+    "id": "PERF-006",
+    "title": "Конкатенация строк в цикле",
+    "category": "Performance",
+    "check_type": "static",
+    "platforms": [
+      "java"
+    ],
+    "default_severity": "LOW",
+    "stage": 3,
+    "cwe": [],
+    "severity_note": "Серьёзность LOW.",
+    "docs": {
+      "what": [
+        "Строка накапливается через += в цикле (Java).",
+        "`s += ...` или `s = s + ...` для String, объявленной вне цикла"
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "String csv = \"\";\nfor (User user : users) {\n    csv += user.getName() + \";\";\n}",
+          "good": "StringBuilder csv = new StringBuilder();\nfor (User user : users) {\n    csv.append(user.getName()).append(';');\n}",
+          "note": "Плохо: += в for-each. Хорошо: StringBuilder."
+        },
+        {
+          "platform": "Java",
+          "bad": "String report = header;\nwhile (it.hasNext()) {\n    Row r = it.next();\n    report = report + r.title();\n    report += \"\\n\";\n}",
+          "good": "for (User user : users) {\n    String line = user.getFirstName();\n    line += \" \" + user.getLastName();\n    lines.add(line);\n}",
+          "note": "Плохо: s = s + ... в while, две строки. Хорошо: переменная внутри цикла."
+        }
+      ],
+      "why": [
+        "Строка в Java неизменяема: каждая конкатенация создаёт новую строку и копирует в неё всё накопленное. В цикле время растёт квадратично от длины результата."
+      ],
+      "conditions": [
+        "Переменная объявлена с типом `String` вне цикла: локальная переменная того же метода или поле класса.",
+        "В теле цикла ей присваивается результат конкатенации с её же значением: `s += ...` или `s = s + ...`."
+      ],
+      "key_formats": null,
+      "except": [
+        "Малый фиксированный цикл (не больше 10 итераций).",
+        "Переменная объявлена внутри цикла.",
+        "Используется `StringBuilder`, `StringJoiner`, `String.join`, `Collectors.joining`."
+      ],
+      "llm_role": "Только объяснение и патч. Решение принимает анализатор.",
+      "overlap": "",
+      "recommendation": "Используйте StringBuilder; для объединения коллекции через разделитель – String.join или Collectors.joining.",
+      "limitations": "Только Java"
     }
   },
   {

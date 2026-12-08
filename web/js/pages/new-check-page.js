@@ -1102,7 +1102,7 @@ class NewCheckPage extends BasePage {
       : '<span class="badge badge-code">Код</span>';
     const hint = !selectable
       ? (isLlm ? 'включается с LLM' : 'недоступно')
-      : (executable ? '' : 'не выполняется');
+      : (executable ? '' : 'пока не выполняется');
     const itemClass = isLlm ? 'rule-llm-locked' : (selectable ? '' : 'rule-unavailable');
     return `
       <div class="rule-item ${itemClass}">

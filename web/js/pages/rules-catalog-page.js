@@ -40,9 +40,11 @@ class RulesCatalogPage extends BasePage {
     this.searchClearBtn = this.$('catalog-search-clear');
     this.categorySelect = this.$('catalog-category');
     this.typeSelect = this.$('catalog-type');
+    this.statusSelect = this.$('catalog-status');
     this.platformSelect = this.$('catalog-platform');
     this.staticCount = this.$('catalog-static-count');
     this.llmCount = this.$('catalog-llm-count');
+    this.readyCount = this.$('catalog-ready-count');
 
     this.rules = null;
     this.total = 0;
@@ -64,7 +66,7 @@ class RulesCatalogPage extends BasePage {
       this.render();
       this.searchInput.focus();
     });
-    [this.categorySelect, this.typeSelect, this.platformSelect].forEach(select => {
+    [this.categorySelect, this.typeSelect, this.statusSelect, this.platformSelect].forEach(select => {
       select?.addEventListener('change', () => this.render());
     });
     this.resetBtn?.addEventListener('click', () => this.resetFilters());
@@ -114,6 +116,7 @@ class RulesCatalogPage extends BasePage {
     this.searchInput.value = '';
     this.categorySelect.value = 'all';
     this.typeSelect.value = 'all';
+    if (this.statusSelect) this.statusSelect.value = 'all';
     this.platformSelect.value = 'all';
     this.render();
     this.searchInput.focus();
@@ -124,6 +127,7 @@ class RulesCatalogPage extends BasePage {
       this.searchInput.value.trim()
       || this.categorySelect.value !== 'all'
       || this.typeSelect.value !== 'all'
+      || (this.statusSelect && this.statusSelect.value !== 'all')
       || this.platformSelect.value !== 'all'
     );
   }
@@ -143,6 +147,7 @@ class RulesCatalogPage extends BasePage {
     const query = this.searchInput.value.trim().toLowerCase();
     const category = this.categorySelect.value;
     const type = this.typeSelect.value;
+    const status = this.statusSelect?.value ?? 'all';
     const platform = this.platformSelect.value;
 
     return this.rules.filter(rule => {
@@ -153,6 +158,7 @@ class RulesCatalogPage extends BasePage {
       }
       if (category !== 'all' && rule.category !== category) return false;
       if (type !== 'all' && rule.check_type !== type) return false;
+      if (status !== 'all' && RuleStatus.of(rule)?.key !== status) return false;
       if (platform !== 'all' && !rule.platforms.includes(platform)) return false;
       return true;
     });
@@ -169,6 +175,7 @@ class RulesCatalogPage extends BasePage {
 
     this.staticCount.textContent = String(this.rules.filter(rule => rule.check_type !== 'llm').length);
     this.llmCount.textContent = String(this.rules.filter(rule => rule.check_type === 'llm').length);
+    if (this.readyCount) this.readyCount.textContent = String(this.rules.filter(rule => RuleStatus.of(rule)?.key === 'ready').length);
 
     this.searchClearBtn.classList.toggle('hidden', !query);
     this.resetBtn.classList.toggle('hidden', !this.isFiltered());
@@ -236,7 +243,7 @@ class RulesCatalogPage extends BasePage {
   groupTemplate(group) {
     return `
       <tr class="catalog-group-row">
-        <th colspan="5" scope="rowgroup">
+        <th colspan="6" scope="rowgroup">
           <span class="catalog-group-name">${Dom.escapeHtml(group.title)}</span>
           <span class="catalog-group-count">${group.items.length} ${this.plural(group.items.length, 'правило')}</span>
         </th>
@@ -257,6 +264,7 @@ class RulesCatalogPage extends BasePage {
         <td class="catalog-id">${Dom.escapeHtml(rule.id)}</td>
         <td class="catalog-name"><a href="${RuleRoute.href(rule.id)}">${this.highlight(rule.title, query)}</a></td>
         <td><span class="catalog-type catalog-type--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM' : 'Код'}</span></td>
+        <td>${RuleStatus.badge(rule)}</td>
         <td><div class="catalog-platforms">${platforms}</div></td>
         <td>
           <div class="catalog-severity-cell">
@@ -284,6 +292,7 @@ class RulesCatalogPage extends BasePage {
       <tr class="catalog-skeleton-row" aria-hidden="true">
         <td><span class="catalog-skeleton catalog-skeleton--id"></span></td>
         <td><span class="catalog-skeleton ${titleWidth}"></span></td>
+        <td><span class="catalog-skeleton catalog-skeleton--type"></span></td>
         <td><span class="catalog-skeleton catalog-skeleton--type"></span></td>
         <td><span class="catalog-skeleton catalog-skeleton--platforms"></span></td>
         <td><span class="catalog-skeleton catalog-skeleton--severity"></span></td>

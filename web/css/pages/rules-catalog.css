@@ -530,7 +530,7 @@ body.rules-route .top-bar {
   }
 
   .catalog-table {
-    min-width: 760px;
+    min-width: 880px;
   }
 }
 
@@ -557,4 +557,26 @@ body.rules-route .top-bar {
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+/* Статус выполнения правила (RuleStatus): каталог, легенда, карточка правила */
+.rule-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rule-status--ready {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.rule-status--pending {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
 }

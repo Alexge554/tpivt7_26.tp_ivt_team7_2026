@@ -251,4 +251,64 @@ test.describe('E2E: правила', () => {
     await expect(page.locator('#catalog-error')).toBeHidden();
     await expect(new RulesPage(page).rows.first()).toBeVisible();
   });
+
+  // #44, #49: статус выполнения берётся из available в GET /api/v1/rules и совпадает в каталоге и карточке.
+  test('Статус выполнения в каталоге и карточке совпадает с ответом бэкенда', async ({ page, app }) => {
+    const responsePromise = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/v1/rules' && response.request().method() === 'GET'
+    );
+    await app.reload('authenticated');
+    const catalog: { items: { id: string; check_type: string; available: boolean }[] } = await (await responsePromise).json();
+    const expected = (id: string) => {
+      const rule = catalog.items.find(item => item.id === id);
+      if (!rule) throw new Error(`Нет правила ${id} в GET /api/v1/rules`);
+      if (!rule.available) return 'Пока не выполняется';
+      return rule.check_type === 'llm' ? 'Выполняется с LLM' : 'Выполняется';
+    };
+
+    const rules = new RulesPage(page);
+    await rules.open();
+    await expect(rules.rows.first()).toBeVisible();
+    // подключённое правило, правило без реализации или ждущее #40, LLM-правило и правило производительности
+    for (const id of ['SEC-001', 'SEC-006', 'SEC-003', 'PERF-001']) {
+      await expect(rules.status(id)).toHaveText(expected(id));
+    }
+    await rules.filter('status', 'ready');
+    const ready = catalog.items.filter(rule => rule.available).length;
+    await expect(rules.rows).toHaveCount(ready);
+    await expect(page.locator('#catalog-ready-count')).toHaveText(String(ready));
+
+    for (const id of ['SEC-001', 'SEC-006', 'PERF-001']) {
+      await page.goto(`/#/rules/${id}`);
+      await expect(rules.detail.locator('.rule-status')).toHaveText(expected(id));
+    }
+  });
+
+  test('Правила производительности есть в каталоге с карточками (#49)', async ({ page }) => {
+    const rules = new RulesPage(page);
+    await rules.open();
+    await rules.filter('category', 'Performance');
+    await expect(rules.rows).toHaveCount(6);
+    await rules.openRule('PERF-001');
+    for (const name of ['Что проверяем', 'Примеры', 'Условия срабатывания', 'Когда не срабатывает', 'Ограничения MVP', 'Рекомендация']) {
+      await expect(rules.detail.getByRole('heading', { name, exact: true })).toBeVisible();
+    }
+    await expect(rules.detail.locator('.example-box.bad code').first()).toContainText('findById');
+  });
+
+  test('В настройках проверки статус выполнения берётся из execution_available', async ({ page, app, newCheck }) => {
+    for (const category of ['Security', 'Performance'] as const) {
+      await newCheck.openGroup(category);
+    }
+    const settings = await page.evaluate(async () => {
+      const response = await fetch('/api/v1/rules', { credentials: 'include' });
+      return (await response.json()) as { items: { id: string; check_type: string; available: boolean }[] };
+    });
+    for (const rule of settings.items.filter(item => ['SEC-006', 'PERF-001'].includes(item.id))) {
+      const item = app.newCheckView.locator('.rule-item').filter({ hasText: rule.id });
+      const hint = item.locator('.rule-unavailable-hint');
+      if (rule.available) await expect(hint).toHaveCount(0);
+      else await expect(hint).toHaveText(/недоступно|пока не выполняется/);
+    }
+  });
 });

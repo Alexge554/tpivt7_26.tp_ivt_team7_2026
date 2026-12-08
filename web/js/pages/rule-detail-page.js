@@ -32,8 +32,6 @@ class RuleDetailPage extends BasePage {
   static LLM_BANNER = 'Модель подтверждает замечания и готовит объяснения; проверки с LLM включаются при запуске анализа.';
   static LLM_OFF_LEAD = 'LLM на сервере не настроена.';
   static LLM_OFF_TEXT = 'Правило сейчас не выполнится. Когда LLM будет настроена, включите проверки с LLM при запуске анализа.';
-  // Строка о MVP для статического правила — вики «Правила: каталог и страница правила», п. 4.1(2)
-  static MVP_LINE = 'Входит в MVP. Правило включено по умолчанию; его можно выключить для отдельного запуска в блоке «Что проверять» на экране «Новая проверка».';
 
   async open(ruleId) {
     // Навигация «пред./след.» не должна мешать карточке: без каталога она просто скрыта
@@ -93,8 +91,15 @@ class RuleDetailPage extends BasePage {
       this.card('Условия срабатывания', this.list(d.conditions) + this.keyFormats(d.key_formats)),
       this.card('Когда не срабатывает', this.list(d.except)),
       this.llmRoleVisible(rule) ? this.card('Роль LLM', this.llmRoleBody(rule)) : '',
+      this.limitations(d.limitations),
       this.card('Рекомендация', this.paragraphs([d.recommendation]), 'rule-recommendation-card')
     ].join('');
+  }
+
+  // «Ограничения MVP»: что анализатор пока не проверяет (страницы требований к правилам на вики)
+  limitations(value) {
+    const items = (Array.isArray(value) ? value : [value]).filter(text => text && text.trim());
+    return items.length ? this.card('Ограничения MVP', this.paragraphs(items)) : '';
   }
 
   // «Роль LLM» показывается у LLM-правил и у статических, где модель
@@ -129,6 +134,7 @@ class RuleDetailPage extends BasePage {
         <div class="rule-meta">
           ${this.metaItem('Категория', Dom.escapeHtml(category))}
           ${this.metaItem('Тип проверки', `<span class="rule-type-badge rule-type-badge--${isLlm ? 'llm' : 'static'}">${isLlm ? 'LLM' : 'Код · Статическая'}</span>`)}
+          ${RuleStatus.of(rule) ? this.metaItem('Статус', RuleStatus.badge(rule)) : ''}
           ${this.metaItem('Платформы', Dom.escapeHtml(platforms))}
           ${this.metaItem('Серьёзность', `
             <div class="rule-severity-line">
@@ -139,7 +145,7 @@ class RuleDetailPage extends BasePage {
           ${cweItems.length ? this.metaItem('CWE', `<span class="rule-cwe-list">${cwe}</span>`) : ''}
         </div>
         ${isLlm ? this.llmBanner(rule) : ''}
-        ${isLlm ? '' : `<p class="rule-mvp-line">${Dom.escapeHtml(RuleDetailPage.MVP_LINE)}</p>`}
+        ${!isLlm && RuleStatus.of(rule) ? `<p class="rule-mvp-line">${Dom.escapeHtml(RuleStatus.of(rule).text)}</p>` : ''}
       </section>
     `;
   }
