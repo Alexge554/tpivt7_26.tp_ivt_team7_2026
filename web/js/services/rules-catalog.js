@@ -1,4 +1,5 @@
-// Каталог правил SEC-001–SEC-010 и REL-001–REL-007 — тексты из спецификации проверок 1.4
+// Каталог правил SEC-001–SEC-010, REL-001–REL-007 и MNT-001 — тексты из спецификации проверок 1.4
+// и согласованных требований к правилам (REL #50, MNT #43).
 // (тот же снимок, что загружает в БД миграция core/.../V3__seed_rule_catalogue.sql).
 // Метаданные и доступность правил приходят из GET /api/v1/rules; описания (docs) и CWE — отсюда,
 // потому что GET /api/v1/rules/{rule_id} пока не реализован. Формат повторяет поля rules.docs.
@@ -930,6 +931,69 @@ const RulesCatalog = [
       "overlap": "Ловит SpotBugs (ES_COMPARING_STRINGS_WITH_EQ) и Sonar. Оставлено ради единого отчёта и как простое правило для первого этапа.",
       "recommendation": "Использовать .equals(): \"ADMIN\".equals(role) или Objects.equals(a, b).",
       "limitations": "Типы из других файлов не видны"
+    }
+  },
+  {
+    "id": "MNT-001",
+    "title": "Высокая цикломатическая сложность",
+    "category": "Maintainability",
+    "check_type": "static",
+    "platforms": [
+      "java",
+      "ts_backend",
+      "react",
+      "angular"
+    ],
+    "default_severity": "LOW",
+    "stage": 1,
+    "cwe": [],
+    "severity_note": "LOW при сложности 11–15, MEDIUM от 16; для функциональных компонентов React пороги на 5 выше.",
+    "docs": {
+      "what": [
+        "Метод содержит слишком много независимых ветвлений, из-за чего его трудно понять, покрыть тестами и безопасно изменить.",
+        "Сложность = 1 + число точек ветвления: `if`, циклы, `case`, `catch`, тернарный оператор, `&&` и `||`, в TypeScript ещё `??`. Лямбды и вложенные функции считаются частью внешнего метода."
+      ],
+      "examples": [
+        {
+          "platform": "Java",
+          "bad": "BigDecimal discount(Order order, Customer c) {\n    if (order == null || c == null) {\n        return BigDecimal.ZERO;\n    }\n    BigDecimal d = BigDecimal.ZERO;\n    if (c.isVip() && order.total() > 10_000) {\n        d = d.add(VIP);\n    } else if (c.isNew()) {\n        d = d.add(WELCOME);\n    }\n    for (Item item : order.items()) {\n        if (item.onSale() && !item.isGift()) {\n            d = d.add(item.saleDiscount());\n        }\n    }\n    try {\n        d = d.add(promo.apply(order));\n    } catch (PromoException e) {\n        log.warn(\"promo skipped\", e);\n    }\n    return d.compareTo(MAX) > 0 ? MAX : d;\n}",
+          "good": "int sumPositive(List<Integer> xs, boolean strict) {\n    int sum = 0;\n    for (int x : xs) {\n        if (x > 0 && strict) {\n            sum += x;\n        }\n    }\n    return sum;\n}",
+          "note": "11 против 4: при сложности больше 10 правило даёт LOW, простой метод замечаний не получает."
+        },
+        {
+          "platform": "TypeScript",
+          "bad": "function canPublish(post: Post, user: User): boolean {\nif (user) {\nif (!user.isBlocked) {\nif (post) {\nif (post.status === \"READY\") {\nif (post.authorId === user.id || user.role === \"ADMIN\") {\n// ... ещё 6 вложенных условий (итого сложность 13)\n}\n}\n}\n}\n}\nreturn false;\n}",
+          "good": "function canPublish(post: Post, user: User): boolean {\nif (!user || user.isBlocked) return false;\nif (!post || post.status !== \"READY\") return false;\nreturn post.authorId === user.id || user.role === \"ADMIN\";\n}",
+          "note": "13 против 6: ранние возвраты убирают вложенность."
+        },
+        {
+          "platform": "React (TSX)",
+          "bad": "export function OrderCard({ order, user, onPay }: Props) {\n  if (!order || order.deleted) return null;\n  const canPay = order.status === \"NEW\" && user?.id === order.ownerId;\n  const price = order.discount ? order.price * 0.9 : order.price;\n  return (\n    <div className={order.urgent ? \"card card-urgent\" : \"card\"}>\n      <h3>{order.title || \"Без названия\"}</h3>\n      {order.items.length > 0 && <Items items={order.items} />}\n      {order.comment && <p>{order.comment}</p>}\n      {order.delivery ? <Delivery d={order.delivery} /> : <Pickup />}\n      {user && user.isAdmin && <AdminTools id={order.id} />}\n      {canPay && price > 0 && <button onClick={() => onPay(order.id)}>Оплатить</button>}\n      {order.tags?.length ? <Tags tags={order.tags} /> : null}\n      <footer>{order.updatedAt ?? order.createdAt}</footer>\n    </div>\n  );\n}",
+          "good": "export function OrderCard({ order, user, onPay }: Props) {\n  if (!order) return null;\n  const canPay = order.status === \"NEW\" && user?.id === order.ownerId;\n  const price = order.discount ? order.price * 0.9 : order.price;\n  return (\n    <div className={order.urgent ? \"card card-urgent\" : \"card\"}>\n      <h3>{order.title || \"Без названия\"}</h3>\n      {order.items.length > 0 && <Items items={order.items} />}\n      {order.comment && <p>{order.comment}</p>}\n      {order.delivery ? <Delivery d={order.delivery} /> : <Pickup />}\n      {user && user.isAdmin && <AdminTools id={order.id} />}\n      {canPay && price > 0 && <button onClick={() => onPay(order.id)}>Оплатить</button>}\n      {order.tags?.length ? <Tags tags={order.tags} /> : null}\n      <footer>{order.updatedAt ?? order.createdAt}</footer>\n    </div>\n  );\n}",
+          "note": "16 против 15: для компонентов React порог начинается с 16, поэтому первый вариант даёт LOW, второй — без замечания."
+        }
+      ],
+      "why": [
+        "Сложный метод может быть полностью корректным, но каждая ветка требует отдельного теста, а любая правка рискует сломать соседний путь. Сложность измерима числом, поэтому в отличие от субъективного «код выглядит плохо» это объективный критерий."
+      ],
+      "conditions": [
+        "Сложность = 1 + число ветвлений. Считаются `if` (включая `else if`), `for`, for-each, `for...of`, `for...in`, `while`, `do...while`, `case` (кроме `default`), `catch`, тернарный `?:`, `&&` и `||` (каждый оператор цепочки), в TypeScript ещё `??` и `??=`.",
+        "Лямбды, стрелочные функции и вложенные функции внутри единицы отдельно не проверяются: их ветвления прибавляются к внешнему методу, функции или компоненту.",
+        "Обычный метод или функция: сложность 11–15 — LOW, от 16 — MEDIUM. Для функциональных компонентов React пороги на 5 выше: LOW 16–20, MEDIUM от 21.",
+        "Метод из одного `switch`, где каждая ветка возвращает константу (таблица соответствий), при превышении порога получает INFO, ниже порога замечания нет.",
+        "Пороги задаются конфигурацией сервера (`mnt-001.low-threshold`, `mnt-001.medium-threshold`, `mnt-001.react-component-bonus`) и в интерфейсе MVP не настраиваются.",
+        "Подавление: комментарий `reviewer-ignore: MNT-001 причина` на строке объявления или выше, в том числе над аннотациями и JSDoc."
+      ],
+      "key_formats": null,
+      "except": [
+        "Сгенерированный код: в первых 20 строках файла есть `@generated`, `Generated by`, `DO NOT EDIT`, `auto-generated` или `<auto-generated>`; путь содержит `generated` или `generated-sources`; файл заканчивается на `.generated.ts`; Java-класс или метод с аннотацией `@Generated`.",
+        "Таблица соответствий: метод из одного `switch`, который возвращает литералы, константы или элементы перечисления, получает INFO вместо LOW/MEDIUM.",
+        "Не считаются `else`, `default`, `try`, `finally`, `return`, `break`, `continue`, `throw`, вызовы `filter`/`map`, побитовые `&` и `|`, опциональная цепочка `?.`, необязательные параметры и типы, условные типы TypeScript.",
+        "Тестовые файлы не исключаются: сложный тест тоже трудно сопровождать."
+      ],
+      "llm_role": "Формулирует рекомендацию по рефакторингу под конкретный код: где применить ранние возвраты, какие блоки вынести в отдельные методы. Само значение считает анализатор.",
+      "overlap": "",
+      "recommendation": "Используйте ранние возвраты вместо вложенных `if`, вынесите самостоятельные блоки в отдельные методы, замените цепочки `if` и `switch` на таблицу соответствий (`Map`, объект-словарь) или полиморфизм. Для компонента React вынесите части разметки в дочерние компоненты, а вычисления — в хук или функцию вне компонента. Для INFO: если это намеренная таблица соответствий, её можно заменить на `Map` или `EnumMap` либо подавить замечание комментарием."
     }
   }
 ];
