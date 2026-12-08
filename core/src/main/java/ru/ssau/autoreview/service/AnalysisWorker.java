@@ -22,6 +22,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import ru.ssau.autoreview.analysis.ImplementedRules;
 import ru.ssau.autoreview.analysis.MaintainabilityAnalyzer;
+import ru.ssau.autoreview.analysis.PerformanceAnalyzer;
 import ru.ssau.autoreview.analysis.ReliabilityAnalyzer;
 import ru.ssau.autoreview.analysis.SecurityAnalyzer;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
@@ -115,6 +116,8 @@ public class AnalysisWorker {
         securityRules.retainAll(SecurityAnalyzer.SUPPORTED_RULES);
         Set<String> reliabilityRules = new HashSet<>(job.launch().enabledRules());
         reliabilityRules.retainAll(ReliabilityAnalyzer.SUPPORTED_RULES);
+        Set<String> performanceRules = new HashSet<>(job.launch().enabledRules());
+        performanceRules.retainAll(PerformanceAnalyzer.SUPPORTED_RULES);
         boolean checkComplexity = job.launch().enabledRules().contains(MaintainabilityAnalyzer.RULE_ID);
 
         var bySeverity = new LinkedHashMap<String, Integer>();
@@ -138,6 +141,9 @@ public class AnalysisWorker {
             if (!securityRules.isEmpty()) all.addAll(security.analyze(file.path(), source.text(), file.platform(), securityRules));
             if (!reliabilityRules.isEmpty()) {
                 all.addAll(reliability.analyze(file.path(), source.text(), file.platform(), reliabilityRules));
+            }
+            if (!performanceRules.isEmpty()) {
+                all.addAll(new PerformanceAnalyzer(file.path(), source.text(), file.platform(), performanceRules).analyze());
             }
             if (checkComplexity && MaintainabilityAnalyzer.supports(file.path())) {
                 for (var result : maintainability.analyze(file.path(), source.text())) {
