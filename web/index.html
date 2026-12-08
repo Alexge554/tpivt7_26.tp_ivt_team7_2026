@@ -452,8 +452,9 @@
         <h1>Каталог правил</h1>
         <p class="subtitle">Правила, по которым авторевьюер проверяет код на Java и TypeScript. Откройте правило, чтобы узнать, какую проблему оно выявляет, посмотреть примеры и рекомендацию по исправлению.</p>
         <div class="catalog-legend">
-          <span class="catalog-legend-item"><span class="catalog-type catalog-type--static">Код</span> статическая проверка, выполняется в MVP — <span id="catalog-static-count">0</span></span>
+          <span class="catalog-legend-item"><span class="catalog-type catalog-type--static">Код</span> статическая проверка — <span id="catalog-static-count">0</span></span>
           <span class="catalog-legend-item"><span class="catalog-type catalog-type--llm">LLM</span> проверка с помощью LLM, выполняется при включённой LLM — <span id="catalog-llm-count">0</span></span>
+          <span class="catalog-legend-item"><span class="rule-status rule-status--ready">Выполняется</span> подключено к анализу PR — <span id="catalog-ready-count">0</span></span>
         </div>
       </div>
 
@@ -483,6 +484,14 @@
               <option value="all">Все типы</option>
               <option value="static">Код</option>
               <option value="llm">LLM</option>
+            </select>
+          </div>
+          <div class="catalog-filter">
+            <label for="catalog-status">Статус</label>
+            <select class="catalog-select" id="catalog-status">
+              <option value="all">Все статусы</option>
+              <option value="ready">Выполняется</option>
+              <option value="pending">Пока не выполняется</option>
             </select>
           </div>
           <div class="catalog-filter">
@@ -526,15 +535,17 @@
           <colgroup>
             <col style="width: 104px">
             <col>
-            <col style="width: 150px">
-            <col style="width: 314px">
-            <col style="width: 236px">
+            <col style="width: 130px">
+            <col style="width: 170px">
+            <col style="width: 280px">
+            <col style="width: 220px">
           </colgroup>
           <thead>
             <tr>
               <th scope="col">ID</th>
               <th scope="col">Название</th>
               <th scope="col">Тип проверки</th>
+              <th scope="col">Статус</th>
               <th scope="col">Платформы</th>
               <th scope="col">Серьёзность</th>
             </tr>
@@ -650,6 +661,7 @@
   <script src="js/core/base-page.js"></script>
   <script src="js/core/router.js"></script>
   <script src="js/core/rule-route.js"></script>
+  <script src="js/core/rule-status.js"></script>
   <script src="js/core/report-route.js"></script>
   <script src="js/core/format.js"></script>
   <script src="js/config.js"></script>

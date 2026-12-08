@@ -22,8 +22,12 @@ export class RulesPage {
   async openRule(id: string) {
     await this.rows.locator(`.catalog-name a[href="#/rules/${id}"]`).click();
   }
+  /** Значок статуса выполнения в строке каталога. */
+  status(id: string): Locator {
+    return this.catalog.locator(`tr[data-rule="${id}"] .rule-status`);
+  }
   async back() { await this.page.locator('#rule-detail-back-btn').click(); }
-  async filter(kind: 'type' | 'category' | 'platform', value: string) {
+  async filter(kind: 'type' | 'category' | 'status' | 'platform', value: string) {
     await this.page.locator(`#catalog-${kind}`).selectOption(value);
   }
 }
