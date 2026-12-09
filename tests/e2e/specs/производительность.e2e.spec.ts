@@ -122,6 +122,7 @@ test('E2E-PERF-02: сохранённая категория влияет на �
         expect(launch.status(), await launch.text()).toBe(202);
         const { id } = await launch.json();
         await expect(page).toHaveURL(new RegExp(`#/analyses/${id}$`), { timeout: 60_000 });
+        await expect(report.exportJsonButton).toBeVisible({ timeout: 60_000 });
         await expect(report.exportJsonButton).toBeEnabled();
         for (const [ruleId, , , severity, file, line] of cases) {
           const row = report.row(ruleId);
@@ -158,5 +159,6 @@ test('E2E-PERF-02: сохранённая категория влияет на �
     }
   } finally {
     await dbPool.query('delete from analyses where owner_id = $1', [user.id]);
+    await dbPool.query('delete from projects where owner_id = $1', [user.id]);
   }
 });
