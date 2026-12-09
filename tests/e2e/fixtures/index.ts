@@ -1,7 +1,7 @@
 import { expect, test as base } from '@playwright/test';
 import type { Pool } from 'pg';
 import { createPool, SessionFactory } from '../../api/support/сессии';
-import type { SessionOptions, TestSession, TestUser } from '../../api/support/сессии';
+import type { SessionOptions, TestSession, TestUserOverrides } from '../../api/support/сессии';
 import { App } from '../pages/app';
 import { DetailPage } from '../pages/detail-page';
 import { Header } from '../pages/header';
@@ -10,7 +10,7 @@ import { ReportPage } from '../pages/report-page';
 import { assertE2EEnvironment, setSessionCookie } from '../support/окружение';
 
 export type Login = (
-  overrides?: Partial<TestUser>,
+  overrides?: TestUserOverrides,
   options?: SessionOptions,
 ) => Promise<TestSession>;
 

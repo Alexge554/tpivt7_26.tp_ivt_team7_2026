@@ -15,6 +15,8 @@ export interface TestSession {
   token: string;
 }
 
+export type TestUserOverrides = Partial<TestUser> & { githubId?: number };
+
 export interface SessionOptions {
   /** Отрицательное значение — сессия уже истекла (гостевой ответ /me) */
   expiresInSeconds?: number;
@@ -112,7 +114,7 @@ export class SessionFactory {
   }
 
   /** Пользователь с профилем; name/avatarUrl можно переопределить, в том числе на null. */
-  async createUser(overrides: Partial<TestUser> = {}): Promise<TestUser> {
+  async createUser(overrides: TestUserOverrides = {}): Promise<TestUser> {
     await this.sweepStaleUsers();
 
     const login = overrides.login ?? uniqueLogin();
@@ -126,7 +128,7 @@ export class SessionFactory {
        values ($1, $2, $3, $4)
        returning id, login, name, avatar_url`,
       // Диапазон выше реальных GitHub ID, чтобы не пересечься с данными разработчика
-      [randomInt(1_000_000_000_000, 280_000_000_000_000), login, name, avatarUrl],
+      [overrides.githubId ?? randomInt(1_000_000_000_000, 280_000_000_000_000), login, name, avatarUrl],
     );
 
     const row = result.rows[0];
@@ -157,7 +159,7 @@ export class SessionFactory {
 
   /** Пользователь + действующая сессия — обычное предусловие для тестов /me и logout. */
   async createActiveSession(
-    overrides: Partial<TestUser> = {},
+    overrides: TestUserOverrides = {},
     options: SessionOptions = {},
   ): Promise<TestSession> {
     const user = await this.createUser(overrides);
