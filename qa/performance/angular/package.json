@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "dependencies": {
+    "@angular/core": "^19.0.0",
+    "rxjs": "^7.8.0"
+  }
+}
