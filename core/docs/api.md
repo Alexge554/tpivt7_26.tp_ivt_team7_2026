@@ -101,7 +101,7 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 | `enabled_by_default` | Булева настройка включения по умолчанию из БД |
 | `available` | Булева фактическая готовность правила к выполнению |
 
-`available: true` показывает готовность правила к выполнению. Статические правила из `ImplementedRules` входят в конвейер анализа PR: SEC-001, SEC-004, SEC-005 и SEC-009 ([безопасность](security-analysis.md)), REL-001 и REL-003–REL-007 ([надёжность](reliability-analysis.md)), PERF-001–PERF-006 ([производительность](performance-analysis.md)), а также MNT-001 (цикломатическая сложность). Для SEC-003 и REL-002 `available: true` означает, что на сервере настроена LLM ([LLM-правила](llm.md#llm-правила-rel-002-и-sec-003)). API категорий отдельно показывает возможность выбора правила в настройках.
+`available: true` показывает готовность правила к выполнению. Статические правила из `ImplementedRules` входят в конвейер анализа PR: SEC-001, SEC-002, SEC-004–SEC-010 ([безопасность](security-analysis.md)), REL-001 и REL-003–REL-007 ([надёжность](reliability-analysis.md)), PERF-001–PERF-006 ([производительность](performance-analysis.md)), а также MNT-001 (цикломатическая сложность). Для SEC-003 и REL-002 `available: true` означает, что на сервере настроена LLM ([LLM-правила](llm.md#llm-правила-rel-002-и-sec-003)). API категорий отдельно показывает возможность выбора правила в настройках.
 
 Ошибки используют общую оболочку `{"error":{"code":"…","message":"…","details":{}}}`:
 
