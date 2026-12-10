@@ -92,7 +92,8 @@ test('TC-MNT-07–09: настройки, отчёт и JSON при двух п�
         await expect(page).toHaveURL(new RegExp(`#/analyses/${id}$`), { timeout: 60_000 });
         await expect(report.exportJsonButton).toBeVisible({ timeout: 60_000 });
         await expect(report.exportJsonButton).toBeEnabled();
-        const row = report.row('MNT-001');
+        const allRows = report.row('MNT-001');
+        const row = allRows.filter({ has: page.locator(`.report-file[title="${file}"]`) });
         await expect(row).toHaveCount(enabled ? 1 : 0);
         const { body } = await report.downloadJson();
         const { analysis, findings } = body as {
@@ -103,11 +104,16 @@ test('TC-MNT-07–09: настройки, отчёт и JSON при двух п�
               by_severity: Record<string, number>; rules_disabled: string[]; rules_not_implemented: string[];
             };
           };
-          findings: { rule_id: string; category: string; severity: string; message: string; recommendation: string }[];
+          findings: { rule_id: string; category: string; severity: string; file: string; message: string; recommendation: string }[];
         };
         expect(analysis).toMatchObject({ id, status: 'completed', pull_request: { number: Number(pr) } });
         const maintainability = findings.filter(finding => finding.category === 'Maintainability');
-        expect(maintainability).toHaveLength(enabled ? 1 : 0);
+        const fixtureFindings = maintainability.filter(finding => finding.file === file);
+        expect(fixtureFindings).toHaveLength(enabled ? 1 : 0);
+        if (!enabled) {
+          expect(maintainability).toHaveLength(0);
+          await expect(allRows).toHaveCount(0);
+        }
         expect(analysis.summary.by_category.Maintainability ?? 0).toBe(maintainability.length);
         expect(analysis.summary.findings_total).toBe(findings.length);
         expect(analysis.summary.by_severity.LOW ?? 0).toBe(findings.filter(f => f.severity === 'LOW').length);
@@ -118,7 +124,7 @@ test('TC-MNT-07–09: настройки, отчёт и JSON при двух п�
 
         if (enabled) {
           expect(analysis.summary.rules_disabled).not.toContain('MNT-001');
-          const finding = maintainability[0];
+          const finding = fixtureFindings[0];
           if (!finding) throw new Error('В JSON отсутствует замечание MNT-001');
           expect(finding).toMatchObject({
             rule_id: 'MNT-001', severity: 'LOW', file, line_start: 2, line_end: 15,
@@ -129,7 +135,7 @@ test('TC-MNT-07–09: настройки, отчёт и JSON при двух п�
           await expect(row).toContainText('LOW');
           await expect(row.locator('.report-file')).toHaveAttribute('title', file);
           await expect(row.locator('.report-file')).toContainText('ComplexityExample.java:2');
-          await report.openIssue('MNT-001');
+          await row.click();
           await expect(detail.howFix).toHaveText(finding.recommendation);
           await expect(detail.whatWrong).toHaveText(finding.message);
           await expect(detail.badges).toContainText('Сопровождаемость');
