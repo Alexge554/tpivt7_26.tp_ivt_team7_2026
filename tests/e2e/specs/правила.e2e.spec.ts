@@ -189,12 +189,47 @@ test.describe('E2E: правила', () => {
     await app.reload('authenticated');
     const response = await responsePromise;
     expect(response.ok()).toBe(true);
-    const catalog: { total: number } = await response.json();
+    const catalog: { total: number; items: { id: string }[] } = await response.json();
+    expect(catalog.items.find(item => item.id === 'MNT-001')).toMatchObject({
+      title: 'Высокая цикломатическая сложность',
+      category: 'Maintainability',
+      platforms: expect.arrayContaining(['java', 'ts_backend', 'react', 'angular']),
+      default_severity: 'LOW',
+      check_type: 'static',
+      available: true,
+    });
 
     const rules = new RulesPage(page);
     await rules.open();
     await expect(rules.rows.first()).toBeVisible();
     await expect(rules.rows).toHaveCount(catalog.total);
+  });
+
+  test('MNT-001 находится по коду и названию и открывается из каталога (TC-MNT-06)', async ({ page }) => {
+    const rules = new RulesPage(page);
+    const title = 'Высокая цикломатическая сложность';
+    await rules.open();
+    await rules.filter('category', 'Maintainability');
+
+    for (const query of ['MNT-001', title]) {
+      await rules.search.fill(query);
+      await expect(rules.rows).toHaveCount(1);
+      await expect(rules.rows.first()).toHaveAttribute('data-rule', 'MNT-001');
+    }
+    await expect(rules.status('MNT-001')).toHaveText('Выполняется');
+    await rules.openRule('MNT-001');
+    await expect(rules.detail.locator('.rule-title')).toContainText(title);
+    for (const text of ['Сопровождаемость', 'Java', 'TS-бэкенд', 'React', 'Angular', 'LOW 16–20', 'MEDIUM от 21', 'INFO']) {
+      await expect(rules.detail).toContainText(text);
+    }
+    await expect(rules.detail).toContainText(/11–15\s*—\s*LOW, от 16\s*—\s*MEDIUM/);
+    await expect(rules.detail).toContainText(/сгенерированный код/i);
+    await expect(rules.detail.locator('.example-box.bad code').first()).not.toBeEmpty();
+    await expect(rules.detail.locator('.example-box.good code').first()).not.toBeEmpty();
+    await expect(rules.detail.locator('.rule-recommendation-card')).toContainText(/ранние возвраты/i);
+    await test.info().attach('Карточка MNT-001', {
+      body: await rules.detail.screenshot(), contentType: 'image/png',
+    });
   });
 
   test('Совместные фильтры и общий сброс восстанавливают список', async ({ page }) => {
