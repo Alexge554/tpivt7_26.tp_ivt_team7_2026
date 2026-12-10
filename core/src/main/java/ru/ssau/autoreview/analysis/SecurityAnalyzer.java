@@ -15,7 +15,8 @@ import ru.ssau.autoreview.entity.enums.Severity;
 
 /** Per-file, lexical security checks. Does not execute source or contact external services. */
 public final class SecurityAnalyzer {
-    public static final Set<String> SUPPORTED_RULES = Set.of("SEC-001", "SEC-004", "SEC-005", "SEC-009");
+    public static final Set<String> SUPPORTED_RULES = Set.of("SEC-001", "SEC-002", "SEC-004", "SEC-005", "SEC-006",
+            "SEC-007", "SEC-008", "SEC-009", "SEC-010");
     private static final Pattern SECRET_NAME = Pattern.compile("password|passwd|pwd|secret|api[_-]?key|token|private[_-]?key|credential", Pattern.CASE_INSENSITIVE);
     private static final Pattern STOP_NAME = Pattern.compile("(?i)(?:.*(?:label|type|field|name|hint|placeholder|url|header|length|pattern)$|^(?:cache|storage|sort).*)");
     private static final Pattern KNOWN_KEY = Pattern.compile("sk_live_\\S+|AKIA[A-Z0-9]{16}|ghp_\\S+|(?s).*-----BEGIN.*PRIVATE KEY-----.*|eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]+");
@@ -62,6 +63,11 @@ public final class SecurityAnalyzer {
                 if (enabled.contains("SEC-005") && (platform == Platform.java || platform == Platform.ts_backend)) crypto(i, end, args);
                 if (enabled.contains("SEC-009") && platform != Platform.java) evaluation(i, end, args);
             }
+        }
+        var server = new HashSet<>(enabled);
+        server.retainAll(ServerSecurityAnalyzer.RULES);
+        if (!server.isEmpty()) {
+            findings.addAll(new ServerSecurityAnalyzer(file, source, platform, server, scanned, lineStarts).analyze());
         }
         findings.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
         return List.copyOf(findings);

@@ -44,7 +44,7 @@ class AnalysisWorkerTests {
                 new MaintainabilityAnalyzer(10, 15, 5), verifier, 1);
     }
     final AnalysisLaunchSettings launch = new AnalysisLaunchSettings(Map.of("rules", Map.of()),
-            Set.of("SEC-001", "SEC-005", "REL-001", "REL-007", "SEC-006"), List.of("SEC-004"), List.of("REL-002"));
+            Set.of("SEC-001", "SEC-005", "REL-001", "REL-007", "SEC-011"), List.of("SEC-004"), List.of("REL-002"));
     PullRequestFiles pr;
 
     @BeforeEach void setup() {
@@ -89,7 +89,7 @@ class AnalysisWorkerTests {
         assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Security"));
         assertEquals(List.of("SEC-004"), value.get("rules_disabled"));
         assertEquals(List.of("REL-002"), value.get("rules_not_run_llm"));
-        assertEquals(List.of("SEC-006"), value.get("rules_not_implemented"));
+        assertEquals(List.of("SEC-011"), value.get("rules_not_implemented"));
         verify(store, never()).fail(any(), any(), any());
     }
 
@@ -114,7 +114,7 @@ class AnalysisWorkerTests {
         assertEquals(3, value.get("findings_total"));
         assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Security"));
         assertEquals(2, ((Map<String, Integer>) value.get("by_category")).get("Reliability"));
-        assertEquals(List.of("SEC-006"), value.get("rules_not_implemented"));
+        assertEquals(List.of("SEC-011"), value.get("rules_not_implemented"));
     }
 
     @Test @SuppressWarnings("unchecked")
@@ -145,6 +145,45 @@ class AnalysisWorkerTests {
         var disabled = new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("SEC-001"), List.of("PERF-001"), List.of("REL-002"));
         worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, disabled));
         verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), eq(List.of()));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void serverSecurityFindingsAreStoredAndCountedInSummary() {
+        String sql = "class Users {\n  List<User> find(@RequestParam String email) {\n"
+                + "    String query = \"SELECT * FROM users WHERE email = '\" + email + \"'\";\n"
+                + "    return jdbcTemplate.query(query, mapper);\n  }\n}\n";
+        source("src/Secret.java", sql, pr.snapshot_id());
+        var withSql = new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("SEC-002", "SEC-006", "SEC-007",
+                "SEC-008", "SEC-010"), List.of(), List.of("REL-002"));
+
+        worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, withSql));
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), findings.capture());
+        List<SecurityFinding> found = findings.getValue();
+        assertEquals(List.of("SEC-002@4:CRITICAL"),
+                found.stream().map(f -> f.ruleId() + "@" + f.lineStart() + ":" + f.severity()).toList());
+        assertTrue(found.getFirst().message().contains("строке 3"));
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        Map<String, Object> value = summary.getValue();
+        assertEquals(1, value.get("findings_total"));
+        assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Security"));
+        assertEquals(1, ((Map<String, Integer>) value.get("by_severity")).get("CRITICAL"));
+        assertEquals(List.of(), value.get("rules_not_implemented"));
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void disabledServerSecurityRulesAreNotRun() {
+        source("src/Secret.java", "class A {\n  void f(String host) throws Exception {\n"
+                + "    new ProcessBuilder(\"sh\", \"-c\", \"ping \" + host).start();\n  }\n}\n", pr.snapshot_id());
+        var disabled = new AnalysisLaunchSettings(Map.of("rules", Map.of()), Set.of("SEC-001", "SEC-002"),
+                List.of("SEC-006"), List.of("REL-002"));
+        worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, disabled));
+        verify(store).saveFile(eq(ANALYSIS), eq("src/Secret.java"), eq(Platform.java), any(), eq(List.of()));
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        assertEquals(List.of("SEC-006"), summary.getValue().get("rules_disabled"));
     }
 
     @Test void disabledReliabilityRulesAreNotRun() {
