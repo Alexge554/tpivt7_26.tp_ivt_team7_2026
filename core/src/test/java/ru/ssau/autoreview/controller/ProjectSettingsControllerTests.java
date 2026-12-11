@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.ssau.autoreview.entity.User;
 import ru.ssau.autoreview.entity.UserSession;
 import ru.ssau.autoreview.github.GithubPullRequestClient;
+import ru.ssau.autoreview.repository.AnalysisRepository;
 import ru.ssau.autoreview.repository.ProjectRepository;
 import ru.ssau.autoreview.repository.UserRepository;
 import ru.ssau.autoreview.repository.UserSessionRepository;
@@ -88,6 +89,9 @@ class ProjectSettingsControllerTests {
 
     @MockitoBean
     private ProjectRepository projectRepository;
+
+    @MockitoBean
+    private AnalysisRepository analysisRepository;
 
     @MockitoBean
     private DependencyHealthService healthService;
