@@ -16,6 +16,7 @@ import ru.ssau.autoreview.dto.project.ProjectItem;
 import ru.ssau.autoreview.entity.User;
 import ru.ssau.autoreview.github.GithubException;
 import ru.ssau.autoreview.github.GithubRepositoryClient;
+import ru.ssau.autoreview.repository.AnalysisRepository;
 import ru.ssau.autoreview.repository.ProjectRepository;
 import ru.ssau.autoreview.repository.UserRepository;
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,7 +38,7 @@ class ProjectServiceTests {
         users = mock(UserRepository.class);
         github = mock(GithubRepositoryClient.class);
         writer = mock(ProjectWriter.class);
-        service = new ProjectService(projects, users, github, writer);
+        service = new ProjectService(projects, mock(AnalysisRepository.class), users, github, writer);
         var user = BeanUtils.instantiateClass(User.class);
         user.setId(userId);
         user.setGithubId(42L);
@@ -48,7 +49,7 @@ class ProjectServiceTests {
     @Test
     void createTrimsNameUsesCanonicalRepositoryAndChecksGithubBeforeSaving() {
         when(github.verify("acme/shop-backend", "developer", 42L)).thenReturn(new RepositoryItem("acme/Shop-Backend", true));
-        var created = new ProjectItem(UUID.randomUUID(), "shop-backend", "acme/Shop-Backend", null, Instant.EPOCH);
+        var created = new ProjectItem(UUID.randomUUID(), "shop-backend", "acme/Shop-Backend", null, null, Instant.EPOCH);
         when(writer.insert(userId, "shop-backend", "acme/Shop-Backend")).thenReturn(created);
 
         assertSame(created, service.create(userId, new CreateProjectRequest("  shop-backend  ", "acme/shop-backend")));

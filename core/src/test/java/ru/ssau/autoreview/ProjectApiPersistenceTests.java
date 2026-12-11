@@ -1,6 +1,7 @@
 package ru.ssau.autoreview;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import jakarta.persistence.EntityManager;
@@ -12,10 +13,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import ru.ssau.autoreview.entity.Analysis;
 import ru.ssau.autoreview.entity.Project;
 import ru.ssau.autoreview.entity.User;
+import ru.ssau.autoreview.entity.enums.AnalysisSource;
+import ru.ssau.autoreview.dto.project.ProjectItem;
 import ru.ssau.autoreview.repository.ProjectRepository;
 import ru.ssau.autoreview.service.ProjectNameTakenException;
+import ru.ssau.autoreview.service.ProjectService;
 import ru.ssau.autoreview.service.ProjectWriter;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProjectApiPersistenceTests {
     @Autowired private EntityManager entityManager;
     @Autowired private ProjectRepository projects;
+    @Autowired private ProjectService service;
     @Autowired private ProjectWriter writer;
 
     private User user(String login) {
@@ -62,6 +68,44 @@ class ProjectApiPersistenceTests {
 
         var literal = projects.searchByOwner(owner.getId(), "%shop\\_%", PageRequest.of(0, 50));
         assertEquals(List.of("shop_web"), literal.map(Project::getName).getContent());
+    }
+
+    @Test
+    void listReturnsTheLatestVisibleAnalysisPerProject() {
+        var owner = user("owner-latest");
+        var stranger = user("stranger-latest");
+        var now = Instant.now();
+        var shop = project(owner, "shop", now);
+        var empty = project(owner, "empty", null);
+        var other = project(owner, "other", now.minus(1, ChronoUnit.DAYS));
+
+        analysis(shop, owner, now.minus(9, ChronoUnit.DAYS), now.plus(1, ChronoUnit.DAYS));
+        var latest = analysis(shop, owner, now.minus(8, ChronoUnit.DAYS), now.plus(1, ChronoUnit.DAYS));
+        analysis(shop, owner, now.minus(7, ChronoUnit.DAYS), now.minus(1, ChronoUnit.DAYS));
+        analysis(shop, stranger, now.minus(6, ChronoUnit.DAYS), now.plus(1, ChronoUnit.DAYS));
+        var otherAnalysis = analysis(other, owner, now.minus(1, ChronoUnit.DAYS), now.plus(1, ChronoUnit.DAYS));
+        entityManager.flush();
+
+        var items = service.list(owner.getId(), null, 1, 50).items();
+        assertEquals(List.of(shop.getId(), other.getId(), empty.getId()), items.stream().map(ProjectItem::id).toList());
+        assertEquals(latest.getId(), items.get(0).lastAnalysisId());
+        assertEquals(otherAnalysis.getId(), items.get(1).lastAnalysisId());
+        assertNull(items.get(2).lastAnalysisId());
+        assertEquals(latest.getId(), service.list(owner.getId(), "shop", 1, 10).items().getFirst().lastAnalysisId());
+    }
+
+    private Analysis analysis(Project project, User owner, Instant createdAt, Instant expiresAt) {
+        var analysis = BeanUtils.instantiateClass(Analysis.class);
+        analysis.setSource(AnalysisSource.web);
+        analysis.setOwner(owner);
+        analysis.setProject(project);
+        analysis.setRepoFullName(project.getRepoFullName());
+        analysis.setPrNumber(128);
+        analysis.setHeadSha("a".repeat(40));
+        analysis.setCreatedAt(createdAt);
+        analysis.setExpiresAt(expiresAt);
+        entityManager.persist(analysis);
+        return analysis;
     }
 
     @Test

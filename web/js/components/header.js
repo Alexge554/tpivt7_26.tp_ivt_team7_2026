@@ -59,6 +59,9 @@ class Header {
       if (!this.requireLogin()) return;
       this.onAddProject();
     });
+    this.mobProjectsList?.addEventListener('click', (event) => {
+      if (event.target.closest('.project-item')) this.closeMobileMenu();
+    });
     document.addEventListener('click', () => this.projectsMenu?.classList.add('hidden'));
   }
 
@@ -86,7 +89,10 @@ class Header {
       const lastCheck = project.last_analysis_at
         ? `последняя проверка ${Format.dateTime(project.last_analysis_at)}`
         : 'проверок ещё не было';
-      return `<a class="dropdown-item project-item" href="/?project=${encodeURIComponent(project.id)}">
+      const href = project.last_analysis_id
+        ? ReportRoute.href(project.last_analysis_id)
+        : `/?project=${encodeURIComponent(project.id)}`;
+      return `<a class="dropdown-item project-item" href="${Dom.escapeHtml(href)}">
         <strong>${Dom.escapeHtml(project.name)}</strong>
         <small>${lastCheck}</small>
       </a>`;
