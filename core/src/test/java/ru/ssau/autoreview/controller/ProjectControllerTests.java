@@ -138,8 +138,8 @@ class ProjectControllerTests {
     void listProjects() throws Exception {
         activeSession();
         when(projectService.list(USER_ID, "shop", 2, 10)).thenReturn(new ProjectList(List.of(
-                new ProjectItem(PROJECT_ID, "shop-backend", "acme/shop-backend", ANALYZED, Instant.EPOCH),
-                new ProjectItem(UUID.randomUUID(), "new", "acme/new", null, Instant.EPOCH)), 12, 2, 10));
+                new ProjectItem(PROJECT_ID, "shop-backend", "acme/shop-backend", ANALYZED, PROJECT_ID, Instant.EPOCH),
+                new ProjectItem(UUID.randomUUID(), "new", "acme/new", null, null, Instant.EPOCH)), 12, 2, 10));
 
         mvc.perform(get("/api/v1/projects").param("q", "shop").param("page", "2").param("page_size", "10")
                         .cookie(sessionCookie()))
@@ -148,7 +148,9 @@ class ProjectControllerTests {
                 .andExpect(jsonPath("$.items[0].id").value(PROJECT_ID.toString()))
                 .andExpect(jsonPath("$.items[0].repo_full_name").value("acme/shop-backend"))
                 .andExpect(jsonPath("$.items[0].last_analysis_at").value("2026-10-05T14:31:00Z"))
+                .andExpect(jsonPath("$.items[0].last_analysis_id").value(PROJECT_ID.toString()))
                 .andExpect(jsonPath("$.items[1].last_analysis_at").isEmpty())
+                .andExpect(jsonPath("$.items[1].last_analysis_id").isEmpty())
                 .andExpect(jsonPath("$.total").value(12))
                 .andExpect(jsonPath("$.page").value(2))
                 .andExpect(jsonPath("$.page_size").value(10));
@@ -176,7 +178,7 @@ class ProjectControllerTests {
         activeSession();
         var request = new CreateProjectRequest("shop-backend", "acme/shop-backend");
         when(projectService.create(USER_ID, request)).thenReturn(
-                new ProjectItem(PROJECT_ID, "shop-backend", "acme/shop-backend", null, Instant.EPOCH));
+                new ProjectItem(PROJECT_ID, "shop-backend", "acme/shop-backend", null, null, Instant.EPOCH));
 
         mvc.perform(withCsrf(post("/api/v1/projects"), fetchCsrf(), true)
                         .contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(request)))

@@ -1,7 +1,11 @@
 package ru.ssau.autoreview.service;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +19,8 @@ import ru.ssau.autoreview.dto.project.ProjectList;
 import ru.ssau.autoreview.entity.Project;
 import ru.ssau.autoreview.entity.User;
 import ru.ssau.autoreview.github.GithubRepositoryClient;
+import ru.ssau.autoreview.repository.AnalysisRepository;
+import ru.ssau.autoreview.repository.AnalysisRepository.LatestProjectAnalysis;
 import ru.ssau.autoreview.repository.ProjectRepository;
 import ru.ssau.autoreview.repository.UserRepository;
 
@@ -26,6 +32,7 @@ public class ProjectService {
     static final int MAX_QUERY_LENGTH = 100;
 
     private final ProjectRepository projects;
+    private final AnalysisRepository analyses;
     private final UserRepository users;
     private final GithubRepositoryClient github;
     private final ProjectWriter writer;
@@ -40,7 +47,12 @@ public class ProjectService {
         Page<Project> result = needle.isEmpty()
                 ? projects.findAllByOwner_IdOrderByLastAnalysisAtDesc(userId, pageable)
                 : projects.searchByOwner(userId, likePattern(needle), pageable);
-        return new ProjectList(result.map(ProjectItem::of).getContent(), result.getTotalElements(), page, pageSize);
+        List<UUID> projectIds = result.getContent().stream().map(Project::getId).toList();
+        Map<UUID, UUID> latest = projectIds.isEmpty() ? Map.of()
+                : analyses.findLatestForProjects(userId, projectIds, Instant.now()).stream()
+                        .collect(Collectors.toMap(LatestProjectAnalysis::getProjectId, LatestProjectAnalysis::getAnalysisId));
+        var items = result.map(project -> ProjectItem.of(project, latest.get(project.getId()))).getContent();
+        return new ProjectList(items, result.getTotalElements(), page, pageSize);
     }
 
     /**

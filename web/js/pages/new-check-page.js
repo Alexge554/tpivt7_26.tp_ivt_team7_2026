@@ -166,6 +166,15 @@ class NewCheckPage extends BasePage {
     this.newProjectName?.focus();
   }
 
+  rememberProjectAnalysis(projectId, analysis) {
+    const project = this.projects.find(item => item.id === projectId);
+    if (!project || Date.parse(project.last_analysis_at) > Date.parse(analysis.created_at)) return;
+
+    project.last_analysis_id = analysis.id;
+    project.last_analysis_at = analysis.created_at ?? project.last_analysis_at;
+    this.onProjectsChange(this.projects);
+  }
+
   // Список своих проектов: GET /api/v1/projects
   async loadProjects(selectId = null) {
     const requestId = ++this.projectRequestId;

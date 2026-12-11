@@ -40,6 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // POST /analyses → 202 { id }; дальше страница анализа сама опрашивает статус (см. раздел 3а)
   const startAnalysis = async (body) => {
     const started = await Api.startAnalysis(body);
+    newCheckPage.rememberProjectAnalysis(body.project_id, started);
     window.location.hash = ReportRoute.href(started.id);
   };
 

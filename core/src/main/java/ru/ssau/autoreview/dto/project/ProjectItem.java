@@ -12,10 +12,16 @@ public record ProjectItem(
         @JsonProperty("repo_full_name") String repoFullName,
         @JsonInclude(JsonInclude.Include.ALWAYS)
         @JsonProperty("last_analysis_at") Instant lastAnalysisAt,
+        @JsonInclude(JsonInclude.Include.ALWAYS)
+        @JsonProperty("last_analysis_id") UUID lastAnalysisId,
         @JsonProperty("created_at") Instant createdAt) {
 
     public static ProjectItem of(Project project) {
+        return of(project, null);
+    }
+
+    public static ProjectItem of(Project project, UUID lastAnalysisId) {
         return new ProjectItem(project.getId(), project.getName(), project.getRepoFullName(),
-                project.getLastAnalysisAt(), project.getCreatedAt());
+                project.getLastAnalysisAt(), lastAnalysisId, project.getCreatedAt());
     }
 }

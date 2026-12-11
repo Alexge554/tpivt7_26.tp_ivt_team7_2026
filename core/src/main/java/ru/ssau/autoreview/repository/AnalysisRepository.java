@@ -24,6 +24,20 @@ public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
     Optional<Analysis> findByIdAndOwner_IdAndExpiresAtAfter(UUID id, UUID ownerId, Instant now);
 
 
+    interface LatestProjectAnalysis {
+        UUID getProjectId();
+        UUID getAnalysisId();
+    }
+
+    @Query(value = """
+            select distinct on (a.project_id) a.project_id as "projectId", a.id as "analysisId"
+            from analyses a
+            where a.owner_id = :ownerId and a.project_id in (:projectIds) and a.expires_at > :now
+            order by a.project_id, a.created_at desc, a.id desc
+            """, nativeQuery = true)
+    List<LatestProjectAnalysis> findLatestForProjects(@Param("ownerId") UUID ownerId,
+            @Param("projectIds") Collection<UUID> projectIds, @Param("now") Instant now);
+
     Page<Analysis> findAllByProject_IdAndProject_Owner_IdOrderByCreatedAtDesc(
             UUID projectId,
             UUID ownerId,
