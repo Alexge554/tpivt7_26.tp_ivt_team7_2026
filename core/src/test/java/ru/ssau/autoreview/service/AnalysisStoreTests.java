@@ -13,14 +13,18 @@ import org.springframework.beans.BeanUtils;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
 import ru.ssau.autoreview.entity.Analysis;
 import ru.ssau.autoreview.entity.AnalysisFile;
+import ru.ssau.autoreview.entity.Feedback;
 import ru.ssau.autoreview.entity.Finding;
 import ru.ssau.autoreview.entity.Project;
 import ru.ssau.autoreview.entity.Rule;
 import ru.ssau.autoreview.entity.User;
 import ru.ssau.autoreview.entity.enums.AnalysisSource;
 import ru.ssau.autoreview.entity.enums.AnalysisStatus;
+import ru.ssau.autoreview.entity.enums.FeedbackType;
+import ru.ssau.autoreview.entity.enums.FixCheck;
 import ru.ssau.autoreview.entity.enums.Platform;
 import ru.ssau.autoreview.entity.enums.Severity;
+import ru.ssau.autoreview.entity.enums.SuppressionReason;
 import ru.ssau.autoreview.repository.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -34,7 +38,9 @@ class AnalysisStoreTests {
     final ProjectRepository projects = mock(ProjectRepository.class);
     final UserRepository users = mock(UserRepository.class);
     final RuleRepository rules = mock(RuleRepository.class);
-    final AnalysisStore store = new AnalysisStore(analyses, files, findings, projects, users, rules);
+    final SuppressionRepository suppressions = mock(SuppressionRepository.class);
+    final FeedbackRepository feedback = mock(FeedbackRepository.class);
+    final AnalysisStore store = new AnalysisStore(analyses, files, findings, projects, users, rules, suppressions, feedback);
     Analysis analysis;
 
     @BeforeEach void setup() {
@@ -135,6 +141,61 @@ class AnalysisStoreTests {
         assertEquals(new BigDecimal("1.00"), finding.getValue().getConfidence());
         assertTrue(finding.getValue().getFingerprint().matches("[0-9a-f]{64}"));
         assertEquals(1, analysis.getFilesDone());
+    }
+
+    @Test void saveFileStoresSuppressionReasonAndFoundAgain() {
+        analysis.setStatus(AnalysisStatus.running);
+        var plain = new SecurityFinding("REL-001", "Reliability", Severity.MEDIUM, 1.0, null, "src/A.java", 3, 3,
+                "catch (Exception e) {}", "Пустой catch", "", null, false);
+        var byComment = new SecurityFinding("REL-007", "Reliability", Severity.MEDIUM, 1.0, null, "src/A.java", 4, 4,
+                "a == \"x\"", "==", "", null, true);
+        var byFeedback = plain.suppressedByFeedback().markedFoundAgain();
+
+        store.saveFile(ANALYSIS, "src/A.java", Platform.java,
+                new AnalysisSourceStorage.Stored(ANALYSIS + "/" + "d".repeat(64), "d".repeat(64), 120),
+                List.of(plain, byComment, byFeedback));
+
+        var saved = ArgumentCaptor.forClass(Finding.class);
+        verify(findings, times(3)).save(saved.capture());
+        var values = saved.getAllValues();
+        assertNull(values.get(0).getSuppressionReason());
+        assertFalse(values.get(0).isFoundAgain());
+        assertEquals(SuppressionReason.comment, values.get(1).getSuppressionReason());
+        assertTrue(values.get(2).isSuppressed());
+        assertEquals(SuppressionReason.feedback, values.get(2).getSuppressionReason());
+        assertTrue(values.get(2).isFoundAgain());
+    }
+
+    @Test void recordFixesSetsStatusOnlyForUncheckedFixedMarks() {
+        Feedback confirmed = mark(FeedbackType.fixed, null);
+        Feedback again = mark(FeedbackType.fixed, null);
+        Feedback changed = mark(FeedbackType.false_positive, null);
+        Feedback checked = mark(FeedbackType.fixed, FixCheck.confirmed);
+        when(feedback.findAllById(any())).thenReturn(List.of(confirmed, again, changed, checked));
+        when(analyses.getReferenceById(ANALYSIS)).thenReturn(analysis);
+
+        store.recordFixes(ANALYSIS, java.util.Set.of(confirmed.getId(), changed.getId(), checked.getId()),
+                java.util.Set.of(again.getId()));
+
+        assertEquals(FixCheck.confirmed, confirmed.getFixStatus());
+        assertNotNull(confirmed.getFixCheckedAt());
+        assertSame(analysis, confirmed.getFixCheckedAnalysis());
+        assertEquals(FixCheck.found_again, again.getFixStatus());
+        assertNull(changed.getFixStatus());
+        assertNull(checked.getFixCheckedAt(), "уже проверенная отметка не меняется");
+    }
+
+    @Test void recordFixesWithoutMarksDoesNotTouchDatabase() {
+        store.recordFixes(ANALYSIS, java.util.Set.of(), java.util.Set.of());
+        verifyNoInteractions(feedback);
+    }
+
+    static Feedback mark(FeedbackType type, FixCheck status) {
+        Feedback mark = BeanUtils.instantiateClass(Feedback.class);
+        mark.setId(UUID.randomUUID());
+        mark.setType(type);
+        mark.setFixStatus(status);
+        return mark;
     }
 
     @Test void fingerprintIgnoresLineShiftAndWhitespace() {

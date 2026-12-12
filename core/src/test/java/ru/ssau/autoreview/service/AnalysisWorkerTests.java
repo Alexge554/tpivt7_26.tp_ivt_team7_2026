@@ -94,6 +94,44 @@ class AnalysisWorkerTests {
     }
 
     @Test @SuppressWarnings("unchecked")
+    void projectSuppressionsAndFixedMarksAreAppliedToNewAnalysis() {
+        String mixed = "class Access {\n String password = \"secret123456\";\n void f(String role) {\n"
+                + "  try { check(); } catch (Exception e) {}\n  if (role == \"ADMIN\") { grant(); }\n"
+                + "  // reviewer-ignore: REL-007 сравнение с литералом-константой\n  if (role == \"X\") { deny(); }\n }\n}\n";
+        source("src/Secret.java", mixed, pr.snapshot_id());
+        String path = "src/Secret.java";
+        when(store.suppressedKeys(ANALYSIS)).thenReturn(Set.of(AnalysisStore.key("REL-007",
+                AnalysisStore.fingerprint("REL-007", path, "  if (role == \"ADMIN\") { grant(); }"))));
+        UUID foundAgain = UUID.randomUUID();
+        UUID confirmed = UUID.randomUUID();
+        UUID ruleDisabled = UUID.randomUUID();
+        UUID fileGone = UUID.randomUUID();
+        when(store.uncheckedFixes(ANALYSIS)).thenReturn(List.of(
+                new AnalysisStore.FixMark(foundAgain, "REL-001", path,
+                        AnalysisStore.fingerprint("REL-001", path, "try { check(); } catch (Exception e) {}")),
+                new AnalysisStore.FixMark(confirmed, "SEC-001", "src/Clean.java", "e".repeat(64)),
+                new AnalysisStore.FixMark(ruleDisabled, "REL-003", path, "f".repeat(64)),
+                new AnalysisStore.FixMark(fileGone, "SEC-001", "src/Gone.java", "a".repeat(64))));
+
+        worker.run(job());
+
+        var findings = ArgumentCaptor.forClass(List.class);
+        verify(store).saveFile(eq(ANALYSIS), eq(path), eq(Platform.java), any(), findings.capture());
+        List<SecurityFinding> found = findings.getValue();
+        assertEquals(List.of("SEC-001@2:null:null", "REL-001@4:null:true", "REL-007@5:feedback:null",
+                        "REL-007@7:comment:null"),
+                found.stream().map(f -> f.ruleId() + "@" + f.lineStart() + ":" + f.reason() + ":" + f.foundAgain()).toList());
+        verify(store).recordFixes(ANALYSIS, Set.of(confirmed), Set.of(foundAgain));
+        var summary = ArgumentCaptor.forClass(Map.class);
+        verify(store).complete(eq(ANALYSIS), summary.capture());
+        Map<String, Object> value = summary.getValue();
+        assertEquals(2, value.get("findings_total"), "подавленные не входят в итоги");
+        assertEquals(1, ((Map<String, Integer>) value.get("by_category")).get("Reliability"));
+        assertEquals(Map.of("comment", 1, "feedback", 1), value.get("suppressed"));
+        assertEquals(Map.of("confirmed", 1, "found_again", 1), value.get("fixes"));
+    }
+
+    @Test @SuppressWarnings("unchecked")
     void reliabilityFindingsAreStoredWithSecurityAndCountedInSummary() {
         String mixed = "class Access {\n String password = \"secret123456\";\n void f(String role) {\n"
                 + "  try { check(); } catch (Exception e) {}\n  if (role == \"ADMIN\") { grant(); }\n }\n}\n";

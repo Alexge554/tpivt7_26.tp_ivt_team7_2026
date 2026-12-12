@@ -169,7 +169,8 @@ OpenAPI: `/v3/api-docs`; Swagger UI: `/swagger-ui.html`. Старый `/api/v1/a
 Статус `GET /api/v1/analyses/{id}` читается из сохранённого анализа. Для шапки
 используются `status`, `project` и `pull_request`. Для завершённого анализа
 `summary` содержит `files_analyzed`, `files_skipped` (путь и причина),
-`findings_total`, `by_severity`, `by_category`, `rules_disabled`,
+`findings_total`, `by_severity`, `by_category` (подавленные не учитываются), `suppressed`
+(`comment`, `feedback`), `fixes` (`confirmed`, `found_again`), `rules_disabled`,
 `rules_not_run_llm`, `rules_not_implemented` и `duration_sec`. [Конвейер](analyses.md) записывает сводку в
 `analyses.summary` и заголовок PR в `analyses.pr_title` (миграция V4).
 Старые записи без заголовка отображаются как `PR #<номер>`.
@@ -235,6 +236,13 @@ UTF-8 исходник в общем каталоге `ANALYSIS_SOURCE_DIRECTORY
 null, если автор удалён), `created_at`, `source` (`analysis_id`, `finding_id`, `pr_number` исходного
 замечания; null, если анализ удалён по сроку хранения). `DELETE /api/v1/suppressions/{id}` удаляет
 подавление; отметка на исходном замечании остаётся.
+
+В элементах списка, карточке и JSON у подавленного замечания `suppression_reason`: `comment` (комментарий
+`reviewer-ignore`) или `feedback` (отметка «Ложное срабатывание» в проекте); у неподавленного поля нет.
+`found_again: true` — в прошлом анализе этого PR замечание с тем же отпечатком отмечено как исправленное.
+В отметке `feedback.fix_status` — результат проверки «Исправлено» следующим анализом PR: `confirmed` или
+`found_again`; поля нет, пока отметка не проверена или если это не `fixed`. Смена типа отметки сбрасывает
+результат проверки. Сценарии: [конвейер](analyses.md).
 
 Чужое, отсутствующее или просроченное замечание, проект или подавление — 404. Отметку можно поставить
 только на замечание завершённого анализа, иначе 409. Изменяющие запросы требуют CSRF (403 без токена).

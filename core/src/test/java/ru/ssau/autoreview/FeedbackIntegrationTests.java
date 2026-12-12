@@ -185,6 +185,94 @@ class FeedbackIntegrationTests {
                 + " join analyses a on a.id = g.analysis_id where a.project_id = ?", Integer.class, project));
     }
 
+    @Test
+    void falsePositiveSuppressesSameFindingInNextAnalysesOfProject() throws Exception {
+        String finding = onlyFinding(analyze(7, SOURCE));
+        mark(finding, "false_positive");
+
+        // F-1: другой PR, строка сдвинулась на три строки вниз
+        String next = analyze(8, "\n\n\n" + SOURCE);
+        mvc.perform(get(next).cookie(session))
+                .andExpect(jsonPath("$.summary.findings_total").value(0))
+                .andExpect(jsonPath("$.summary.by_category.Reliability").value(0))
+                .andExpect(jsonPath("$.summary.suppressed.feedback").value(1))
+                .andExpect(jsonPath("$.summary.suppressed.comment").value(0));
+        mvc.perform(get(next + "/findings").cookie(session)).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get(next + "/findings").cookie(session).param("include_suppressed", "true"))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].line_start").value(6))
+                .andExpect(jsonPath("$.items[0].suppressed").value(true))
+                .andExpect(jsonPath("$.items[0].suppression_reason").value("feedback"));
+        mvc.perform(get(next + "/report.json").cookie(session))
+                .andExpect(jsonPath("$.findings[0].suppression_reason").value("feedback"));
+
+        // F-2: строку изменили, замечание снова видно
+        String changed = analyze(8, SOURCE.replace("status == \"PAID\"", "status == \"PAID\" || status == \"OK\""));
+        mvc.perform(get(changed).cookie(session))
+                .andExpect(jsonPath("$.summary.findings_total").value(1))
+                .andExpect(jsonPath("$.summary.suppressed.feedback").value(0));
+
+        // F-3: после снятия отметки подавления нет
+        mvc.perform(write(delete("/api/v1/findings/{id}/feedback", finding), session, null))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(analyze(8, SOURCE)).cookie(session))
+                .andExpect(jsonPath("$.summary.findings_total").value(1));
+    }
+
+    @Test
+    void suppressionByCommentHasCommentReason() throws Exception {
+        // F-9
+        String source = SOURCE.replace("    return", "    // reviewer-ignore: REL-007 статус из enum\n    return");
+        String analysis = analyze(7, source);
+        mvc.perform(get(analysis).cookie(session))
+                .andExpect(jsonPath("$.summary.findings_total").value(0))
+                .andExpect(jsonPath("$.summary.suppressed.comment").value(1));
+        mvc.perform(get(analysis + "/findings").cookie(session).param("include_suppressed", "true"))
+                .andExpect(jsonPath("$.items[0].suppression_reason").value("comment"))
+                .andExpect(jsonPath("$.items[0].found_again").value(false));
+    }
+
+    @Test
+    void fixedMarkIsConfirmedWhenFindingDisappears() throws Exception {
+        // F-6
+        String finding = onlyFinding(analyze(9, SOURCE));
+        mark(finding, "fixed");
+        String next = analyze(9, SOURCE.replace("status == \"PAID\"", "\"PAID\".equals(status)"));
+        mvc.perform(get(next).cookie(session))
+                .andExpect(jsonPath("$.summary.findings_total").value(0))
+                .andExpect(jsonPath("$.summary.fixes.confirmed").value(1))
+                .andExpect(jsonPath("$.summary.fixes.found_again").value(0));
+        mvc.perform(get("/api/v1/findings/{id}", finding).cookie(session))
+                .andExpect(jsonPath("$.feedback.type").value("fixed"))
+                .andExpect(jsonPath("$.feedback.fix_status").value("confirmed"));
+        // Проверенная отметка больше не проверяется
+        mvc.perform(get(analyze(9, SOURCE)).cookie(session))
+                .andExpect(jsonPath("$.summary.fixes.confirmed").value(0))
+                .andExpect(jsonPath("$.summary.fixes.found_again").value(0));
+    }
+
+    @Test
+    void fixedMarkIsFoundAgainWhenFindingStays() throws Exception {
+        // F-7
+        String finding = onlyFinding(analyze(9, SOURCE));
+        mark(finding, "fixed");
+        // Другой PR не проверяет отметку
+        mvc.perform(get(analyze(10, SOURCE)).cookie(session)).andExpect(jsonPath("$.summary.fixes.found_again").value(0));
+
+        String next = analyze(9, SOURCE);
+        mvc.perform(get(next).cookie(session))
+                .andExpect(jsonPath("$.summary.findings_total").value(1))
+                .andExpect(jsonPath("$.summary.fixes.found_again").value(1));
+        mvc.perform(get(next + "/findings").cookie(session))
+                .andExpect(jsonPath("$.items[0].found_again").value(true));
+        mvc.perform(get("/api/v1/findings/{id}", finding).cookie(session))
+                .andExpect(jsonPath("$.feedback.fix_status").value("found_again"));
+
+        // Смена отметки сбрасывает результат проверки
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), session, Map.of("type", "false_positive")))
+                .andExpect(jsonPath("$.fix_status").doesNotExist());
+    }
+
     // ---------------------------------------------------------------------------------------------------------
 
     void mark(String finding, String type) throws Exception {

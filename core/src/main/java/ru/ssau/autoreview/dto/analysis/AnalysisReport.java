@@ -12,6 +12,8 @@ import ru.ssau.autoreview.entity.enums.AnalysisStage;
 import ru.ssau.autoreview.entity.enums.AnalysisStatus;
 import ru.ssau.autoreview.entity.enums.CheckType;
 import ru.ssau.autoreview.entity.enums.FeedbackType;
+import ru.ssau.autoreview.entity.enums.FixCheck;
+import ru.ssau.autoreview.entity.enums.SuppressionReason;
 import ru.ssau.autoreview.entity.enums.RuleCategory;
 import ru.ssau.autoreview.entity.enums.Severity;
 
@@ -31,8 +33,11 @@ public record AnalysisReport(Status analysis, List<Item> findings) {
             BigDecimal confidence, Boolean verified, String file, int line_start, int line_end, String snippet,
             String message, String recommendation, String suggested_fix, boolean suppressed, Mark feedback,
             @JsonInclude(JsonInclude.Include.NON_NULL) Integer complexity,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Integer column_start) {}
-    public record Mark(FeedbackType type, String comment, Instant updated_at) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer column_start,
+            @JsonInclude(JsonInclude.Include.NON_NULL) SuppressionReason suppression_reason, boolean found_again) {}
+    /** Отметка к замечанию; {@code fix_status} — результат проверки «Исправлено» при следующем анализе PR. */
+    public record Mark(FeedbackType type, String comment, Instant updated_at,
+            @JsonInclude(JsonInclude.Include.NON_NULL) FixCheck fix_status) {}
     public record FindingsPage(List<Item> items, long total, int page, int page_size) {}
     public record FindingCard(@JsonUnwrapped Item item, @JsonInclude(JsonInclude.Include.ALWAYS) Code code) {}
     public record Code(int start_line, List<String> lines) {}
