@@ -1,5 +1,20 @@
 import { expect, test } from '../fixtures';
+import type { App } from '../pages/app';
 import { RulesPage } from '../pages/rules-page';
+
+async function reloadCatalog(app: App) {
+  // Панель настроек загружает каталог при старте, затем приложение использует кэш.
+  const pending = app.page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/v1/rules' && response.request().method() === 'GET'
+  );
+  await app.reload('authenticated');
+  const response = await pending;
+  expect(response.ok()).toBe(true);
+  return await response.json() as {
+    total: number;
+    items: { id: string; check_type: string; available: boolean }[];
+  };
+}
 
 // Трассировка: «Тест-кейсы: Страница Правила», TC-RUL-01–17 (задача tpivt7_26-71).
 // Авторизация настоящая, через сессию в БД. Каталог грузится из GET /api/v1/rules — см. TC-RUL-17.
@@ -181,15 +196,7 @@ test.describe('E2E: правила', () => {
   });
 
   test('Каталог запрашивает GET /api/v1/rules (TC-RUL-17)', async ({ page, app }) => {
-    // Каталог кэширует успешный ответ, а панель настроек запрашивает его при загрузке
-    // приложения: поэтому запрос наблюдаем на перезагрузке, до открытия каталога.
-    const responsePromise = page.waitForResponse(response =>
-      new URL(response.url()).pathname === '/api/v1/rules' && response.request().method() === 'GET'
-    );
-    await app.reload('authenticated');
-    const response = await responsePromise;
-    expect(response.ok()).toBe(true);
-    const catalog: { total: number; items: { id: string }[] } = await response.json();
+    const catalog = await reloadCatalog(app);
     expect(catalog.items.find(item => item.id === 'MNT-001')).toMatchObject({
       title: 'Высокая цикломатическая сложность',
       category: 'Maintainability',
@@ -289,11 +296,7 @@ test.describe('E2E: правила', () => {
 
   // #44, #49: статус выполнения берётся из available в GET /api/v1/rules и совпадает в каталоге и карточке.
   test('Статус выполнения в каталоге и карточке совпадает с ответом бэкенда', async ({ page, app }) => {
-    const responsePromise = page.waitForResponse(response =>
-      new URL(response.url()).pathname === '/api/v1/rules' && response.request().method() === 'GET'
-    );
-    await app.reload('authenticated');
-    const catalog: { items: { id: string; check_type: string; available: boolean }[] } = await (await responsePromise).json();
+    const catalog = await reloadCatalog(app);
     const expected = (id: string) => {
       const rule = catalog.items.find(item => item.id === id);
       if (!rule) throw new Error(`Нет правила ${id} в GET /api/v1/rules`);
@@ -331,16 +334,16 @@ test.describe('E2E: правила', () => {
     await expect(rules.detail.locator('.example-box.bad code').first()).toContainText('findById');
   });
 
-  test('В настройках проверки статус выполнения берётся из execution_available', async ({ page, app, newCheck }) => {
+  test('В настройках проверки статус выполнения берётся из execution_available', async ({ app, newCheck }) => {
+    const catalog = await reloadCatalog(app);
     for (const category of ['Security', 'Performance'] as const) {
       await newCheck.openGroup(category);
     }
-    const settings = await page.evaluate(async () => {
-      const response = await fetch('/api/v1/rules', { credentials: 'include' });
-      return (await response.json()) as { items: { id: string; check_type: string; available: boolean }[] };
-    });
-    for (const rule of settings.items.filter(item => ['SEC-006', 'PERF-001'].includes(item.id))) {
+    for (const id of ['SEC-006', 'PERF-001']) {
+      const rule = catalog.items.find(item => item.id === id);
+      if (!rule) throw new Error(`Нет правила ${id} в GET /api/v1/rules`);
       const item = app.newCheckView.locator('.rule-item').filter({ hasText: rule.id });
+      await expect(item).toBeVisible();
       const hint = item.locator('.rule-unavailable-hint');
       if (rule.available) await expect(hint).toHaveCount(0);
       else await expect(hint).toHaveText(/недоступно|пока не выполняется/);
