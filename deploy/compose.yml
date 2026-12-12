@@ -43,6 +43,8 @@ services:
       LLM_MODEL: ${LLM_MODEL:-deepseek-flash}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MAX_REQUESTS: ${LLM_MAX_REQUESTS:-200}
+      # Страница «Качество правил»: GitHub-логины команды через запятую (core/docs/api.md#качество-правил).
+      QUALITY_TEAM_LOGINS: ${QUALITY_TEAM_LOGINS:-}
       # Исходники проверенных файлов для карточки замечания и исправлений; удаляются через 7 дней.
       ANALYSIS_SOURCE_DIRECTORY: /var/lib/autoreview/sources
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60.0

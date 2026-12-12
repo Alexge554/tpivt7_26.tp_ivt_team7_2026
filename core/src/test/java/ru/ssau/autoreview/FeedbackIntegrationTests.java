@@ -45,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Отметки к замечаниям и подавления проекта на настоящих анализах PR (#114, #115). Примеры F-1…F-10 со страницы
  * «Требования к отметкам замечаний и подавлению».
  */
-@SpringBootTest
+@SpringBootTest(properties = "autoreview.quality.team-logins=Feedback-Owner, someone-else")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Tag("postgres")
@@ -271,6 +271,122 @@ class FeedbackIntegrationTests {
         // Смена отметки сбрасывает результат проверки
         mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), session, Map.of("type", "false_positive")))
                 .andExpect(jsonPath("$.fix_status").doesNotExist());
+    }
+
+    @Test
+    void qualityPageIsHiddenFromUsersOutsideTeam() throws Exception {
+        mvc.perform(get("/api/v1/quality/access").cookie(strangerSession))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(false));
+        mvc.perform(get("/api/v1/quality/access").cookie(session)).andExpect(jsonPath("$.allowed").value(true));
+        for (String path : List.of("/api/v1/quality/rules", "/api/v1/quality/rules/REL-007/trend", "/api/v1/quality/feedback",
+                "/api/v1/quality/export/rules.csv", "/api/v1/quality/export/feedback.csv")) {
+            mvc.perform(get(path).cookie(strangerSession)).andExpect(status().isNotFound());
+        }
+        mvc.perform(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/v1/quality/feedback/{id}/review", UUID.randomUUID()), strangerSession,
+                        Map.of("status", "rule_bug"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void statisticsCountMarksAndQueueSupportsReview() throws Exception {
+        JsonNode before = rel007(body(mvc.perform(get("/api/v1/quality/rules").cookie(session))
+                .andExpect(status().isOk()).andReturn()));
+
+        String falsePositive = onlyFinding(analyze(11, SOURCE));
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", falsePositive), session,
+                Map.of("type", "false_positive", "comment", "=HYPERLINK(\"http://x\")"))).andExpect(status().isOk());
+        String fixed = onlyFinding(analyze(12, SOURCE.replace("\"PAID\"", "\"DONE\"")));
+        mark(fixed, "fixed");
+
+        JsonNode after = rel007(body(mvc.perform(get("/api/v1/quality/rules").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totals.findings").isNumber())
+                .andExpect(jsonPath("$.from").isNotEmpty())
+                .andReturn()));
+        assertEquals(before.path("findings").asLong() + 2, after.path("findings").asLong());
+        assertEquals(before.path("false_positive").asLong() + 1, after.path("false_positive").asLong());
+        assertEquals(before.path("fixed").asLong() + 1, after.path("fixed").asLong());
+        assertEquals(before.path("unreviewed").asLong() + 1, after.path("unreviewed").asLong());
+        assertEquals("Reliability", after.path("category").asText());
+
+        mvc.perform(get("/api/v1/quality/rules/rel-007/trend").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rule_id").value("REL-007"))
+                .andExpect(jsonPath("$.by_week").isNotEmpty())
+                .andExpect(jsonPath("$.by_version[?(@.key == '" + ru.ssau.autoreview.service.AnalysisWorker.ANALYZER_VERSION
+                        + "')]").isNotEmpty());
+
+        JsonNode queue = body(mvc.perform(get("/api/v1/quality/feedback").cookie(session)
+                        .param("rule_id", "REL-007").param("page_size", "100"))
+                .andExpect(status().isOk()).andReturn());
+        JsonNode item = find(queue, falsePositive);
+        assertEquals("false_positive", item.path("type").asText());
+        assertEquals(PATH, item.path("file").asText());
+        assertEquals("acme/feedback", item.path("repo").asText());
+        assertEquals(11, item.path("pr_number").asInt());
+        assertEquals(true, item.path("review").isNull());
+        String feedbackId = item.path("id").asText();
+
+        var put = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                "/api/v1/quality/feedback/{id}/review", feedbackId);
+        mvc.perform(write(put, session, Map.of("status", "rule_bug", "issue_url", "javascript:alert(1)")))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/v1/quality/feedback/{id}/review", feedbackId), session,
+                        Map.of("status", "rule_bug", "issue_url", "https://github.com/acme/feedback/issues/1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("rule_bug"))
+                .andExpect(jsonPath("$.reviewer").value("feedback-owner"));
+        JsonNode reviewed = body(mvc.perform(get("/api/v1/quality/feedback").cookie(session)
+                .param("rule_id", "REL-007").param("status", "rule_bug").param("page_size", "100")).andReturn());
+        assertEquals("https://github.com/acme/feedback/issues/1", find(reviewed, falsePositive).at("/review/issue_url").asText());
+        JsonNode fresh = body(mvc.perform(get("/api/v1/quality/feedback").cookie(session)
+                .param("rule_id", "REL-007").param("page_size", "100")).andReturn());
+        assertEquals(null, findOrNull(fresh, falsePositive), "разобранная отметка уходит из новых");
+
+        String csv = mvc.perform(get("/api/v1/quality/export/feedback.csv").cookie(session).param("rule_id", "REL-007"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")))
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        org.junit.jupiter.api.Assertions.assertTrue(csv.startsWith("\uFEFFfeedback_id,type,rule_id"), csv);
+        org.junit.jupiter.api.Assertions.assertTrue(csv.contains("\"'=HYPERLINK(\"\"http://x\"\")\""),
+                "формула экранирована апострофом: " + csv);
+        org.junit.jupiter.api.Assertions.assertTrue(csv.contains("fixed"), csv);
+        String rules = mvc.perform(get("/api/v1/quality/export/rules.csv").cookie(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        org.junit.jupiter.api.Assertions.assertTrue(rules.contains("\r\nREL-007,"), rules);
+
+        mvc.perform(write(delete("/api/v1/quality/feedback/{id}/review", feedbackId), session, null))
+                .andExpect(status().isNoContent());
+        JsonNode reopened = body(mvc.perform(get("/api/v1/quality/feedback").cookie(session)
+                .param("rule_id", "REL-007").param("page_size", "100")).andReturn());
+        assertEquals(feedbackId, find(reopened, falsePositive).path("id").asText());
+
+        mvc.perform(get("/api/v1/quality/rules").cookie(session).param("from", "2026-12-10").param("to", "2026-12-01"))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/api/v1/quality/feedback").cookie(session).param("status", "unknown"))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/api/v1/quality/rules/NOPE-1/trend").cookie(session)).andExpect(status().isNotFound());
+        mvc.perform(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/v1/quality/feedback/{id}/review", UUID.randomUUID()), session, Map.of("status", "duplicate")))
+                .andExpect(status().isNotFound());
+    }
+
+    static JsonNode rel007(JsonNode rules) {
+        for (JsonNode item : rules.path("items")) if (item.path("rule_id").asText().equals("REL-007")) return item;
+        throw new AssertionError("REL-007 нет в статистике: " + rules);
+    }
+
+    static JsonNode find(JsonNode queue, String findingId) {
+        JsonNode item = findOrNull(queue, findingId);
+        if (item == null) throw new AssertionError("Отметки к " + findingId + " нет в очереди: " + queue);
+        return item;
+    }
+
+    static JsonNode findOrNull(JsonNode queue, String findingId) {
+        for (JsonNode item : queue.path("items")) if (item.path("finding_id").asText().equals(findingId)) return item;
+        return null;
     }
 
     // ---------------------------------------------------------------------------------------------------------
