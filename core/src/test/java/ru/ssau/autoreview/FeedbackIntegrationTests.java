@@ -1,0 +1,242 @@
+package ru.ssau.autoreview;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import ru.ssau.autoreview.dto.github.PullRequestFiles;
+import ru.ssau.autoreview.dto.github.PullRequestSource;
+import ru.ssau.autoreview.entity.enums.Platform;
+import ru.ssau.autoreview.github.GithubPullRequestClient;
+import ru.ssau.autoreview.service.ProjectAccessService.RepositoryAccess;
+import ru.ssau.autoreview.service.UserSessionService;
+
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Отметки к замечаниям и подавления проекта на настоящих анализах PR (#114, #115). Примеры F-1…F-10 со страницы
+ * «Требования к отметкам замечаний и подавлению».
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Tag("postgres")
+class FeedbackIntegrationTests {
+    static final String REPO = "acme/feedback";
+    static final String PATH = "src/Status.java";
+    static final String BASE_SHA = "b".repeat(40);
+    static final String BLOB_SHA = "c".repeat(40);
+    /** REL-007 на строке 3: сравнение строк через ==. */
+    static final String SOURCE = "class Status {\n  boolean paid(String status) {\n    return status == \"PAID\";\n  }\n}\n";
+
+    @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired UserSessionService sessions;
+    @MockitoBean GithubPullRequestClient github;
+
+    UUID owner;
+    UUID stranger;
+    UUID project;
+    Cookie session;
+    Cookie strangerSession;
+    RepositoryAccess access;
+    int shaCounter;
+
+    @BeforeEach
+    void createProject() {
+        owner = UUID.randomUUID();
+        stranger = UUID.randomUUID();
+        project = UUID.randomUUID();
+        long githubId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        jdbc.update("insert into users(id, github_id, login) values (?, ?, ?)", owner, githubId, "feedback-owner");
+        jdbc.update("insert into users(id, github_id, login) values (?, ?, ?)", stranger,
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), "feedback-stranger");
+        jdbc.update("insert into projects(id, owner_id, name, repo_full_name) values (?, ?, ?, ?)",
+                project, owner, "Feedback", REPO);
+        session = new Cookie("autoreview_session", sessions.create(owner).token());
+        strangerSession = new Cookie("autoreview_session", sessions.create(stranger).token());
+        access = new RepositoryAccess(REPO, githubId, "feedback-owner");
+    }
+
+    @AfterEach
+    void deleteProject() {
+        jdbc.update("delete from projects where id = ?", project);
+        jdbc.update("delete from users where id in (?, ?)", owner, stranger);
+    }
+
+    @Test
+    void falsePositiveCreatesSuppressionThatCanBeListedAndRestored() throws Exception {
+        String finding = onlyFinding(analyze(7, SOURCE));
+
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), session,
+                        Map.of("type", "false_positive", "comment", "  статус приходит из enum  ")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("false_positive"))
+                .andExpect(jsonPath("$.comment").value("статус приходит из enum"))
+                .andExpect(jsonPath("$.updated_at").isNotEmpty());
+        mvc.perform(get("/api/v1/findings/{id}", finding).cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feedback.type").value("false_positive"));
+
+        JsonNode list = body(mvc.perform(get("/api/v1/projects/{id}/suppressions", project).cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].rule_id").value("REL-007"))
+                .andExpect(jsonPath("$.items[0].file").value(PATH))
+                .andExpect(jsonPath("$.items[0].snippet").value("    return status == \"PAID\";"))
+                .andExpect(jsonPath("$.items[0].comment").value("статус приходит из enum"))
+                .andExpect(jsonPath("$.items[0].created_by.login").value("feedback-owner"))
+                .andExpect(jsonPath("$.items[0].source.finding_id").value(finding))
+                .andExpect(jsonPath("$.items[0].source.pr_number").value(7))
+                .andReturn());
+        String suppression = list.at("/items/0/id").asText();
+
+        mvc.perform(write(delete("/api/v1/suppressions/{id}", suppression), strangerSession, null))
+                .andExpect(status().isNotFound());
+        mvc.perform(write(delete("/api/v1/suppressions/{id}", suppression), session, null))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/projects/{id}/suppressions", project).cookie(session))
+                .andExpect(jsonPath("$.total").value(0));
+        // F-5: отметка на исходном замечании остаётся
+        mvc.perform(get("/api/v1/findings/{id}", finding).cookie(session))
+                .andExpect(jsonPath("$.feedback.type").value("false_positive"));
+    }
+
+    @Test
+    void changingAndRemovingMarkDeletesItsSuppression() throws Exception {
+        String finding = onlyFinding(analyze(7, SOURCE));
+        mark(finding, "false_positive");
+        assertEquals(1, suppressionCount());
+
+        // F-4: смена на «Исправлено»
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), session, Map.of("type", "fixed")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("fixed"))
+                .andExpect(jsonPath("$.comment").isEmpty());
+        assertEquals(0, suppressionCount());
+
+        mark(finding, "false_positive");
+        assertEquals(1, suppressionCount());
+        // F-3: снятие отметки
+        mvc.perform(write(delete("/api/v1/findings/{id}/feedback", finding), session, null))
+                .andExpect(status().isNoContent());
+        assertEquals(0, suppressionCount());
+        mvc.perform(get("/api/v1/findings/{id}", finding).cookie(session))
+                .andExpect(jsonPath("$.feedback").isEmpty());
+        // Повторное снятие ничего не ломает
+        mvc.perform(write(delete("/api/v1/findings/{id}/feedback", finding), session, null))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void invalidRequestsAreRejected() throws Exception {
+        String finding = onlyFinding(analyze(7, SOURCE));
+        // F-8: чужое замечание
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), strangerSession, Map.of("type", "fixed")))
+                .andExpect(status().isNotFound());
+        mvc.perform(write(delete("/api/v1/findings/{id}/feedback", finding), strangerSession, null))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/projects/{id}/suppressions", project).cookie(strangerSession))
+                .andExpect(status().isNotFound());
+        // F-10: длинный комментарий
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), session,
+                        Map.of("type", "false_positive", "comment", "x".repeat(501))))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.details.fields[0].path").value("comment"));
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), session, Map.of("comment", "без типа")))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), session, Map.of("type", "wrong")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/findings/{id}/feedback", finding).cookie(session)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"fixed\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", UUID.randomUUID()), session, Map.of("type", "fixed")))
+                .andExpect(status().isNotFound());
+        assertEquals(0, (int) jdbc.queryForObject("select count(*) from feedback f join findings g on g.id = f.finding_id"
+                + " join analyses a on a.id = g.analysis_id where a.project_id = ?", Integer.class, project));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+
+    void mark(String finding, String type) throws Exception {
+        mvc.perform(write(post("/api/v1/findings/{id}/feedback", finding), session, Map.of("type", type)))
+                .andExpect(status().isOk());
+    }
+
+    int suppressionCount() {
+        return jdbc.queryForObject("select count(*) from suppressions where project_id = ?", Integer.class, project);
+    }
+
+    String onlyFinding(String analysis) throws Exception {
+        JsonNode page = body(mvc.perform(get(analysis + "/findings").cookie(session).param("include_suppressed", "true"))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals(1, page.path("total").asInt(), page::toString);
+        return page.at("/items/0/id").asText();
+    }
+
+    /** Запускает анализ PR с одним файлом {@link #PATH} и ждёт завершения. Возвращает адрес анализа. */
+    String analyze(int prNumber, String source) throws Exception {
+        String headSha = String.format("%040d", ++shaCounter + prNumber * 1000L);
+        UUID snapshot = UUID.randomUUID();
+        var file = new PullRequestFiles.File(PATH, null, "modified", 1, 0, (long) source.length(),
+                Platform.java, null, BLOB_SHA, List.of(3));
+        var pr = new PullRequestFiles(REPO, prNumber, "Feedback", "open", "feature", "master", headSha, BASE_SHA,
+                "feedback-owner", Instant.now(), new PullRequestFiles.Totals(1, 1, Map.of()), List.of(file), snapshot);
+        when(github.files(access, prNumber)).thenReturn(pr);
+        when(github.source(access, prNumber, headSha, PATH, snapshot)).thenReturn(new PullRequestSource(PATH,
+                headSha, BLOB_SHA, source.length(), Platform.java, source, List.of(3), BASE_SHA));
+
+        String location = mvc.perform(write(post("/api/v1/analyses"), session, Map.of("project_id", project,
+                        "pull_request_number", prNumber, "settings", Map.of("rules", Map.of()))))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getHeader("Location");
+        JsonNode finished = await().atMost(Duration.ofSeconds(10)).until(() -> {
+            JsonNode analysis = body(mvc.perform(get(location).cookie(session)).andExpect(status().isOk()).andReturn());
+            return Set.of("completed", "failed", "cancelled").contains(analysis.path("status").asText()) ? analysis : null;
+        }, Objects::nonNull);
+        assertEquals("completed", finished.path("status").asText(), finished::toString);
+        return location;
+    }
+
+    /** Запрос с сессией, CSRF-токеном и JSON-телом (если {@code body} не null). */
+    MockHttpServletRequestBuilder write(MockHttpServletRequestBuilder request, Cookie user, Object body) throws Exception {
+        MvcResult csrf = mvc.perform(get("/api/v1/auth/csrf").cookie(user)).andExpect(status().isOk()).andReturn();
+        JsonNode token = body(csrf);
+        request.cookie(user, csrf.getResponse().getCookie("XSRF-TOKEN"))
+                .header(token.path("header_name").asText(), token.path("token").asText());
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body));
+        return request;
+    }
+
+    JsonNode body(MvcResult result) throws Exception {
+        return json.readTree(result.getResponse().getContentAsByteArray());
+    }
+}

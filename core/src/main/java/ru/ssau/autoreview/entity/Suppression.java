@@ -70,6 +70,14 @@ public class Suppression {
     @Column(name = "comment", length = 500)
     private String comment;
 
+    @Size(max = 1024)
+    @Column(name = "file_path", length = 1024)
+    private String filePath;
+
+    @Size(max = 200)
+    @Column(name = "snippet", length = 200)
+    private String snippet;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     @ToString.Exclude
