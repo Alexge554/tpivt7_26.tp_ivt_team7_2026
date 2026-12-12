@@ -32,6 +32,13 @@
 | `DELETE /api/v1/findings/{id}/feedback` | Сессия, CSRF, своё замечание; снять отметку, 204 |
 | `GET /api/v1/projects/{id}/suppressions` | Сессия, свой проект; подавления проекта |
 | `DELETE /api/v1/suppressions/{id}` | Сессия, CSRF, подавление своего проекта; вернуть подавление, 204 |
+| `GET /api/v1/quality/access` | Сессия; `allowed` — доступна ли пользователю страница «Качество правил» |
+| `GET /api/v1/quality/rules?from=&to=` | Команда; статистика отметок по правилам. [Подробнее](#качество-правил) |
+| `GET /api/v1/quality/rules/{rule_id}/trend?from=&to=` | Команда; динамика по неделям и версиям анализатора |
+| `GET /api/v1/quality/feedback?type=&rule_id=&status=&from=&to=&page=&page_size=` | Команда; очередь разбора отметок |
+| `PUT /api/v1/quality/feedback/{id}/review` | Команда, CSRF; решение по отметке |
+| `DELETE /api/v1/quality/feedback/{id}/review` | Команда, CSRF; вернуть отметку в новые, 204 |
+| `GET /api/v1/quality/export/rules.csv`, `GET /api/v1/quality/export/feedback.csv` | Команда; выгрузка в CSV |
 | `GET /api/v1/auth/csrf` | Публичный; CSRF-токен и имя заголовка |
 | `POST /api/v1/auth/logout` | Корректный CSRF; отзыв текущей сессии, очистка cookie, 204 |
 | `GET /oauth2/authorization/github` | Начало OAuth; необязательный внутренний `next` |
@@ -247,6 +254,50 @@ null, если автор удалён), `created_at`, `source` (`analysis_id`, 
 Чужое, отсутствующее или просроченное замечание, проект или подавление — 404. Отметку можно поставить
 только на замечание завершённого анализа, иначе 409. Изменяющие запросы требуют CSRF (403 без токена).
 `FeedbackIntegrationTests` (PostgreSQL) проверяет эти сценарии на настоящих анализах PR.
+
+## Качество правил
+
+Требования: вики «Регламент разбора обратной связи» (#120). Реализация: `QualityService`, `QualityController`,
+нативные запросы `FeedbackReviewRepository`.
+
+**Доступ.** GitHub-логины команды задаёт `autoreview.quality.team-logins` (переменная `QUALITY_TEAM_LOGINS`,
+через запятую, без учёта регистра). Пустой список закрывает страницу для всех. Не из команды — 404 на всех
+маршрутах, кроме `GET /quality/access`, который отвечает `{"allowed": false}`: статистика и очередь содержат
+фрагменты кода и комментарии всех пользователей.
+
+**Период.** `from` и `to` — даты UTC (`YYYY-MM-DD`) включительно, по умолчанию последние 90 дней до сегодня.
+`from` позже `to` или период длиннее 366 дней — 422. Учитываются только неистёкшие анализы: отметки хранятся
+вместе с анализом 90 дней.
+
+**`GET /quality/rules`** возвращает `from`, `to`, `totals` и `items` по всем правилам каталога. Поля строки:
+`rule_id`, `title`, `category`, `findings` (неподавленные замечания за период), `false_positive`, `fixed`,
+`false_positive_rate` = ложные / (ложные + исправленные), null без отметок; `llm` — отметки на замечаниях,
+проверенных LLM: `confirmed_and_fixed`, `rejected_and_false_positive`, `confirmed_but_false_positive`,
+`rejected_but_fixed`; `llm_agreement` — доля первых двух среди всех четырёх, null без таких отметок;
+`unreviewed` — отметки «ложное» без решения.
+
+**`GET /quality/rules/{rule_id}/trend`** — `by_week` (ключ — понедельник недели UTC) и `by_version` (ключ —
+`versions.static` анализа): `key`, `findings`, `false_positive`, `fixed`, `false_positive_rate`. Неизвестное
+правило — 404.
+
+**`GET /quality/feedback`** — очередь, новые отметки сверху. `type`: `false_positive` (по умолчанию), `fixed`
+или `all`; `status`: `new` (по умолчанию, без решения), `all` или решение; `rule_id`; `page` и `page_size`
+(1–100, по умолчанию 50). Элемент: `id` отметки, `type`, `comment`, `created_at`, `updated_at`, `finding_id`,
+`rule_id`, `severity`, `verified`, `confidence`, `file`, `line_start`, `snippet`, `analysis_id`, `repo`,
+`pr_number`, `version`, `review` (`status`, `issue_url`, `reviewer`, `reviewed_at`; null для новой).
+
+**`PUT /quality/feedback/{id}/review`** принимает `{"status": "rule_bug" | "message" | "requirements" |
+"user_wrong" | "duplicate", "issue_url": "https://github.com/..."}`; ссылка необязательна, только на GitHub,
+до 300 символов. Повторный вызов меняет решение, сохраняются разобравший и время. `DELETE` возвращает отметку
+в новые. Отметка истёкшего анализа — 404.
+
+**CSV.** `rules.csv` — строки `GET /quality/rules`, `feedback.csv` — все отметки по фильтрам очереди
+(по умолчанию `type=all`, `status=all`, до 10 000 строк). UTF-8 с BOM, разделитель запятая, строки CRLF.
+Ячейка, начинающаяся с `=`, `+`, `-`, `@`, получает апостроф, чтобы таблица не выполнила комментарий
+пользователя как формулу.
+
+`FeedbackIntegrationTests` проверяет доступ, подсчёт, очередь, решение и выгрузку; `QualityServiceTests` —
+экранирование CSV, долю и период.
 
 ## Авторизация бизнес-методов
 

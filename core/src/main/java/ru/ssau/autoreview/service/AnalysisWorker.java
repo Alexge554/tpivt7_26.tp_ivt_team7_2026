@@ -45,7 +45,7 @@ import ru.ssau.autoreview.service.ProjectAccessService.RepositoryAccess;
  */
 @Component
 public class AnalysisWorker {
-    static final String ANALYZER_VERSION = "static-mvp-2";
+    public static final String ANALYZER_VERSION = "static-mvp-2";
     private static final Logger log = LoggerFactory.getLogger(AnalysisWorker.class);
 
     private final AnalysisStore store;
