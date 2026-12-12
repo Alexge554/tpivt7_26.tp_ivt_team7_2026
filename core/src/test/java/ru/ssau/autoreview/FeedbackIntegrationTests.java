@@ -297,6 +297,10 @@ class FeedbackIntegrationTests {
                 Map.of("type", "false_positive", "comment", "=HYPERLINK(\"http://x\")"))).andExpect(status().isOk());
         String fixed = onlyFinding(analyze(12, SOURCE.replace("\"PAID\"", "\"DONE\"")));
         mark(fixed, "fixed");
+        // Решения модели: отклонила замечание, которое пользователь отметил ложным (согласие);
+        // по исправленному не ответила (в согласие не входит).
+        jdbc.update("update findings set verified = true, confidence = 0.30 where id = ?", UUID.fromString(falsePositive));
+        jdbc.update("update findings set verified = false, confidence = 0.70 where id = ?", UUID.fromString(fixed));
 
         JsonNode after = rel007(body(mvc.perform(get("/api/v1/quality/rules").cookie(session))
                 .andExpect(status().isOk())
@@ -308,6 +312,12 @@ class FeedbackIntegrationTests {
         assertEquals(before.path("fixed").asLong() + 1, after.path("fixed").asLong());
         assertEquals(before.path("unreviewed").asLong() + 1, after.path("unreviewed").asLong());
         assertEquals("Reliability", after.path("category").asText());
+        assertEquals(before.at("/llm/rejected_and_false_positive").asLong() + 1, after.at("/llm/rejected_and_false_positive").asLong(),
+                "модель отклонила, пользователь отметил ложным — это согласие");
+        assertEquals(before.at("/llm/confirmed_but_false_positive").asLong(), after.at("/llm/confirmed_but_false_positive").asLong());
+        assertEquals(before.at("/llm/rejected_but_fixed").asLong(), after.at("/llm/rejected_but_fixed").asLong(),
+                "отметка без ответа модели не считается расхождением");
+        assertEquals(before.at("/llm/no_answer").asLong() + 1, after.at("/llm/no_answer").asLong());
 
         mvc.perform(get("/api/v1/quality/rules/rel-007/trend").cookie(session))
                 .andExpect(status().isOk())
@@ -325,6 +335,12 @@ class FeedbackIntegrationTests {
         assertEquals("acme/feedback", item.path("repo").asText());
         assertEquals(11, item.path("pr_number").asInt());
         assertEquals(true, item.path("review").isNull());
+        assertEquals("rejected", item.path("llm_decision").asText());
+        assertEquals(0.3, item.path("llm_confidence").asDouble());
+        JsonNode all = body(mvc.perform(get("/api/v1/quality/feedback").cookie(session)
+                .param("rule_id", "REL-007").param("type", "all").param("page_size", "100")).andReturn());
+        assertEquals("no_answer", find(all, fixed).path("llm_decision").asText());
+        assertEquals(true, find(all, fixed).path("llm_confidence").isNull(), "служебная уверенность не показывается");
         String feedbackId = item.path("id").asText();
 
         var put = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
@@ -349,7 +365,8 @@ class FeedbackIntegrationTests {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
                         .string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")))
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-        org.junit.jupiter.api.Assertions.assertTrue(csv.startsWith("\uFEFFfeedback_id,type,rule_id"), csv);
+        org.junit.jupiter.api.Assertions.assertTrue(csv.startsWith("\uFEFFfeedback_id,type,rule_id,severity,llm_decision"), csv);
+        org.junit.jupiter.api.Assertions.assertTrue(csv.contains(",rejected,0.30,"), csv);
         org.junit.jupiter.api.Assertions.assertTrue(csv.contains("\"'=HYPERLINK(\"\"http://x\"\")\""),
                 "формула экранирована апострофом: " + csv);
         org.junit.jupiter.api.Assertions.assertTrue(csv.contains("fixed"), csv);
@@ -377,12 +394,16 @@ class FeedbackIntegrationTests {
     void llmThresholdShowsWhatEachThresholdWouldHideOrLose() throws Exception {
         String falsePositive = onlyFinding(analyze(13, SOURCE));
         String fixed = onlyFinding(analyze(14, SOURCE.replace("\"PAID\"", "\"DONE\"")));
-        // Замечания, проверенные LLM: ложное с уверенностью 0.55, настоящее — 0.72
+        String noAnswer = onlyFinding(analyze(15, SOURCE.replace("\"PAID\"", "\"NEW\"")));
+        // Модель ответила: отклонила ложное (0.55), подтвердила настоящее (0.72).
         jdbc.update("update findings set verified = true, confidence = 0.55 where id = ?", UUID.fromString(falsePositive));
         jdbc.update("update findings set verified = true, confidence = 0.72 where id = ?", UUID.fromString(fixed));
+        // Модель не ответила: verified=false и служебная уверенность 0.7 — в расчёт порога не входит.
+        jdbc.update("update findings set verified = false, confidence = 0.70 where id = ?", UUID.fromString(noAnswer));
         JsonNode before = body(mvc.perform(get("/api/v1/quality/llm-threshold").cookie(session)).andReturn());
         mark(falsePositive, "false_positive");
         mark(fixed, "fixed");
+        mark(noAnswer, "false_positive");
 
         JsonNode after = body(mvc.perform(get("/api/v1/quality/llm-threshold").cookie(session))
                 .andExpect(status().isOk())
@@ -392,6 +413,9 @@ class FeedbackIntegrationTests {
                 .andReturn());
         assertEquals(before.path("false_positive").asLong() + 1, after.path("false_positive").asLong());
         assertEquals(before.path("fixed").asLong() + 1, after.path("fixed").asLong());
+        assertEquals(before.path("no_answer").asLong() + 1, after.path("no_answer").asLong());
+        assertEquals(before.at("/items/8/false_positive_hidden").asLong() + 1, after.at("/items/8/false_positive_hidden").asLong(),
+                "отметка без ответа модели не попадает даже в порог 0.90");
         // Порог 0.60 скрыл бы ложное (0.55), порог 0.75 — ещё и настоящее (0.72)
         assertEquals(before.at("/items/2/false_positive_hidden").asLong() + 1, after.at("/items/2/false_positive_hidden").asLong());
         assertEquals(before.at("/items/2/fixed_lost").asLong(), after.at("/items/2/fixed_lost").asLong());

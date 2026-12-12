@@ -42,6 +42,8 @@ import ru.ssau.autoreview.repository.UserRepository;
 public class QualityService {
     static final int MAX_DAYS = 366;
     static final int DEFAULT_DAYS = 90;
+    /** Число счётчиков в {@code FeedbackReviewRepository.COUNTS}. */
+    static final int COUNTERS = 9;
 
     private final FeedbackReviewRepository repository;
     private final RuleRepository rules;
@@ -82,7 +84,7 @@ public class QualityService {
     @Transactional(readOnly = true)
     public Rules rules(Period period) {
         var items = new ArrayList<RuleRow>();
-        long[] totals = new long[8];
+        long[] totals = new long[COUNTERS];
         for (Object[] row : repository.ruleStats(period.start(), period.end())) {
             long[] counts = counts(row, 3);
             for (int i = 0; i < totals.length; i++) totals[i] += counts[i];
@@ -137,11 +139,15 @@ public class QualityService {
 
     /**
      * Проверка порога уверенности LLM по отметкам (#123): пороги 0.50–0.90 с шагом 0.05, текущий —
-     * {@link ru.ssau.autoreview.llm.LlmVerifier#DEFAULT_THRESHOLD}. Учитываются только замечания, проверенные LLM.
+     * {@link ru.ssau.autoreview.llm.LlmVerifier#DEFAULT_THRESHOLD}. Учитываются только замечания, по которым модель
+     * ответила ({@code verified=true}); отметки без ответа считаются отдельно в {@code no_answer}.
      */
     @Transactional(readOnly = true)
     public ru.ssau.autoreview.dto.feedback.QualityReport.Threshold threshold(Period period) {
-        var marks = repository.verifiedMarks(period.start(), period.end());
+        var all = repository.verifiedMarks(period.start(), period.end());
+        // Только отметки на замечаниях, по которым модель ответила: при verified=false уверенность служебная.
+        var marks = all.stream().filter(row -> Boolean.TRUE.equals(row[2])).toList();
+        long noAnswer = all.size() - marks.size();
         long falsePositive = marks.stream().filter(row -> FeedbackType.false_positive.name().equals(row[1])).count();
         long fixed = marks.size() - falsePositive;
         var current = BigDecimal.valueOf(ru.ssau.autoreview.llm.LlmVerifier.DEFAULT_THRESHOLD).setScale(2, java.math.RoundingMode.HALF_UP);
@@ -158,29 +164,32 @@ public class QualityService {
                     hidden, lost, falsePositive == 0 ? null : round((double) hidden / falsePositive),
                     fixed == 0 ? null : round((double) lost / fixed)));
         }
-        return new ru.ssau.autoreview.dto.feedback.QualityReport.Threshold(period.from(), period.to(), falsePositive, fixed, items);
+        return new ru.ssau.autoreview.dto.feedback.QualityReport.Threshold(period.from(), period.to(), falsePositive, fixed,
+                noAnswer, items);
     }
 
     // CSV --------------------------------------------------------------------------------------------------------
 
     public String rulesCsv(Rules report) {
         var csv = new StringBuilder(BOM).append(row("rule_id", "title", "category", "findings", "false_positive", "fixed",
-                "false_positive_rate", "llm_agreement", "confirmed_but_false_positive", "rejected_but_fixed", "unreviewed"));
+                "false_positive_rate", "llm_agreement", "confirmed_and_fixed", "rejected_and_false_positive",
+                "confirmed_but_false_positive", "rejected_but_fixed", "llm_no_answer", "unreviewed"));
         for (RuleRow r : report.items()) {
             csv.append(row(r.rule_id(), r.title(), r.category().name(), r.findings(), r.false_positive(), r.fixed(),
-                    r.false_positive_rate(), r.llm_agreement(), r.llm().confirmed_but_false_positive(),
-                    r.llm().rejected_but_fixed(), r.unreviewed()));
+                    r.false_positive_rate(), r.llm_agreement(), r.llm().confirmed_and_fixed(),
+                    r.llm().rejected_and_false_positive(), r.llm().confirmed_but_false_positive(),
+                    r.llm().rejected_but_fixed(), r.llm().no_answer(), r.unreviewed()));
         }
         return csv.toString();
     }
 
     public String queueCsv(Queue queue) {
-        var csv = new StringBuilder(BOM).append(row("feedback_id", "type", "rule_id", "severity", "verified", "confidence",
+        var csv = new StringBuilder(BOM).append(row("feedback_id", "type", "rule_id", "severity", "llm_decision", "llm_confidence",
                 "repo", "pr_number", "file", "line", "snippet", "comment", "version", "created_at", "review_status",
                 "issue_url", "reviewer", "reviewed_at"));
         for (QueueItem i : queue.items()) {
             var review = i.review();
-            csv.append(row(i.id(), i.type(), i.rule_id(), i.severity(), i.verified(), i.confidence(), i.repo(), i.pr_number(),
+            csv.append(row(i.id(), i.type(), i.rule_id(), i.severity(), i.llm_decision(), i.llm_confidence(), i.repo(), i.pr_number(),
                     i.file(), i.line_start(), i.snippet(), i.comment(), i.version(), i.created_at(),
                     review == null ? "new" : review.status(), review == null ? null : review.issue_url(),
                     review == null ? null : review.reviewer(), review == null ? null : review.reviewed_at()));
@@ -211,13 +220,13 @@ public class QualityService {
     // Преобразование строк нативных запросов ------------------------------------------------------------------
 
     private static long[] counts(Object[] row, int from) {
-        long[] counts = new long[8];
+        long[] counts = new long[COUNTERS];
         for (int i = 0; i < counts.length; i++) counts[i] = ((Number) row[from + i]).longValue();
         return counts;
     }
 
     private static Llm llm(long[] c) {
-        return new Llm(c[5], c[6], c[3], c[4]);
+        return new Llm(c[5], c[6], c[3], c[4], c[8]);
     }
 
     static Double rate(long falsePositive, long fixed) {
@@ -248,7 +257,8 @@ public class QualityService {
         return new QueueItem(uuid(r[0]), (String) r[1], (String) r[2], instant(r[3]), instant(r[4]), uuid(r[5]),
                 (String) r[6], (String) r[7], (Boolean) r[8], (BigDecimal) r[9], (String) r[12],
                 ((Number) r[10]).intValue(), (String) r[11], uuid(r[13]), (String) r[14],
-                r[15] == null ? null : ((Number) r[15]).intValue(), (String) r[16], review);
+                r[15] == null ? null : ((Number) r[15]).intValue(), (String) r[16], review, (String) r[21],
+                Boolean.TRUE.equals(r[8]) ? (BigDecimal) r[9] : null);
     }
 
     private static UUID uuid(Object value) {

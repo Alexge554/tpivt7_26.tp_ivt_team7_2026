@@ -22,22 +22,31 @@ public interface FeedbackReviewRepository extends JpaRepository<FeedbackReview, 
             where a.expires_at > now() and f.created_at >= :from and f.created_at < :to
             """;
 
+    /**
+     * Решение модели по замечанию (см. {@code LlmVerifier}): ответила — {@code verified = true}, при этом
+     * подтвердила, если уверенность не ниже порога 0.6, и отклонила, если ниже; не ответила (недоступна, бюджет,
+     * ответ не прошёл проверку) — {@code verified = false}; не проверялась — {@code verified is null}.
+     */
     String COUNTS = """
             count(*) filter (where not f.suppressed) as findings,
             count(fb.id) filter (where fb.type = 'false_positive') as false_positive,
             count(fb.id) filter (where fb.type = 'fixed') as fixed,
-            count(fb.id) filter (where fb.type = 'false_positive' and f.verified = true) as confirmed_but_false_positive,
-            count(fb.id) filter (where fb.type = 'fixed' and f.verified = false) as rejected_but_fixed,
-            count(fb.id) filter (where fb.type = 'fixed' and f.verified = true) as confirmed_and_fixed,
-            count(fb.id) filter (where fb.type = 'false_positive' and f.verified = false) as rejected_and_false_positive,
-            count(fb.id) filter (where fb.type = 'false_positive' and rv.feedback_id is null) as unreviewed
+            count(fb.id) filter (where fb.type = 'false_positive' and f.verified = true and f.confidence >= 0.6)
+                as confirmed_but_false_positive,
+            count(fb.id) filter (where fb.type = 'fixed' and f.verified = true and f.confidence < 0.6) as rejected_but_fixed,
+            count(fb.id) filter (where fb.type = 'fixed' and f.verified = true and f.confidence >= 0.6) as confirmed_and_fixed,
+            count(fb.id) filter (where fb.type = 'false_positive' and f.verified = true and f.confidence < 0.6)
+                as rejected_and_false_positive,
+            count(fb.id) filter (where fb.type = 'false_positive' and rv.feedback_id is null) as unreviewed,
+            count(fb.id) filter (where f.verified = false) as no_answer
             """;
 
     /** По правилу: id, title, category, затем счётчики в порядке {@link #COUNTS}. */
     @Query(nativeQuery = true, value = "select r.id, r.title, r.category,"
             + " coalesce(s.findings, 0), coalesce(s.false_positive, 0), coalesce(s.fixed, 0),"
             + " coalesce(s.confirmed_but_false_positive, 0), coalesce(s.rejected_but_fixed, 0),"
-            + " coalesce(s.confirmed_and_fixed, 0), coalesce(s.rejected_and_false_positive, 0), coalesce(s.unreviewed, 0)"
+            + " coalesce(s.confirmed_and_fixed, 0), coalesce(s.rejected_and_false_positive, 0), coalesce(s.unreviewed, 0),"
+            + " coalesce(s.no_answer, 0)"
             + " from rules r left join (select f.rule_id, " + COUNTS + MARKED + " group by f.rule_id) s on s.rule_id = r.id"
             + " order by r.id")
     List<Object[]> ruleStats(@Param("from") Instant from, @Param("to") Instant to);
@@ -68,12 +77,15 @@ public interface FeedbackReviewRepository extends JpaRepository<FeedbackReview, 
     /**
      * Очередь разбора. Колонки: fb.id, fb.type, fb.comment, fb.created_at, fb.updated_at, f.id, f.rule_id,
      * f.severity, f.verified, f.confidence, f.line_start, f.snippet, af.path, a.id, a.repo_full_name, a.pr_number,
-     * версия, rv.status, rv.issue_url, ru.login, rv.reviewed_at.
+     * версия, rv.status, rv.issue_url, ru.login, rv.reviewed_at, решение модели ({@code confirmed}, {@code rejected},
+     * {@code no_answer}, {@code not_checked}).
      */
     @Query(nativeQuery = true, value = "select fb.id, fb.type, fb.comment, fb.created_at, fb.updated_at, f.id as finding_id,"
             + " f.rule_id, f.severity, f.verified, f.confidence, f.line_start, f.snippet, af.path, a.id as analysis_id,"
             + " a.repo_full_name, a.pr_number, coalesce(a.versions ->> 'static', 'unknown'), rv.status, rv.issue_url,"
-            + " ru.login, rv.reviewed_at " + QUEUE + " order by fb.created_at desc, fb.id limit :limit offset :offset")
+            + " ru.login, rv.reviewed_at, case when f.verified is null then 'not_checked'"
+            + " when f.verified = false then 'no_answer' when f.confidence >= 0.6 then 'confirmed' else 'rejected' end"
+            + " " + QUEUE + " order by fb.created_at desc, fb.id limit :limit offset :offset")
     List<Object[]> queue(@Param("type") String type, @Param("ruleId") String ruleId, @Param("status") String status,
             @Param("from") Instant from, @Param("to") Instant to, @Param("limit") int limit, @Param("offset") long offset);
 
@@ -81,8 +93,12 @@ public interface FeedbackReviewRepository extends JpaRepository<FeedbackReview, 
     long queueCount(@Param("type") String type, @Param("ruleId") String ruleId, @Param("status") String status,
             @Param("from") Instant from, @Param("to") Instant to);
 
-    /** Уверенность и тип отметки для замечаний, проверенных LLM ({@code verified} не null), за период. */
-    @Query(nativeQuery = true, value = "select f.confidence, fb.type from feedback fb join findings f on f.id = fb.finding_id"
+    /**
+     * Уверенность, тип отметки и признак ответа модели ({@code verified}) для отметок на замечаниях, отправленных
+     * LLM ({@code verified} не null), за период. Отметки без ответа модели в расчёт порога не входят: их
+     * уверенность 0.7 служебная, это не оценка модели.
+     */
+    @Query(nativeQuery = true, value = "select f.confidence, fb.type, f.verified from feedback fb join findings f on f.id = fb.finding_id"
             + " join analyses a on a.id = f.analysis_id where a.expires_at > now() and f.verified is not null"
             + " and fb.created_at >= :from and fb.created_at < :to")
     List<Object[]> verifiedMarks(@Param("from") Instant from, @Param("to") Instant to);
