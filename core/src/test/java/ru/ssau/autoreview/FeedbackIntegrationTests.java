@@ -373,6 +373,33 @@ class FeedbackIntegrationTests {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void llmThresholdShowsWhatEachThresholdWouldHideOrLose() throws Exception {
+        String falsePositive = onlyFinding(analyze(13, SOURCE));
+        String fixed = onlyFinding(analyze(14, SOURCE.replace("\"PAID\"", "\"DONE\"")));
+        // Замечания, проверенные LLM: ложное с уверенностью 0.55, настоящее — 0.72
+        jdbc.update("update findings set verified = true, confidence = 0.55 where id = ?", UUID.fromString(falsePositive));
+        jdbc.update("update findings set verified = true, confidence = 0.72 where id = ?", UUID.fromString(fixed));
+        JsonNode before = body(mvc.perform(get("/api/v1/quality/llm-threshold").cookie(session)).andReturn());
+        mark(falsePositive, "false_positive");
+        mark(fixed, "fixed");
+
+        JsonNode after = body(mvc.perform(get("/api/v1/quality/llm-threshold").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(9))
+                .andExpect(jsonPath("$.items[2].threshold").value(0.6))
+                .andExpect(jsonPath("$.items[2].current").value(true))
+                .andReturn());
+        assertEquals(before.path("false_positive").asLong() + 1, after.path("false_positive").asLong());
+        assertEquals(before.path("fixed").asLong() + 1, after.path("fixed").asLong());
+        // Порог 0.60 скрыл бы ложное (0.55), порог 0.75 — ещё и настоящее (0.72)
+        assertEquals(before.at("/items/2/false_positive_hidden").asLong() + 1, after.at("/items/2/false_positive_hidden").asLong());
+        assertEquals(before.at("/items/2/fixed_lost").asLong(), after.at("/items/2/fixed_lost").asLong());
+        assertEquals(before.at("/items/5/fixed_lost").asLong() + 1, after.at("/items/5/fixed_lost").asLong());
+        assertEquals(0.75, after.at("/items/5/threshold").asDouble());
+        mvc.perform(get("/api/v1/quality/llm-threshold").cookie(strangerSession)).andExpect(status().isNotFound());
+    }
+
     static JsonNode rel007(JsonNode rules) {
         for (JsonNode item : rules.path("items")) if (item.path("rule_id").asText().equals("REL-007")) return item;
         throw new AssertionError("REL-007 нет в статистике: " + rules);

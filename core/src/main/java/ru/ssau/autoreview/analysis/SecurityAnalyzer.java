@@ -18,7 +18,10 @@ public final class SecurityAnalyzer {
     public static final Set<String> SUPPORTED_RULES = Set.of("SEC-001", "SEC-002", "SEC-004", "SEC-005", "SEC-006",
             "SEC-007", "SEC-008", "SEC-009", "SEC-010");
     private static final Pattern SECRET_NAME = Pattern.compile("password|passwd|pwd|secret|api[_-]?key|token|private[_-]?key|credential", Pattern.CASE_INSENSITIVE);
-    private static final Pattern STOP_NAME = Pattern.compile("(?i)(?:.*(?:label|type|field|name|hint|placeholder|url|header|length|pattern)$|^(?:cache|storage|sort).*)");
+    private static final Pattern STOP_NAME = Pattern.compile("(?i)(?:.*(?:label|type|field|name|hint|placeholder|url|header|length|pattern"
+            + "|param|parameter|property|prop|attribute|attr|claim|column|storage_?key)$|^(?:cache|storage|sort).*)");
+    /** Значение — ключ настройки ({@code app.jwt.secret}) или плейсхолдер ({@code ${DB_PASSWORD}}), а не сам секрет. */
+    private static final Pattern REFERENCE = Pattern.compile("[a-z][a-z_-]*[0-9]?(\\.[a-z][a-z_-]*[0-9]?)+|.*\\$\\{[^}]+}.*|\\{\\{[^}]+}}");
     private static final Pattern KNOWN_KEY = Pattern.compile("sk_live_\\S+|AKIA[A-Z0-9]{16}|ghp_\\S+|(?s).*-----BEGIN.*PRIVATE KEY-----.*|eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]+");
     private static final Pattern TOKEN_NAME = Pattern.compile("token|jwt|access|refresh|auth|session|bearer", Pattern.CASE_INSENSITIVE);
     private final String file;
@@ -90,7 +93,7 @@ public final class SecurityAnalyzer {
             boolean named = SECRET_NAME.matcher(name).find() && !STOP_NAME.matcher(name).matches()
                     && value.length() >= 8 && value.chars().noneMatch(Character::isWhitespace)
                     && !(value.matches("(?i)^(http|/|\\./).*" ) && !value.contains("@"))
-                    && !value.startsWith("pk_");
+                    && !value.startsWith("pk_") && !REFERENCE.matcher(value).matches();
             if (known || named) emit("SEC-001", testFile() ? Severity.INFO : Severity.HIGH, i, i,
                     "В исходном коде обнаружен возможный секрет.",
                     "Вынести секрет в окружение или менеджер секретов; опубликованный секрет перевыпустить.");

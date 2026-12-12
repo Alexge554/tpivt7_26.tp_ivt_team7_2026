@@ -57,6 +57,35 @@ class SecurityAnalysisServiceTests {
         assertThat(scan(code, Platform.ts_backend)).extracting(SecurityFinding::ruleId).containsExactly(rule);
     }
 
+    /**
+     * Ложные срабатывания SEC-001, найденные при проверке цикла обратной связи (#123): имя параметра, ключ настройки,
+     * плейсхолдер и ключ хранилища — не секреты. Настоящие значения рядом по-прежнему находятся.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "class A { private static final String PASSWORD_PARAM = \"password\"; }|java",
+            "class A { private static final String SECRET_KEY_PROPERTY = \"app.jwt.secret\"; }|java",
+            "class A { String clientSecret = \"oauth2.client.secret\"; }|java",
+            "class A { String password = \"${DB_PASSWORD}\"; }|java",
+            "const dbPassword = '{{ DB_PASSWORD }}';|ts_backend",
+            "export const TOKEN_STORAGE_KEY = 'access_token';|ts_backend",
+            "const TOKEN_CLAIM = 'refresh_token';|ts_backend"
+    })
+    void secretReferencesAreNotSecrets(String code, Platform platform) {
+        assertThat(scan(code, platform)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "class A { private static final String JWT_SECRET = \"super-secret-key-12345\"; }|java",
+            "class A { String password = \"password\"; }|java",
+            "class A { String apiKey = \"a1b2.c3d4e5f6\"; }|java",
+            "class A { String dbPassword = \"Pa55.word\"; }|java"
+    })
+    void hardcodedValuesNextToReferencesAreStillSecrets(String code, Platform platform) {
+        assertThat(scan(code, platform)).extracting(SecurityFinding::ruleId).containsExactly("SEC-001");
+    }
+
     @Test
     void noFindingsForSafeCodeCommentsAndStringContainingCode() {
         assertThat(scan("""

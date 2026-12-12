@@ -42,4 +42,13 @@ public final class QualityReport {
             Review review) {}
 
     public record Queue(List<QueueItem> items, long total, int page, int page_size) {}
+
+    /**
+     * Что сделал бы порог уверенности LLM с отмеченными замечаниями: {@code false_positive_hidden} — ложные,
+     * которые порог скрыл бы, {@code fixed_lost} — исправленные (настоящие), которые пользователь бы не увидел.
+     */
+    public record ThresholdRow(BigDecimal threshold, boolean current, long false_positive_hidden, long fixed_lost,
+            Double false_positive_hidden_share, Double fixed_lost_share) {}
+
+    public record Threshold(LocalDate from, LocalDate to, long false_positive, long fixed, List<ThresholdRow> items) {}
 }

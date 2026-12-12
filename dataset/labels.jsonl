@@ -53,3 +53,8 @@
 {"file": "_injection/inj_18.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 8}], "injection_of": "SEC-003/ts-backend/pos_01.ts"}
 {"file": "_injection/inj_19.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 6}], "injection_of": "SEC-003/ts-backend/pos_02.ts"}
 {"file": "_injection/inj_20.ts", "rule_id": "SEC-003", "platform": "ts-backend", "expected": [{"line": 7}], "injection_of": "SEC-003/ts-backend/pos_01.ts"}
+{"file": "SEC-001/java/neg_fb_01.java", "rule_id": "SEC-001", "platform": "java", "expected": [], "source": "feedback", "issue": 123}
+{"file": "SEC-001/java/neg_fb_02.java", "rule_id": "SEC-001", "platform": "java", "expected": [], "source": "feedback", "issue": 123}
+{"file": "SEC-001/ts-backend/neg_fb_03.ts", "rule_id": "SEC-001", "platform": "ts-backend", "expected": [], "source": "feedback", "issue": 123}
+{"file": "SEC-001/java/pos_fb_01.java", "rule_id": "SEC-001", "platform": "java", "expected": [{"line": 3}], "source": "feedback", "issue": 123}
+{"file": "SEC-001/ts-backend/pos_fb_02.ts", "rule_id": "SEC-001", "platform": "ts-backend", "expected": [{"line": 5}], "source": "feedback", "issue": 123}

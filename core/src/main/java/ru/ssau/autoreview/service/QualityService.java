@@ -135,6 +135,32 @@ public class QualityService {
         repository.findById(feedbackId).ifPresent(repository::delete);
     }
 
+    /**
+     * Проверка порога уверенности LLM по отметкам (#123): пороги 0.50–0.90 с шагом 0.05, текущий —
+     * {@link ru.ssau.autoreview.llm.LlmVerifier#DEFAULT_THRESHOLD}. Учитываются только замечания, проверенные LLM.
+     */
+    @Transactional(readOnly = true)
+    public ru.ssau.autoreview.dto.feedback.QualityReport.Threshold threshold(Period period) {
+        var marks = repository.verifiedMarks(period.start(), period.end());
+        long falsePositive = marks.stream().filter(row -> FeedbackType.false_positive.name().equals(row[1])).count();
+        long fixed = marks.size() - falsePositive;
+        var current = BigDecimal.valueOf(ru.ssau.autoreview.llm.LlmVerifier.DEFAULT_THRESHOLD).setScale(2, java.math.RoundingMode.HALF_UP);
+        var items = new ArrayList<ru.ssau.autoreview.dto.feedback.QualityReport.ThresholdRow>();
+        for (int step = 50; step <= 90; step += 5) {
+            var threshold = BigDecimal.valueOf(step, 2);
+            long hidden = 0;
+            long lost = 0;
+            for (Object[] row : marks) {
+                if (new BigDecimal(String.valueOf(row[0])).compareTo(threshold) >= 0) continue;
+                if (FeedbackType.false_positive.name().equals(row[1])) hidden++; else lost++;
+            }
+            items.add(new ru.ssau.autoreview.dto.feedback.QualityReport.ThresholdRow(threshold, threshold.compareTo(current) == 0,
+                    hidden, lost, falsePositive == 0 ? null : round((double) hidden / falsePositive),
+                    fixed == 0 ? null : round((double) lost / fixed)));
+        }
+        return new ru.ssau.autoreview.dto.feedback.QualityReport.Threshold(period.from(), period.to(), falsePositive, fixed, items);
+    }
+
     // CSV --------------------------------------------------------------------------------------------------------
 
     public String rulesCsv(Rules report) {

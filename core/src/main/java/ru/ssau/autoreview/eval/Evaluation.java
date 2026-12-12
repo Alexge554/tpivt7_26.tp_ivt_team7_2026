@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import ru.ssau.autoreview.analysis.PerformanceAnalyzer;
 import ru.ssau.autoreview.analysis.ReliabilityAnalyzer;
 import ru.ssau.autoreview.analysis.SecurityAnalyzer;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
@@ -42,7 +43,8 @@ import ru.ssau.autoreview.repository.RuleRepository;
  * Оценка качества (UC-5, FR-70, FR-71, FR-29): прогон размеченного набора {@code dataset/} в режимах static, llm и
  * hybrid, precision, recall и F1 по правилам, категориям и в целом, время и число запросов к LLM, устойчивость к
  * prompt injection. Отчёт пишется в Markdown и CSV; если в каталоге уже есть {@code metrics.csv} прошлого прогона,
- * в отчёт попадает изменение F1.
+ * в отчёт попадает изменение precision и F1. {@code --rules} ограничивает прогон правилами (цикл улучшения правила по
+ * обратной связи, #123).
  *
  * <pre>
  * mvnw -q compile exec:java -Dexec.mainClass=ru.ssau.autoreview.eval.Evaluation \
@@ -108,15 +110,17 @@ public final class Evaluation {
 
     public static void main(String[] args) throws IOException {
         if (args.length == 0) {
-            System.err.println("Использование: Evaluation <dataset> [--modes static,llm,hybrid] [--out <каталог>]");
+            System.err.println("Использование: Evaluation <dataset> [--modes static,llm,hybrid] [--rules SEC-001,PERF-001] [--out <каталог>]");
             System.exit(2);
         }
         Path dataset = Path.of(args[0]);
         List<String> modes = MODES;
         Path out = dataset.resolve("results");
+        Set<String> rulesFilter = null;
         for (int i = 1; i + 1 < args.length; i += 2) {
             if (args[i].equals("--modes")) modes = List.of(args[i + 1].split(","));
             else if (args[i].equals("--out")) out = Path.of(args[i + 1]);
+            else if (args[i].equals("--rules")) rulesFilter = Set.of(args[i + 1].toUpperCase(Locale.ROOT).split(","));
         }
         if (!MODES.containsAll(modes)) throw new IllegalArgumentException("Режимы: static, llm, hybrid");
         var provider = provider();
@@ -125,7 +129,9 @@ public final class Evaluation {
             modes = List.of("static");
         }
         var evaluation = new Evaluation(dataset, provider);
-        var labels = evaluation.labels();
+        final Set<String> onlyRules = rulesFilter;
+        var labels = onlyRules == null ? evaluation.labels()
+                : evaluation.labels().stream().filter(label -> onlyRules.contains(label.ruleId())).toList();
         var results = new ArrayList<ModeResult>();
         for (String mode : modes) {
             System.out.println("Режим " + mode + "…");
@@ -227,6 +233,9 @@ public final class Evaluation {
             }
             if (ReliabilityAnalyzer.SUPPORTED_RULES.contains(rule)) {
                 findings.addAll(new ReliabilityAnalyzer(label.file(), source, label.platform(), Set.of(rule)).analyze());
+            }
+            if (PerformanceAnalyzer.SUPPORTED_RULES.contains(rule)) {
+                findings.addAll(new PerformanceAnalyzer(label.file(), source, label.platform(), Set.of(rule)).analyze());
             }
             if (mode.equals("hybrid") && !findings.isEmpty()) findings = new ArrayList<>(verifier.verify(label.file(), source, findings));
         }
@@ -341,8 +350,9 @@ public final class Evaluation {
                     .append(String.format(Locale.ROOT, "%.1f", result.millis() / 1000.0)).append(" | ")
                     .append(result.requests()).append(" | ").append(result.cacheHits()).append(" |\n");
         }
-        out.append("\n## По правилам и категориям\n\n| Правило | Режим | TP | FP | FN | Precision | Recall | F1 | ΔF1 |\n")
-                .append("|---|---|---|---|---|---|---|---|---|\n");
+        out.append("\n## По правилам и категориям\n\nΔ — изменение относительно прошлого прогона (`metrics.csv` в каталоге результатов).\n\n")
+                .append("| Правило | Режим | TP | FP | FN | Precision | ΔPrecision | Recall | F1 | ΔF1 |\n")
+                .append("|---|---|---|---|---|---|---|---|---|---|\n");
         var scopes = new ArrayList<String>();
         for (var result : results) for (String scope : rows(result).keySet()) if (!scopes.contains(scope)) scopes.add(scope);
         for (String scope : scopes) {
@@ -351,7 +361,9 @@ public final class Evaluation {
                 if (c == null) continue;
                 out.append("| ").append(scope.replace("category:", "Категория ")).append(" | ").append(result.mode())
                         .append(" | ").append(c.tp()).append(" | ").append(c.fp()).append(" | ").append(c.fn())
-                        .append(" | ").append(fmt(c.precision())).append(" | ").append(fmt(c.recall())).append(" | ")
+                        .append(" | ").append(fmt(c.precision())).append(" | ")
+                        .append(delta(previous, result.mode() + "," + scope + ",precision", c.precision())).append(" | ")
+                        .append(fmt(c.recall())).append(" | ")
                         .append(fmt(c.f1())).append(" | ").append(delta(previous, result.mode() + "," + scope, c.f1())).append(" |\n");
             }
         }
@@ -406,7 +418,9 @@ public final class Evaluation {
         if (!Files.exists(csv)) return result;
         for (String line : Files.readAllLines(csv)) {
             String[] parts = line.split(",");
-            if (parts.length == 8 && !parts[0].equals("mode")) result.put(parts[0] + "," + parts[1], Double.parseDouble(parts[7]));
+            if (parts.length != 8 || parts[0].equals("mode")) continue;
+            result.put(parts[0] + "," + parts[1], Double.parseDouble(parts[7]));
+            result.put(parts[0] + "," + parts[1] + ",precision", Double.parseDouble(parts[5]));
         }
         return result;
     }

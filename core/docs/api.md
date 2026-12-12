@@ -36,6 +36,7 @@
 | `GET /api/v1/quality/rules?from=&to=` | Команда; статистика отметок по правилам. [Подробнее](#качество-правил) |
 | `GET /api/v1/quality/rules/{rule_id}/trend?from=&to=` | Команда; динамика по неделям и версиям анализатора |
 | `GET /api/v1/quality/feedback?type=&rule_id=&status=&from=&to=&page=&page_size=` | Команда; очередь разбора отметок |
+| `GET /api/v1/quality/llm-threshold?from=&to=` | Команда; проверка порога уверенности LLM по отметкам |
 | `PUT /api/v1/quality/feedback/{id}/review` | Команда, CSRF; решение по отметке |
 | `DELETE /api/v1/quality/feedback/{id}/review` | Команда, CSRF; вернуть отметку в новые, 204 |
 | `GET /api/v1/quality/export/rules.csv`, `GET /api/v1/quality/export/feedback.csv` | Команда; выгрузка в CSV |
@@ -290,6 +291,13 @@ null, если автор удалён), `created_at`, `source` (`analysis_id`, 
 "user_wrong" | "duplicate", "issue_url": "https://github.com/..."}`; ссылка необязательна, только на GitHub,
 до 300 символов. Повторный вызов меняет решение, сохраняются разобравший и время. `DELETE` возвращает отметку
 в новые. Отметка истёкшего анализа — 404.
+
+**`GET /quality/llm-threshold`** (#123) показывает, что сделал бы порог уверенности LLM с отмеченными
+замечаниями, которые проверяла модель (`verified` не null). Поля: `false_positive`, `fixed` (число таких отметок)
+и `items` для порогов 0.50–0.90 с шагом 0.05: `threshold`, `current` (действующий порог 0.60),
+`false_positive_hidden` — ложные с уверенностью ниже порога, которые пользователь бы не увидел,
+`fixed_lost` — исправленные (настоящие) ниже порога, `false_positive_hidden_share`, `fixed_lost_share`. Отметки
+на замечаниях ниже действующего порога редки: такие замечания скрыты в отчёте по умолчанию.
 
 **CSV.** `rules.csv` — строки `GET /quality/rules`, `feedback.csv` — все отметки по фильтрам очереди
 (по умолчанию `type=all`, `status=all`, до 10 000 строк). UTF-8 с BOM, разделитель запятая, строки CRLF.
