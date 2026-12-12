@@ -112,7 +112,7 @@ class FeedbackIntegrationTests {
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].rule_id").value("REL-007"))
                 .andExpect(jsonPath("$.items[0].file").value(PATH))
-                .andExpect(jsonPath("$.items[0].snippet").value("return status == \"PAID\";"))
+                .andExpect(jsonPath("$.items[0].snippet").value("    return status == \"PAID\";"))
                 .andExpect(jsonPath("$.items[0].comment").value("статус приходит из enum"))
                 .andExpect(jsonPath("$.items[0].created_by.login").value("feedback-owner"))
                 .andExpect(jsonPath("$.items[0].source.finding_id").value(finding))
