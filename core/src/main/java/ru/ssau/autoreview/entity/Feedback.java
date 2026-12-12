@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import ru.ssau.autoreview.entity.enums.FeedbackType;
+import ru.ssau.autoreview.entity.enums.FixCheck;
 
 @Data
 @Entity
@@ -54,6 +55,18 @@ public class Feedback {
     @Size(max = 500)
     @Column(name = "comment", length = 500)
     private String comment;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fix_status", length = 11)
+    private FixCheck fixStatus;
+
+    @Column(name = "fix_checked_at")
+    private Instant fixCheckedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fix_checked_analysis_id")
+    @ToString.Exclude
+    private Analysis fixCheckedAnalysis;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

@@ -3,6 +3,7 @@ package ru.ssau.autoreview.service;
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +30,7 @@ import ru.ssau.autoreview.dto.analysis.SecurityFinding;
 import ru.ssau.autoreview.dto.github.PullRequestFiles;
 import ru.ssau.autoreview.entity.enums.RuleCategory;
 import ru.ssau.autoreview.entity.enums.Severity;
+import ru.ssau.autoreview.entity.enums.SuppressionReason;
 import ru.ssau.autoreview.github.GithubException;
 import ru.ssau.autoreview.github.GithubPullRequestClient;
 import ru.ssau.autoreview.service.ProjectAccessService.RepositoryAccess;
@@ -131,6 +133,18 @@ public class AnalysisWorker {
         Set<String> llmRules = new HashSet<>(job.launch().enabledRules());
         llmRules.retainAll(ru.ssau.autoreview.llm.LlmVerifier.LLM_RULES);
         UUID snapshotId = pr.snapshot_id();
+        // Подавления проекта (FR-61) и непроверенные отметки «Исправлено» прошлых анализов этого PR (#115).
+        Set<String> suppressedKeys = store.suppressedKeys(id);
+        List<AnalysisStore.FixMark> fixMarks = store.uncheckedFixes(id);
+        var fixesByKey = new HashMap<String, List<UUID>>();
+        for (var mark : fixMarks) {
+            fixesByKey.computeIfAbsent(AnalysisStore.key(mark.ruleId(), mark.fingerprint()), key -> new ArrayList<>())
+                    .add(mark.feedbackId());
+        }
+        var foundAgain = new HashSet<UUID>();
+        var analyzedPaths = new HashSet<String>();
+        var suppressed = new LinkedHashMap<String, Integer>();
+        for (SuppressionReason reason : SuppressionReason.values()) suppressed.put(reason.name(), 0);
 
         for (PullRequestFiles.File file : pr.files()) {
             if (file.skip_reason() != null) continue;
@@ -154,7 +168,7 @@ public class AnalysisWorker {
                 }
             }
             all.sort(Comparator.comparingInt(SecurityFinding::lineStart).thenComparing(SecurityFinding::ruleId));
-            List<SecurityFinding> found = unique(all);
+            List<SecurityFinding> found = suppress(file.path(), unique(all), suppressedKeys);
             if (llmRun != null && !found.isEmpty()) found = llmRun.verify(file.path(), source.text(), found);
             if (llmRun != null && !llmRules.isEmpty()) {
                 // LLM-правила (FR-21): вывод делает модель по обработчикам HTTP файла.
@@ -165,10 +179,17 @@ public class AnalysisWorker {
             }
             // Тексты замечаний под конкретный код (FR-22); без ответа модели остаётся шаблон.
             if (llmRun != null && !found.isEmpty()) found = llmRun.explain(file.path(), source.text(), found);
+            found = suppress(file.path(), found, suppressedKeys); // LLM-правила добавляют замечания после первого шага
+            found = foundAgain(file.path(), found, fixesByKey, foundAgain);
             var stored = sources.write(id, source.text());
             if (!store.saveFile(id, file.path(), file.platform(), stored, found)) return; // отменён
             analyzed++;
+            analyzedPaths.add(file.path());
             for (SecurityFinding finding : found) {
+                if (finding.suppressed()) {
+                    suppressed.merge(finding.reason().name(), 1, Integer::sum);
+                    continue; // подавленные не входят в итоги
+                }
                 total++;
                 bySeverity.merge(finding.severity().name(), 1, Integer::sum);
                 byCategory.merge(finding.category(), 1, Integer::sum);
@@ -186,12 +207,25 @@ public class AnalysisWorker {
         var notRunLlm = new TreeSet<>(job.launch().llmRules());
         if (llmRun != null && Boolean.FALSE.equals(llmRun.stats().available())) notRunLlm.addAll(llmRules);
 
+        // «Исправлено» подтверждается, если файл проверен, правило выполнено, а замечания с тем же отпечатком нет.
+        boolean llmRan = llmRun != null && !Boolean.FALSE.equals(llmRun.stats().available());
+        var confirmed = new HashSet<UUID>();
+        for (var mark : fixMarks) {
+            if (foundAgain.contains(mark.feedbackId()) || !analyzedPaths.contains(mark.path())) continue;
+            boolean executed = job.launch().enabledRules().contains(mark.ruleId())
+                    && (ImplementedRules.ALL.contains(mark.ruleId()) || llmRan && llmRules.contains(mark.ruleId()));
+            if (executed) confirmed.add(mark.feedbackId());
+        }
+        store.recordFixes(id, confirmed, foundAgain);
+
         var summary = new LinkedHashMap<String, Object>();
         summary.put("files_analyzed", analyzed);
         summary.put("files_skipped", skipped);
         summary.put("findings_total", total);
         summary.put("by_severity", bySeverity);
         summary.put("by_category", byCategory);
+        summary.put("suppressed", suppressed);
+        summary.put("fixes", Map.of("confirmed", confirmed.size(), "found_again", foundAgain.size()));
         summary.put("rules_disabled", job.launch().disabledRules());
         summary.put("rules_not_run_llm", List.copyOf(notRunLlm));
         summary.put("rules_not_implemented", List.copyOf(notImplemented));
@@ -217,6 +251,39 @@ public class AnalysisWorker {
         if (!pr.head_sha().equals(fresh.head_sha())) throw GithubException.prChanged();
         return new Source(github.source(job.access(), pr.number(), pr.head_sha(), path, fresh.snapshot_id()).source(),
                 fresh.snapshot_id());
+    }
+
+    /** Замечания, совпавшие с подавлением проекта по правилу и отпечатку, подавляются с причиной feedback. */
+    private static List<SecurityFinding> suppress(String path, List<SecurityFinding> found, Set<String> keys) {
+        if (keys.isEmpty()) return found;
+        var result = new ArrayList<SecurityFinding>(found.size());
+        for (SecurityFinding finding : found) {
+            boolean match = !finding.suppressed() && keys.contains(key(path, finding));
+            result.add(match ? finding.suppressedByFeedback() : finding);
+        }
+        return result;
+    }
+
+    /** Замечания с отпечатком отметки «Исправлено» из прошлого анализа PR помечаются как найденные снова. */
+    private static List<SecurityFinding> foundAgain(String path, List<SecurityFinding> found,
+            Map<String, List<UUID>> fixes, Set<UUID> matched) {
+        if (fixes.isEmpty()) return found;
+        var result = new ArrayList<SecurityFinding>(found.size());
+        for (SecurityFinding finding : found) {
+            var marks = fixes.get(key(path, finding));
+            if (marks == null) {
+                result.add(finding);
+                continue;
+            }
+            matched.addAll(marks);
+            result.add(finding.markedFoundAgain());
+        }
+        return result;
+    }
+
+    private static String key(String path, SecurityFinding finding) {
+        String snippet = finding.snippet() == null ? "" : finding.snippet();
+        return AnalysisStore.key(finding.ruleId(), AnalysisStore.fingerprint(finding.ruleId(), path, snippet));
     }
 
     /** Для правила с колонкой различаем объявления на одной строке. */

@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import ru.ssau.autoreview.entity.enums.Severity;
+import ru.ssau.autoreview.entity.enums.SuppressionReason;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -127,6 +128,13 @@ public class Finding {
 
     @Column(name = "suppressed", nullable = false)
     private boolean suppressed;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "suppression_reason", length = 8)
+    private SuppressionReason suppressionReason;
+
+    @Column(name = "found_again", nullable = false)
+    private boolean foundAgain;
 
     @NotNull(message = "Отпечаток замечания обязателен")
     @Pattern(regexp = "[0-9a-f]{64}")

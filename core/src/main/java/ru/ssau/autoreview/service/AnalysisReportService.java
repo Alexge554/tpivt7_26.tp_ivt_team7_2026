@@ -26,6 +26,7 @@ import ru.ssau.autoreview.dto.analysis.AnalysisReport;
 import ru.ssau.autoreview.dto.analysis.AnalysisReport.*;
 import ru.ssau.autoreview.entity.Analysis;
 import ru.ssau.autoreview.entity.Feedback;
+import ru.ssau.autoreview.entity.enums.SuppressionReason;
 import ru.ssau.autoreview.entity.Finding;
 import ru.ssau.autoreview.entity.enums.AnalysisStatus;
 import ru.ssau.autoreview.entity.enums.CheckType;
@@ -139,8 +140,10 @@ public class AnalysisReportService {
         return new Item(f.getId(), rule.getId(), rule.getCheckType(), rule.getCategory(), f.getSeverity(), f.getConfidence(),
                 f.getVerified(), f.getFile().getPath(), f.getLineStart(), f.getLineEnd(), f.getSnippet(), f.getMessage(),
                 f.getRecommendation(), f.getSuggestedFix(), f.isSuppressed(),
-                mark == null ? null : new Mark(mark.getType(), mark.getComment(), mark.getUpdatedAt()),
-                f.getComplexity(), f.getColumnStart() == 0 ? null : f.getColumnStart());
+                mark == null ? null : FeedbackService.mark(mark),
+                f.getComplexity(), f.getColumnStart() == 0 ? null : f.getColumnStart(),
+                f.isSuppressed() ? (f.getSuppressionReason() == null ? SuppressionReason.comment : f.getSuppressionReason()) : null,
+                f.isFoundAgain());
     }
 
     private Code code(Finding finding, Instant now) {

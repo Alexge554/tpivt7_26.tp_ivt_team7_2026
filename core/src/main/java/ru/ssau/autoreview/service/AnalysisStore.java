@@ -7,12 +7,15 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
@@ -22,17 +25,22 @@ import ru.ssau.autoreview.dto.analysis.SecurityFinding;
 import ru.ssau.autoreview.dto.github.PullRequestFiles;
 import ru.ssau.autoreview.entity.Analysis;
 import ru.ssau.autoreview.entity.AnalysisFile;
+import ru.ssau.autoreview.entity.Feedback;
 import ru.ssau.autoreview.entity.Finding;
 import ru.ssau.autoreview.entity.enums.AnalysisFileStatus;
 import ru.ssau.autoreview.entity.enums.AnalysisSource;
 import ru.ssau.autoreview.entity.enums.AnalysisStage;
 import ru.ssau.autoreview.entity.enums.AnalysisStatus;
+import ru.ssau.autoreview.entity.enums.FeedbackType;
+import ru.ssau.autoreview.entity.enums.FixCheck;
 import ru.ssau.autoreview.entity.enums.Platform;
 import ru.ssau.autoreview.repository.AnalysisFileRepository;
 import ru.ssau.autoreview.repository.AnalysisRepository;
+import ru.ssau.autoreview.repository.FeedbackRepository;
 import ru.ssau.autoreview.repository.FindingRepository;
 import ru.ssau.autoreview.repository.ProjectRepository;
 import ru.ssau.autoreview.repository.RuleRepository;
+import ru.ssau.autoreview.repository.SuppressionRepository;
 import ru.ssau.autoreview.repository.UserRepository;
 
 /**
@@ -52,6 +60,11 @@ public class AnalysisStore {
     private final ProjectRepository projects;
     private final UserRepository users;
     private final RuleRepository rules;
+    private final SuppressionRepository suppressions;
+    private final FeedbackRepository feedback;
+
+    /** Отметка «Исправлено» из прошлого анализа PR, которую нужно проверить в текущем. */
+    public record FixMark(UUID feedbackId, String ruleId, String path, String fingerprint) {}
 
     /** Создаёт анализ в статусе queued и обновляет {@code last_analysis_at} проекта. */
     @Transactional
@@ -119,6 +132,52 @@ public class AnalysisStore {
         for (SecurityFinding item : found) findings.save(finding(analysis, file, item));
         analysis.setFilesDone(analysis.getFilesDone() + 1);
         return true;
+    }
+
+    /** Ключи подавлений проекта анализа ({@link #key}); пусто для анализа без проекта (FR-61). */
+    @Transactional(readOnly = true)
+    public Set<String> suppressedKeys(UUID id) {
+        var analysis = analyses.findById(id).orElse(null);
+        if (analysis == null || analysis.getProject() == null) return Set.of();
+        var keys = new HashSet<String>();
+        for (Object[] row : suppressions.findKeysByProjectId(analysis.getProject().getId())) {
+            keys.add(key(String.valueOf(row[0]), String.valueOf(row[1])));
+        }
+        return keys;
+    }
+
+    /** Непроверенные отметки «Исправлено» из прошлых завершённых анализов того же проекта и PR. */
+    @Transactional(readOnly = true)
+    public List<FixMark> uncheckedFixes(UUID id) {
+        var analysis = analyses.findById(id).orElse(null);
+        if (analysis == null || analysis.getProject() == null || analysis.getPrNumber() == null) return List.of();
+        return feedback.findUncheckedFixes(analysis.getProject().getId(), analysis.getPrNumber(), id, FeedbackType.fixed,
+                        AnalysisStatus.completed, Instant.now()).stream()
+                .map(fix -> new FixMark(fix.getId(), fix.getRuleId(), fix.getPath(), fix.getFingerprint())).toList();
+    }
+
+    /**
+     * Результат проверки отметок «Исправлено» текущим анализом. Уже проверенная отметка и отметка, которую
+     * успели сменить на другой тип, не меняются.
+     */
+    @Transactional
+    public void recordFixes(UUID id, Collection<UUID> confirmed, Collection<UUID> foundAgain) {
+        if (confirmed.isEmpty() && foundAgain.isEmpty()) return;
+        var analysis = analyses.getReferenceById(id);
+        Instant now = Instant.now();
+        var ids = new HashSet<UUID>(confirmed);
+        ids.addAll(foundAgain);
+        for (Feedback mark : feedback.findAllById(ids)) {
+            if (mark.getType() != FeedbackType.fixed || mark.getFixStatus() != null) continue;
+            mark.setFixStatus(foundAgain.contains(mark.getId()) ? FixCheck.found_again : FixCheck.confirmed);
+            mark.setFixCheckedAt(now);
+            mark.setFixCheckedAnalysis(analysis);
+        }
+    }
+
+    /** Ключ подавления и отметки: правило и отпечаток замечания. */
+    static String key(String ruleId, String fingerprint) {
+        return ruleId + "\n" + fingerprint;
     }
 
     /** running → completed со сводкой. */
@@ -204,6 +263,8 @@ public class AnalysisStore {
         finding.setRecommendation(item.recommendation() == null ? "" : item.recommendation());
         finding.setSuggestedFix(item.suggestedFix());
         finding.setSuppressed(item.suppressed());
+        finding.setSuppressionReason(item.reason());
+        finding.setFoundAgain(Boolean.TRUE.equals(item.foundAgain()));
         finding.setFingerprint(fingerprint(item.ruleId(), file.getPath(), snippet));
         finding.setCreatedAt(Instant.now());
         return finding;

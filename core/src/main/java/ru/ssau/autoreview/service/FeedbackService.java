@@ -51,6 +51,12 @@ public class FeedbackService {
             mark = BeanUtils.instantiateClass(Feedback.class);
             mark.setFinding(finding);
         }
+        if (previous != type) {
+            // Новый тип — результат прошлой проверки «Исправлено» больше не относится к отметке.
+            mark.setFixStatus(null);
+            mark.setFixCheckedAt(null);
+            mark.setFixCheckedAnalysis(null);
+        }
         mark.setType(type);
         mark.setComment(text);
         mark.setAuthor(users.getReferenceById(ownerId));
@@ -69,8 +75,8 @@ public class FeedbackService {
         });
     }
 
-    static Mark mark(Feedback mark) {
-        return new Mark(mark.getType(), mark.getComment(), mark.getUpdatedAt());
+    public static Mark mark(Feedback mark) {
+        return new Mark(mark.getType(), mark.getComment(), mark.getUpdatedAt(), mark.getFixStatus());
     }
 
     private Finding owned(UUID findingId, UUID ownerId) {
