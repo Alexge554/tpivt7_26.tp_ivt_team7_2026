@@ -115,6 +115,8 @@ class ProjectSettingsControllerTests {
     @MockitoBean private ru.ssau.autoreview.service.AnalysisWorker analysisWorker;
     @MockitoBean private ru.ssau.autoreview.service.FeedbackService feedbackService;
     @MockitoBean private ru.ssau.autoreview.service.SuppressionService suppressionService;
+    @MockitoBean private ru.ssau.autoreview.service.QualityService qualityService;
+    @MockitoBean private ru.ssau.autoreview.service.QualityAccess qualityAccess;
 
     private User currentUser;
 
