@@ -272,10 +272,15 @@ null, если автор удалён), `created_at`, `source` (`analysis_id`, 
 
 **`GET /quality/rules`** возвращает `from`, `to`, `totals` и `items` по всем правилам каталога. Поля строки:
 `rule_id`, `title`, `category`, `findings` (неподавленные замечания за период), `false_positive`, `fixed`,
-`false_positive_rate` = ложные / (ложные + исправленные), null без отметок; `llm` — отметки на замечаниях,
-проверенных LLM: `confirmed_and_fixed`, `rejected_and_false_positive`, `confirmed_but_false_positive`,
-`rejected_but_fixed`; `llm_agreement` — доля первых двух среди всех четырёх, null без таких отметок;
+`false_positive_rate` = ложные / (ложные + исправленные), null без отметок; `llm` — отметки по решению модели:
+`confirmed_and_fixed`, `rejected_and_false_positive`, `confirmed_but_false_positive`, `rejected_but_fixed`,
+`no_answer`; `llm_agreement` — доля первых двух среди первых четырёх, null без таких отметок;
 `unreviewed` — отметки «ложное» без решения.
+
+Решение модели определяется так же, как в `LlmVerifier`: модель ответила — `verified=true`, при этом
+подтвердила, если уверенность не ниже 0.6, и отклонила, если ниже; не ответила (недоступна, бюджет исчерпан,
+ответ не прошёл проверку) — `verified=false` со служебной уверенностью 0.7; не проверялась — `verified=null`.
+Отметки без ответа модели считаются в `no_answer` и не входят в согласие и расхождения.
 
 **`GET /quality/rules/{rule_id}/trend`** — `by_week` (ключ — понедельник недели UTC) и `by_version` (ключ —
 `versions.static` анализа): `key`, `findings`, `false_positive`, `fixed`, `false_positive_rate`. Неизвестное
@@ -285,7 +290,9 @@ null, если автор удалён), `created_at`, `source` (`analysis_id`, 
 или `all`; `status`: `new` (по умолчанию, без решения), `all` или решение; `rule_id`; `page` и `page_size`
 (1–100, по умолчанию 50). Элемент: `id` отметки, `type`, `comment`, `created_at`, `updated_at`, `finding_id`,
 `rule_id`, `severity`, `verified`, `confidence`, `file`, `line_start`, `snippet`, `analysis_id`, `repo`,
-`pr_number`, `version`, `review` (`status`, `issue_url`, `reviewer`, `reviewed_at`; null для новой).
+`pr_number`, `version`, `review` (`status`, `issue_url`, `reviewer`, `reviewed_at`; null для новой),
+`llm_decision` — `confirmed`, `rejected`, `no_answer` или `not_checked`, `llm_confidence` — уверенность
+модели, только если она ответила (иначе null).
 
 **`PUT /quality/feedback/{id}/review`** принимает `{"status": "rule_bug" | "message" | "requirements" |
 "user_wrong" | "duplicate", "issue_url": "https://github.com/..."}`; ссылка необязательна, только на GitHub,
@@ -293,7 +300,8 @@ null, если автор удалён), `created_at`, `source` (`analysis_id`, 
 в новые. Отметка истёкшего анализа — 404.
 
 **`GET /quality/llm-threshold`** (#123) показывает, что сделал бы порог уверенности LLM с отмеченными
-замечаниями, которые проверяла модель (`verified` не null). Поля: `false_positive`, `fixed` (число таких отметок)
+замечаниями, по которым модель ответила (`verified=true`). Отметки на замечаниях без ответа модели исключаются:
+их уверенность 0.7 служебная; их число — в `no_answer`. Поля: `false_positive`, `fixed` (число учтённых отметок)
 и `items` для порогов 0.50–0.90 с шагом 0.05: `threshold`, `current` (действующий порог 0.60),
 `false_positive_hidden` — ложные с уверенностью ниже порога, которые пользователь бы не увидел,
 `fixed_lost` — исправленные (настоящие) ниже порога, `false_positive_hidden_share`, `fixed_lost_share`. Отметки
