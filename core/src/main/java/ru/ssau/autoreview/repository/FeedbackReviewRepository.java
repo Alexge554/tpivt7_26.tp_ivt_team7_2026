@@ -81,6 +81,12 @@ public interface FeedbackReviewRepository extends JpaRepository<FeedbackReview, 
     long queueCount(@Param("type") String type, @Param("ruleId") String ruleId, @Param("status") String status,
             @Param("from") Instant from, @Param("to") Instant to);
 
+    /** Уверенность и тип отметки для замечаний, проверенных LLM ({@code verified} не null), за период. */
+    @Query(nativeQuery = true, value = "select f.confidence, fb.type from feedback fb join findings f on f.id = fb.finding_id"
+            + " join analyses a on a.id = f.analysis_id where a.expires_at > now() and f.verified is not null"
+            + " and fb.created_at >= :from and fb.created_at < :to")
+    List<Object[]> verifiedMarks(@Param("from") Instant from, @Param("to") Instant to);
+
     /** Отметка существует и её анализ не истёк. */
     @Query(nativeQuery = true, value = "select count(*) from feedback fb join findings f on f.id = fb.finding_id"
             + " join analyses a on a.id = f.analysis_id where fb.id = :id and a.expires_at > now()")

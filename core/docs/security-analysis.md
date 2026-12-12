@@ -17,7 +17,7 @@ List<SecurityFinding> selected = securityAnalysisService.analyze(
 
 | Правило | Поддерживаемые случаи |
 |---|---|
-| SEC-001 | Строковые секреты в присваиваниях и полях объектов; форматы Stripe/AWS/GitHub/закрытого ключа/JWT независимо от имени; клиентские `VITE_*` и `REACT_APP_*` с SECRET/PRIVATE/PASSWORD; токены в localStorage/sessionStorage |
+| SEC-001 | Строковые секреты в присваиваниях и полях объектов; форматы Stripe/AWS/GitHub/закрытого ключа/JWT независимо от имени; клиентские `VITE_*` и `REACT_APP_*` с SECRET/PRIVATE/PASSWORD; токены в localStorage/sessionStorage. Не секреты: имена, оканчивающиеся на `param`, `property`, `attribute`, `claim`, `column`, `storage_key` и подобные, ключи настроек `a.b.c`, плейсхолдеры `${...}` и `{{...}}` (цикл обратной связи #123, [результат](../../dataset/results/feedback-cycle-SEC-001.md)) |
 | SEC-004 | React `dangerouslySetInnerHTML` с непосредственно заданным `__html`, присваивания innerHTML/outerHTML, document.write и insertAdjacentHTML; Angular bypassSecurityTrust* и присваивания innerHTML/outerHTML |
 | SEC-005 | Java MessageDigest/Cipher.getInstance и Node.js crypto.createHash/createHmac/createCipheriv с литеральным именем слабого алгоритма; быстрые хеши для паролей в том же выражении/операторе |
 | SEC-009 | eval, new Function, строковые выражения в setTimeout/setInterval; литеральный код получает INFO, динамический — HIGH |

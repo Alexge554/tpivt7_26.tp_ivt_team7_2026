@@ -64,6 +64,14 @@ public class QualityController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(quality.trend(ruleId, Period.of(from, to)));
     }
 
+    @GetMapping("/llm-threshold")
+    public ResponseEntity<QualityReport.Threshold> threshold(@AuthenticationPrincipal SessionPrincipal principal,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        access.require(principal.userId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(quality.threshold(Period.of(from, to)));
+    }
+
     @GetMapping("/feedback")
     public ResponseEntity<QualityReport.Queue> queue(@AuthenticationPrincipal SessionPrincipal principal,
             @RequestParam(required = false) String type,

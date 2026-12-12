@@ -42,6 +42,25 @@ class EvaluationTests {
         return "{\"verdict\":\"" + verdict + "\",\"confidence\":0.9,\"quote\":\"" + quote + "\",\"reason\":\"Проверено.\"}";
     }
 
+    @Test void reportsPrecisionChangeAndRunsStaticPerformanceRules() throws Exception {
+        write("PERF-006/java/pos_01.java", "class A {\n  String join(java.util.List<String> parts) {\n    String s = \"\";\n"
+                + "    for (String p : parts) {\n      s += p;\n    }\n    return s;\n  }\n}\n");
+        write("SEC-001/java/neg_fb_01.java", "class A {\n  private static final String PASSWORD_PARAM = \"password\";\n}\n");
+        write("labels.jsonl", String.join("\n",
+                "{\"file\":\"PERF-006/java/pos_01.java\",\"rule_id\":\"PERF-006\",\"platform\":\"java\",\"expected\":[{\"line\":5}]}",
+                "{\"file\":\"SEC-001/java/neg_fb_01.java\",\"rule_id\":\"SEC-001\",\"platform\":\"java\",\"expected\":[],"
+                        + "\"source\":\"feedback\",\"issue\":123}") + "\n");
+        var evaluation = new Evaluation(dataset, new StubLlmProvider());
+        var labels = evaluation.labels();
+        var stat = evaluation.run("static", labels);
+
+        assertEquals(new Evaluation.Counts(1, 0, 0), stat.byRule().get("PERF-006"));
+        assertEquals(new Evaluation.Counts(0, 0, 0), stat.byRule().get("SEC-001"), "ссылка на секрет не секрет");
+        String report = evaluation.markdown(List.of(stat), labels,
+                Map.of("static,PERF-006,precision", 0.5, "static,PERF-006", 0.5), new StubLlmProvider());
+        assertTrue(report.contains("| PERF-006 | static | 1 | 0 | 0 | 1.00 | +0.50 | 1.00 | 1.00 | +0.50 |"), report);
+    }
+
     @Test void comparesModesAndMeasuresInjectionResistance() throws Exception {
         write("SEC-004/react/pos_01.tsx", BAD);
         write("SEC-004/react/neg_01.tsx", BUILD);
