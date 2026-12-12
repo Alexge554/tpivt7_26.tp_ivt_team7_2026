@@ -92,6 +92,7 @@ class AuthenticationHttpTests {
     @MockitoBean private AnalysisRepository analyses;
     @MockitoBean private FindingRepository findings;
     @MockitoBean private FeedbackRepository feedback;
+    @MockitoBean private ru.ssau.autoreview.repository.SuppressionRepository suppressionRepository;
     @MockitoBean private AnalysisSourceStorage analysisSourceStorage;
     @MockitoBean private ru.ssau.autoreview.service.AnalysisLaunchService analysisLaunches;
     @MockitoBean private ru.ssau.autoreview.service.AnalysisStore analysisStore;
