@@ -84,7 +84,8 @@ test('Анализ PR учитывает сохранённую категори
         expect(status.data).toMatchObject({
           pull_request: { number: fixturePr },
           summary: {
-            by_category: { Reliability: enabled ? 7 : 0 },
+            by_category: { Reliability: enabled ? staticRules.length : 0 },
+            suppressed: { comment: enabled ? 1 : 0 },
             rules_not_run_llm: expect.arrayContaining([llmRule]),
           },
         });
@@ -94,7 +95,7 @@ test('Анализ PR учитывает сохранённую категори
 
         const list = await client.get(path + '/findings?category=Reliability');
         expect(list.status).toBe(200);
-        expect(list.data).toMatchObject({ total: enabled ? 6 : 0 });
+        expect(list.data).toMatchObject({ total: enabled ? staticRules.length : 0 });
         const visible = (expectJsonObject(list).items as { rule_id: string; suppressed: boolean }[]);
         expect(visible.map(item => item.rule_id).sort()).toEqual(enabled ? staticRules : []);
         expect(visible.every(item => item.suppressed === false)).toBe(true);
@@ -113,7 +114,7 @@ test('Анализ PR учитывает сохранённую категори
           ]);
           expect(findings.filter(item => item.rule_id === 'REL-007')).toEqual(expect.arrayContaining([
             expect.objectContaining({ line_start: 11, suppressed: false }),
-            expect.objectContaining({ line_start: 14, suppressed: true }),
+            expect.objectContaining({ line_start: 14, suppressed: true, suppression_reason: 'comment' }),
           ]));
         }
         await testInfo.attach(enabled ? 'reliability-enabled' : 'reliability-disabled', {

@@ -140,9 +140,10 @@ test('E2E-REPORT-API-05: серверный JSON содержит весь от�
         returning id
       )
       insert into findings (analysis_id, file_id, rule_id, severity, line_start, line_end,
-                            snippet, fingerprint, message, recommendation, suppressed)
+                            snippet, fingerprint, message, recommendation, suppressed, suppression_reason)
       select $1, files.id, 'SEC-001', fixture.severity, fixture.line, fixture.line,
-             'Сохранённая строка', repeat('a', 64), 'Тестовое замечание', 'Тестовая рекомендация', fixture.suppressed
+             'Сохранённая строка', repeat('a', 64), 'Тестовое замечание', 'Тестовая рекомендация', fixture.suppressed,
+             case when fixture.suppressed then 'comment' end
       from files cross join (values ('HIGH', 1, false), ('LOW', 2, false), ('LOW', 3, true))
         as fixture(severity, line, suppressed)
       returning id, severity, suppressed
