@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/pages/rule-details.css">
   <link rel="stylesheet" href="css/pages/rules-catalog.css">
+  <link rel="stylesheet" href="css/pages/feedback.css">
   <link rel="stylesheet" href="css/utilities.css">
   <style>
     /* --- Вспомогательные классы --- */
@@ -45,6 +46,7 @@
       <nav class="main-nav desktop-only">
         <button class="nav-link active" id="nav-new-check">Новая проверка</button>
         <button class="nav-link" id="nav-rules">Правила</button>
+        <button class="nav-link hidden" id="nav-quality">Качество правил</button>
         
         <!-- Выпадающее меню проектов (только для авторизованных) -->
         <div class="dropdown-container hidden" id="projects-dropdown-wrapper">
@@ -86,6 +88,7 @@
   <div class="mobile-drawer hidden" id="mobile-drawer">
     <button class="mobile-nav-link active" id="mob-nav-new">Новая проверка</button>
     <button class="mobile-nav-link" id="mob-nav-rules">Правила</button>
+    <button class="mobile-nav-link hidden" id="mob-nav-quality">Качество правил</button>
     <div class="hidden" id="mob-projects-section">
       <div class="mobile-section-title">Проекты</div>
       <div class="header-projects-list" id="mob-projects-list"></div>
@@ -582,6 +585,159 @@
       </div>
     </section>
 
+    <!-- СТРАНИЦА ПРОЕКТА (#/projects/:id/settings): подавленные замечания -->
+    <section class="page-view hidden" id="view-project">
+      <div class="project-page">
+        <a href="#" class="report-back-link" id="project-back-btn">← Новая проверка</a>
+        <div class="project-head">
+          <div>
+            <h1 class="project-title" id="project-title">Проект</h1>
+            <p class="project-repo" id="project-repo"></p>
+          </div>
+          <a class="primary-btn project-new-check" id="project-new-check" href="#">Новая проверка в проекте</a>
+        </div>
+        <div class="card project-not-found hidden" id="project-not-found">
+          <p>Проект не найден. Возможно, он удалён или принадлежит другому пользователю.</p>
+        </div>
+        <div id="project-content">
+          <section class="card suppressions-card" aria-labelledby="suppressions-title">
+            <h2 class="card-title" id="suppressions-title">Подавленные замечания</h2>
+            <div class="suppressions-filters">
+              <label class="suppressions-filter">
+                <span>Правило</span>
+                <select class="catalog-select" id="suppressions-rule"><option value="all">Все правила</option></select>
+              </label>
+              <label class="suppressions-filter suppressions-filter--search">
+                <span>Файл</span>
+                <input type="search" id="suppressions-file" placeholder="Поиск по файлу" autocomplete="off">
+              </label>
+              <span class="suppressions-count" id="suppressions-count"></span>
+            </div>
+            <p class="muted-text hidden" id="suppressions-loading">Загружаем подавления…</p>
+            <div class="suppressions-error hidden" id="suppressions-error" role="alert">
+              <span>Не удалось загрузить подавления.</span>
+              <button type="button" class="secondary-btn small" id="suppressions-retry">Повторить</button>
+            </div>
+            <p class="suppressions-empty hidden" id="suppressions-empty">В проекте нет подавленных замечаний. Они появляются, когда вы отмечаете замечание как ложное срабатывание</p>
+            <p class="suppressions-empty hidden" id="suppressions-filter-empty">По выбранным правилу и файлу подавлений нет</p>
+            <div class="suppressions-table-wrapper">
+              <table class="suppressions-table hidden" id="suppressions-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Правило</th>
+                    <th scope="col">Файл и фрагмент</th>
+                    <th scope="col">Комментарий</th>
+                    <th scope="col">Автор и дата</th>
+                    <th scope="col"><span class="visually-hidden">Действие</span></th>
+                  </tr>
+                </thead>
+                <tbody id="suppressions-body"></tbody>
+              </table>
+            </div>
+            <p class="suppressions-status" id="suppressions-status" role="status" aria-live="polite"></p>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- КАЧЕСТВО ПРАВИЛ (#/quality): только для команды -->
+    <section class="page-view hidden" id="view-quality">
+      <div class="quality-page">
+        <div class="quality-head">
+          <h1 class="quality-title">Качество правил</h1>
+          <div class="quality-period">
+            <label>С <input type="date" id="quality-from"></label>
+            <label>по <input type="date" id="quality-to"></label>
+            <span class="quality-error" id="quality-period-error" role="alert"></span>
+          </div>
+        </div>
+        <div class="card quality-denied hidden" id="quality-denied">
+          <p>Страница доступна только участникам команды.</p>
+        </div>
+        <div id="quality-content" class="hidden">
+          <section class="card quality-section" aria-labelledby="quality-rules-title">
+            <div class="quality-section-head">
+              <h2 class="card-title" id="quality-rules-title">Правила</h2>
+              <label class="quality-filter">Категория
+                <select class="catalog-select" id="quality-category">
+                  <option value="all">Все категории</option>
+                  <option value="Security">Безопасность</option>
+                  <option value="Reliability">Надёжность</option>
+                  <option value="Performance">Производительность</option>
+                  <option value="Maintainability">Сопровождаемость</option>
+                </select>
+              </label>
+              <button type="button" class="secondary-btn" id="quality-export-rules">Скачать CSV правил</button>
+            </div>
+            <p class="quality-totals" id="quality-totals"></p>
+            <p class="quality-status" id="quality-rules-status" role="status"></p>
+            <div class="quality-table-wrapper">
+              <table class="quality-table hidden" id="quality-rules-table">
+                <thead id="quality-rules-head">
+                  <tr>
+                    <th scope="col" data-col="rule_id"><button type="button" data-sort="rule_id">Правило</button></th>
+                    <th scope="col">Категория</th>
+                    <th scope="col" class="num" data-col="findings"><button type="button" data-sort="findings">Замечаний</button></th>
+                    <th scope="col" class="num" data-col="false_positive"><button type="button" data-sort="false_positive">Ложных</button></th>
+                    <th scope="col" class="num" data-col="fixed"><button type="button" data-sort="fixed">Исправлено</button></th>
+                    <th scope="col" class="num" data-col="false_positive_rate"><button type="button" data-sort="false_positive_rate">Доля ложных</button></th>
+                    <th scope="col" class="num" data-col="llm_agreement"><button type="button" data-sort="llm_agreement">Согласие с LLM</button></th>
+                    <th scope="col" class="num" data-col="unreviewed"><button type="button" data-sort="unreviewed">Не разобрано</button></th>
+                  </tr>
+                </thead>
+                <tbody id="quality-rules-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card quality-section hidden" id="quality-trend" aria-labelledby="quality-trend-title">
+            <h2 class="card-title" id="quality-trend-title">Доля ложных срабатываний</h2>
+            <div class="quality-charts">
+              <div id="quality-trend-weeks"></div>
+              <div id="quality-trend-versions"></div>
+            </div>
+          </section>
+
+          <section class="card quality-section" aria-labelledby="quality-queue-title">
+            <div class="quality-section-head">
+              <h2 class="card-title" id="quality-queue-title">Очередь разбора</h2>
+              <label class="quality-filter">Статус
+                <select class="catalog-select" id="quality-queue-status">
+                  <option value="new">Новые</option>
+                  <option value="all">Все</option>
+                  <option value="rule_bug">Ошибка правила</option>
+                  <option value="message">Текст замечания</option>
+                  <option value="requirements">Требования</option>
+                  <option value="user_wrong">Пользователь неправ</option>
+                  <option value="duplicate">Дубликат</option>
+                </select>
+              </label>
+              <label class="quality-filter">Отметка
+                <select class="catalog-select" id="quality-queue-type">
+                  <option value="false_positive">Ложное срабатывание</option>
+                  <option value="fixed">Исправлено</option>
+                  <option value="all">Все</option>
+                </select>
+              </label>
+              <label class="quality-filter">Правило
+                <select class="catalog-select" id="quality-queue-rule"><option value="all">Все правила</option></select>
+              </label>
+              <button type="button" class="secondary-btn" id="quality-export-feedback">Скачать CSV отметок</button>
+            </div>
+            <p class="quality-queue-count" id="quality-queue-count"></p>
+            <p class="quality-export-status" id="quality-export-status" role="status" aria-live="polite"></p>
+            <p class="quality-status" id="quality-queue-state" role="status"></p>
+            <div class="quality-queue" id="quality-queue-list"></div>
+            <div class="quality-pager hidden" id="quality-queue-pager">
+              <button type="button" class="secondary-btn small" id="quality-queue-prev">← Назад</button>
+              <span id="quality-queue-page"></span>
+              <button type="button" class="secondary-btn small" id="quality-queue-next">Вперёд →</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- БОКОВАЯ ПАНЕЛЬ ЗАМЕЧАНИЯ -->
@@ -639,13 +795,16 @@
           <pre class="sidebar-fix-diff hidden" id="sidebar-fix-diff"></pre>
         </div>
 
-        <div class="card sidebar-feedback-card mb-4">
+        <div class="card sidebar-feedback-card mb-4 hidden" id="sidebar-feedback">
           <div class="card-title">Оценка замечания</div>
           <p class="text-sm muted-text mb-2">Отметки помогают ревьюеру: ложные срабатывания больше не появятся в следующих проверках проекта.</p>
-          <div class="feedback-buttons flex-start" style="display:flex; gap: 8px;">
-            <button class="secondary-btn" id="false-positive-btn">Ложное срабатывание</button>
-            <button class="secondary-btn" id="mark-fixed-btn">Исправлено</button>
+          <p class="text-sm sidebar-feedback-comment hidden" id="sidebar-feedback-comment"></p>
+          <div class="feedback-buttons">
+            <button type="button" class="secondary-btn" id="false-positive-btn">Ложное срабатывание</button>
+            <button type="button" class="secondary-btn" id="mark-fixed-btn">Исправлено</button>
+            <button type="button" class="secondary-btn hidden" id="feedback-clear-btn">Снять отметку</button>
           </div>
+          <p class="sidebar-feedback-status text-sm" id="sidebar-feedback-status" role="status" aria-live="polite"></p>
         </div>
       </div>
     </aside>
@@ -659,6 +818,9 @@
   <script src="js/core/rule-status.js"></script>
   <script src="js/core/report-route.js"></script>
   <script src="js/core/format.js"></script>
+  <script src="js/core/feedback-labels.js"></script>
+  <script src="js/core/dialog.js"></script>
+  <script src="js/core/app-routes.js"></script>
   <script src="js/config.js"></script>
   <script src="js/services/rules-catalog.js"></script>
   <script src="js/services/report-mock.js"></script>
@@ -672,6 +834,8 @@
   <script src="js/pages/detail-page.js"></script>
   <script src="js/pages/rules-catalog-page.js"></script>
   <script src="js/pages/rule-detail-page.js"></script>
+  <script src="js/pages/project-page.js"></script>
+  <script src="js/pages/quality-page.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

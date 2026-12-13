@@ -21,12 +21,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const rulesCatalogPage = new RulesCatalogPage();
   const ruleDetailPage = new RuleDetailPage();
+  const projectPage = new ProjectPage();
+  const qualityPage = new QualityPage();
 
   router.register('newCheck', newCheckPage);
   router.register('analysis', analysisPage);
   router.register('report', reportPage);
   router.register('rulesCatalog', rulesCatalogPage);
   router.register('ruleDetail', ruleDetailPage);
+  router.register('project', projectPage);
+  router.register('quality', qualityPage);
 
   newCheckPage.onProjectsChange = (projects, message) => header.renderProjects(projects, message);
 
@@ -85,13 +89,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (guestLoginBtn) guestLoginBtn.style.display = 'block';
       document.getElementById('user-dropdown-wrapper')?.classList.add('hidden');
       document.getElementById('projects-dropdown-wrapper')?.classList.add('hidden');
+      qualityAccessFor = null;
+      ['nav-quality', 'mob-nav-quality'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
     } else {
       const onFlowPage = router.current === 'analysis' || router.current === 'report';
       // Адрес #/rules или #/rules/:ruleId (например, правило открыто в новой вкладке)
       const rulesRoute = RuleRoute.parse();
       // Адрес отчёта #/analyses/:id (ссылка на отчёт, перезагрузка страницы)
       const reportRoute = ReportRoute.parse();
-      if (rulesRoute) {
+      const appRoute = ProjectRoute.parse() || QualityRoute.parse();
+      refreshQualityNav();
+      if (appRoute) {
+        showAppRoute();
+      } else if (rulesRoute) {
         showRulesRoute(rulesRoute);
       } else if (reportRoute) {
         showAnalysisRoute(reportRoute);
@@ -100,7 +110,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else if (viewNewCheck) {
         viewNewCheck.classList.remove('hidden');
       }
-      if (navNewCheckBtn && !onFlowPage && !rulesRoute && !reportRoute) navNewCheckBtn.classList.add('active');
+      if (navNewCheckBtn && !onFlowPage && !rulesRoute && !reportRoute && !appRoute) navNewCheckBtn.classList.add('active');
       if (guestLoginBtn) guestLoginBtn.style.display = 'none';
       document.getElementById('user-dropdown-wrapper')?.classList.remove('hidden');
       document.getElementById('projects-dropdown-wrapper')?.classList.remove('hidden');
@@ -198,7 +208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // чтобы перезагрузка не вернула на них, а «Назад» — вернула
   const clearRulesAddress = () => {
     document.body.classList.remove('rules-route');
-    if (!auth.isLoggedIn || (!RuleRoute.parse() && !ReportRoute.parse())) return;
+    if (!auth.isLoggedIn || (!RuleRoute.parse() && !ReportRoute.parse() && !ProjectRoute.parse() && !QualityRoute.parse())) return;
     rulesReturnTo = null;
     history.pushState(null, '', window.location.pathname + window.location.search);
     setNavActive(navNewCheckBtn);
@@ -296,6 +306,72 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
   reportPage.onBack = backToNewCheck;
   analysisPage.onBack = backToNewCheck;
+
+  // 3б. Страница проекта (#/projects/:id/settings, подавленные замечания) и «Качество правил» (#/quality).
+  // Обработчик стоит после обработчиков правил и отчёта: они сначала уводят со своих страниц, потом
+  // здесь показывается нужная
+  const navQualityBtn = document.getElementById('nav-quality');
+  const mobNavQualityBtn = document.getElementById('mob-nav-quality');
+  const isAppPage = (name) => name === 'project' || name === 'quality';
+
+  // Пункт «Качество правил» виден только команде (GET /quality/access); проверяем один раз за вход
+  let qualityAccessFor = null;
+  function refreshQualityNav() {
+    if (qualityAccessFor === auth.currentUser) return;
+    qualityAccessFor = auth.currentUser;
+    [navQualityBtn, mobNavQualityBtn].forEach(btn => btn?.classList.add('hidden'));
+    Api.getQualityAccess().then(allowed => {
+      if (qualityAccessFor !== auth.currentUser) return;
+      [navQualityBtn, mobNavQualityBtn].forEach(btn => btn?.classList.toggle('hidden', !allowed));
+    });
+  }
+
+  function showAppRoute() {
+    const projectRoute = ProjectRoute.parse();
+    if (projectRoute) {
+      document.body.classList.remove('rules-route');
+      detailPage.close();
+      setNavActive(projectsNavBtn);
+      router.show('project');
+      projectPage.open(projectRoute.projectId);
+      return true;
+    }
+    if (QualityRoute.parse()) {
+      document.body.classList.remove('rules-route');
+      detailPage.close();
+      setNavActive(navQualityBtn);
+      router.show('quality');
+      qualityPage.open();
+      return true;
+    }
+    return false;
+  }
+
+  window.addEventListener('hashchange', () => {
+    if (!auth.isLoggedIn) return;
+    if (showAppRoute()) return;
+    if (isAppPage(router.current) && !RuleRoute.parse() && !ReportRoute.parse()) {
+      setNavActive(navNewCheckBtn);
+      router.show('newCheck');
+    }
+  });
+
+  const openQuality = (e) => {
+    e.preventDefault();
+    document.getElementById('mobile-drawer')?.classList.add('hidden');
+    if (!auth.isLoggedIn) return;
+    if (QualityRoute.parse()) showAppRoute();
+    else window.location.hash = QualityRoute.href();
+  };
+  navQualityBtn?.addEventListener('click', openQuality);
+  mobNavQualityBtn?.addEventListener('click', openQuality);
+
+  document.getElementById('project-back-btn')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    history.pushState(null, '', window.location.pathname + window.location.search);
+    setNavActive(navNewCheckBtn);
+    router.show('newCheck');
+  });
 
   // 4. Выход из аккаунта (отзыв сессии на бэкенде + возврат на страницу гостя)
   const logoutBtn = document.getElementById('logout-btn');

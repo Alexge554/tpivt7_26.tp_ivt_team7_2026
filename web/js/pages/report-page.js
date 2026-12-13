@@ -14,7 +14,6 @@ class ReportPage extends BasePage {
     unsupported_encoding: 'неподдерживаемая кодировка',
     excluded: 'исключён настройками'
   };
-  static FEEDBACK = { false_positive: 'Ложное срабатывание', fixed: 'Исправлено' };
   static PAGE_SIZE = 50;
   static LLM_ONLY_RULES = ['REL-002', 'SEC-003'];
 
@@ -227,13 +226,19 @@ class ReportPage extends BasePage {
   }
 
   // ---------- Шапка и сводка ----------
+  // Название проекта — ссылка на его настройки (подавленные замечания)
   renderHeader(analysis, project) {
     const parts = [];
-    if (project) parts.push(`Проект ${project.name}`);
-    if (analysis.pull_request) parts.push(`Pull Request #${analysis.pull_request.number}`);
+    const projectId = project?.id ?? analysis.project_id;
+    if (project) {
+      parts.push(projectId
+        ? `Проект <a class="report-project-link" href="${ProjectRoute.href(projectId)}">${Dom.escapeHtml(project.name)}</a>`
+        : `Проект ${Dom.escapeHtml(project.name)}`);
+    }
+    if (analysis.pull_request) parts.push(`Pull Request #${Dom.escapeHtml(analysis.pull_request.number)}`);
     if (analysis.finished_at) parts.push(Format.dateTime(analysis.finished_at));
     parts.push(`анализ занял ${Format.duration(analysis.summary.duration_sec)}`);
-    this.meta.textContent = parts.join(' · ');
+    this.meta.innerHTML = parts.join(' · ');
   }
 
   renderSummary(summary) {
@@ -265,7 +270,27 @@ class ReportPage extends BasePage {
     this.skippedList.classList.add('hidden');
 
     this.renderWarning(summary);
+    this.renderFeedbackSummary(summary);
     this.renderLlmSummary(summary.llm);
+  }
+
+  // «Подавлено 5: комментарием в коде — 2, отметкой «Ложное срабатывание» — 3» и проверка «Исправлено»
+  renderFeedbackSummary(summary) {
+    const comment = Number(summary.suppressed?.comment ?? 0);
+    const feedback = Number(summary.suppressed?.feedback ?? 0);
+    const confirmed = Number(summary.fixes?.confirmed ?? 0);
+    const again = Number(summary.fixes?.found_again ?? 0);
+    const parts = [];
+    if (comment + feedback > 0) {
+      const details = [];
+      if (comment) details.push(`комментарием в коде — ${comment}`);
+      if (feedback) details.push(`отмечено ранее как ложное — ${feedback}`);
+      parts.push(`<span class="report-suppressed-summary">Подавлено ${comment + feedback}: ${details.join(', ')}</span>`);
+    }
+    if (confirmed + again > 0) {
+      parts.push(`<span class="report-fixes-summary">Исправления: подтверждено ${confirmed}, найдено снова ${again}</span>`);
+    }
+    if (parts.length) this.summaryLine.insertAdjacentHTML('beforeend', parts.join(''));
   }
 
   // Строка о работе LLM в сводке и переключатель «Показать отклонённые LLM» — только если LLM была включена
@@ -478,9 +503,7 @@ class ReportPage extends BasePage {
     const level = Dom.escapeHtml(item.severity);
     const name = item.file.split('/').pop();
     const shortPath = name === item.file ? item.file : `…/${name}`;
-    const feedback = item.feedback
-      ? `<span class="report-feedback report-feedback-${Dom.escapeHtml(item.feedback.type)}">${ReportPage.FEEDBACK[item.feedback.type] ?? ''}</span>`
-      : '';
+    const feedback = FeedbackLabels.html(item, 'report-feedback');
     const llm = ReportPage.llmBadge(item);
     return `
       <tr class="issue-row" data-id="${Dom.escapeHtml(item.id)}" tabindex="0">
@@ -502,6 +525,7 @@ class ReportPage extends BasePage {
     const index = this.pageItems.findIndex(item => item.id === findingId);
     if (index === -1) return;
     this.prepareFix();
+    this.prepareFeedback();
 
     const details = this.findingDetails;
     this.detailPage.open(this.pageItems.map(item => this.toPanelIssue(item)), index, async id => {
@@ -527,6 +551,26 @@ class ReportPage extends BasePage {
     if (current && this.detailPage.isOpen()) this.detailPage.renderFix(current);
   }
 
+  // «Оценка замечания» (#116): ставит только владелец анализа; после отметки обновляем строку списка
+  prepareFeedback() {
+    this.detailPage.canMark = () => Boolean(this.analysis) && this.analysis.is_owner !== false;
+    this.detailPage.saveFeedback = (id, type, comment) => (type ? Api.setFeedback(id, type, comment) : Api.removeFeedback(id));
+    this.detailPage.onFeedbackChange = (id, feedback) => this.applyFeedback(id, feedback);
+  }
+
+  applyFeedback(id, feedback) {
+    const cached = this.findingDetails.get(id);
+    if (cached) cached.feedback = feedback;
+    const item = this.pageItems.find(finding => finding.id === id);
+    if (!item) return;
+    item.feedback = feedback;
+    const row = [...this.tableBody.querySelectorAll('tr.issue-row')].find(tr => tr.dataset.id === String(id));
+    if (!row) return;
+    const selected = row.classList.contains('selected');
+    row.outerHTML = this.rowTemplate(item);
+    if (selected) [...this.tableBody.querySelectorAll('tr.issue-row')].find(tr => tr.dataset.id === String(id))?.classList.add('selected');
+  }
+
   // Переходник к формату боковой панели
   toPanelIssue(item) {
     const code = item.code;
@@ -548,6 +592,10 @@ class ReportPage extends BasePage {
       howFix: item.recommendation,
       suggestedFix: item.suggested_fix ?? null,
       snippet: item.snippet,
+      feedback: item.feedback ?? null,
+      found_again: Boolean(item.found_again),
+      suppressed: Boolean(item.suppressed),
+      suppression_reason: item.suppression_reason,
       lines
     };
   }

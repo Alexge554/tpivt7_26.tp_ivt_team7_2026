@@ -389,22 +389,7 @@
   min-height: 32px;
 }
 
-/* Метка отметки пользователя */
-#view-report .report-feedback {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  background: var(--content-label-bg);
-  color: var(--content-muted);
-}
-#view-report .report-feedback-fixed {
-  background: var(--content-accent-bg);
-  color: var(--content-accent);
-}
+/* Метки отметок пользователя — css/pages/feedback.css */
 
 /* Пустые состояния */
 #view-report .report-filter-empty {
