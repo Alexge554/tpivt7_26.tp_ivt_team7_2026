@@ -169,13 +169,14 @@ public class AnalysisWorker {
                     && !file.changed_lines().isEmpty() && AccessibilityAnalyzer.supports(file.path())) {
                 accessibilityCheckedPaths.add(file.path());
                 var changed = new TreeSet<>(file.changed_lines());
-                for (var finding : AccessibilityAnalyzer.analyze(file.path(), source.text(), accessibilityRules)) {
+                for (var match : AccessibilityAnalyzer.analyzeWithRanges(file.path(), source.text(), accessibilityRules)) {
+                    var finding = match.finding();
                     if (!fixesByKey.isEmpty()) {
                         String fingerprint = key(file.path(), finding);
                         if (fixesByKey.containsKey(fingerprint)) accessibilityStillPresent.add(fingerprint);
                     }
                     Integer firstChangedLine = changed.ceiling(finding.lineStart());
-                    if (firstChangedLine != null && firstChangedLine <= finding.lineEnd()) all.add(finding);
+                    if (firstChangedLine != null && firstChangedLine <= match.scopeEndLine()) all.add(finding);
                 }
             }
             if (checkComplexity && MaintainabilityAnalyzer.supports(file.path())) {

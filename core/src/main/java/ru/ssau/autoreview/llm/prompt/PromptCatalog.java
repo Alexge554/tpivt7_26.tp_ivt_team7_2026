@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PromptCatalog {
     static final int MAX_VERSION = 50;
-    private static final Pattern RULE = Pattern.compile("[A-Z]{3,4}-\\d{3}");
+    private static final Pattern RULE = Pattern.compile("(?:[A-Z]{3,4}|A11Y)-\\d{3}");
     private static final Pattern PURPOSE = Pattern.compile("verify|llm_rule|explain|fix");
     private static final Pattern COMMON = Pattern.compile("explain|fix");
 

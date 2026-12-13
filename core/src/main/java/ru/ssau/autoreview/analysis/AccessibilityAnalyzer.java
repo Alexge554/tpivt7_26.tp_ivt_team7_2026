@@ -38,7 +38,7 @@ public final class AccessibilityAnalyzer {
     private final Set<String> enabled;
     private final Set<String> labelledIds = new HashSet<>();
     private final Map<Integer, Set<String>> ignored = new HashMap<>();
-    private final List<SecurityFinding> findings = new ArrayList<>();
+    private final List<Match> findings = new ArrayList<>();
     private boolean dynamicLabel;
 
     private AccessibilityAnalyzer(String path, String text, Set<String> enabled) {
@@ -61,11 +61,18 @@ public final class AccessibilityAnalyzer {
     }
 
     public static List<SecurityFinding> analyze(String path, String text, Set<String> enabled) {
+        return analyzeWithRanges(path, text, enabled).stream().map(Match::finding).toList();
+    }
+
+    /** Для A11Y-004 учитываем изменения внутри элемента, но в отчёте выделяем только открывающий тег. */
+    public record Match(SecurityFinding finding, int scopeEndLine) {}
+
+    public static List<Match> analyzeWithRanges(String path, String text, Set<String> enabled) {
         if (enabled.isEmpty() || !supports(path)) return List.of();
         return new AccessibilityAnalyzer(path, text, enabled).analyze();
     }
 
-    private List<SecurityFinding> analyze() {
+    private List<Match> analyze() {
         try (var tree = source.parse(TSX)) {
             var tags = new ArrayList<Tag>();
             var pending = new ArrayDeque<TSNode>();
@@ -226,7 +233,7 @@ public final class AccessibilityAnalyzer {
                     Tag child = tag(opening);
                     if (child != null && child.hidden()) continue;
                     if (child != null && child.name().equals("img") && child.attr("alt").named()) return true;
-                    pending.addAll(source.namedChildren(node));
+                    if ("jsx_element".equals(node.getType())) pending.addAll(source.namedChildren(node));
                 }
             }
         }
@@ -271,9 +278,14 @@ public final class AccessibilityAnalyzer {
                 || ignored.getOrDefault(tagLine - 1, Set.of()).contains(id);
         String snippet = lines[line - 1].strip();
         if (snippet.codePointCount(0, snippet.length()) > 200) snippet = snippet.substring(0, snippet.offsetByCodePoints(0, 200));
-        findings.add(new SecurityFinding(id, RuleCategory.Accessibility.name(), severity, 1, null, path, line,
-                source.line(end.getEndByte() - 1), snippet, message, recommendation, null, suppressed,
-                null, source.column(start.getStartByte())));
+        int endLine = source.line(end.getEndByte() - 1);
+        int scopeEndLine = endLine;
+        if ("A11Y-004".equals(id) && "jsx_opening_element".equals(tag.opening().getType())) {
+            scopeEndLine = source.line(tag.opening().getParent().getEndByte() - 1);
+        }
+        var finding = new SecurityFinding(id, RuleCategory.Accessibility.name(), severity, 1, null, path, line,
+                endLine, snippet, message, recommendation, null, suppressed, null, source.column(start.getStartByte()));
+        findings.add(new Match(finding, scopeEndLine));
     }
 
     private record Attribute(TSNode node, String value, boolean present, boolean expression) {
