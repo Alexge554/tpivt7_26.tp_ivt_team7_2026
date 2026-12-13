@@ -60,7 +60,7 @@ class Header {
       this.onAddProject();
     });
     this.mobProjectsList?.addEventListener('click', (event) => {
-      if (event.target.closest('.project-item')) this.closeMobileMenu();
+      if (event.target.closest('.project-item, .project-settings-link')) this.closeMobileMenu();
     });
     document.addEventListener('click', () => this.projectsMenu?.classList.add('hidden'));
   }
@@ -92,10 +92,14 @@ class Header {
       const href = project.last_analysis_id
         ? ReportRoute.href(project.last_analysis_id)
         : `/?project=${encodeURIComponent(project.id)}`;
-      return `<a class="dropdown-item project-item" href="${Dom.escapeHtml(href)}">
-        <strong>${Dom.escapeHtml(project.name)}</strong>
-        <small>${lastCheck}</small>
-      </a>`;
+      // «Настройки» — страница проекта с подавленными замечаниями
+      return `<div class="project-item-row">
+        <a class="dropdown-item project-item" href="${Dom.escapeHtml(href)}">
+          <strong>${Dom.escapeHtml(project.name)}</strong>
+          <small>${lastCheck}</small>
+        </a>
+        <a class="project-settings-link" href="${Dom.escapeHtml(ProjectRoute.href(project.id))}" aria-label="Настройки проекта ${Dom.escapeHtml(project.name)}">Настройки</a>
+      </div>`;
     }).join('');
 
     const content = rows || `<div class="dropdown-item">${Dom.escapeHtml(message)}</div>`;

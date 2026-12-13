@@ -19,7 +19,11 @@ const BACKEND_CONFIG = {
   ANALYSES_ENDPOINT: '/api/v1/analyses',
   CONFIG_ENDPOINT: '/api/v1/config',
   analysisPath: (analysisId) => `/api/v1/analyses/${encodeURIComponent(analysisId)}`,
-  findingPath: (findingId) => `/api/v1/findings/${encodeURIComponent(findingId)}`
+  findingPath: (findingId) => `/api/v1/findings/${encodeURIComponent(findingId)}`,
+  // Отметки и подавления (#114), качество правил (#121): core/docs/api.md
+  suppressionsPath: (projectId) => `/api/v1/projects/${encodeURIComponent(projectId)}/suppressions`,
+  suppressionPath: (id) => `/api/v1/suppressions/${encodeURIComponent(id)}`,
+  QUALITY_ENDPOINT: '/api/v1/quality'
 };
 
 // Бэкенд отдаёт замечания страницами не больше 100
@@ -284,6 +288,7 @@ const Api = {
       await this.fetchCsrfToken();
       response = await send();
     }
+    if (response.status === 204) return null;
     return this.readJson(response, `${method} ${path}`);
   },
 
@@ -507,6 +512,94 @@ const Api = {
   // POST /findings/{id}/fix — проверенное исправление: {status, diff, message}
   async fixFinding(findingId, consent) {
     return this.sendJson('POST', `${BACKEND_CONFIG.findingPath(findingId)}/fix`, consent ? { consent: true } : {});
+  },
+
+  // Отметка к замечанию: POST — поставить или сменить (type: false_positive | fixed), DELETE — снять.
+  // Ответ POST — отметка { type, comment, updated_at, fix_status? }
+  async setFeedback(findingId, type, comment) {
+    if (this.analysisDemo()) return ReportMock.setFeedback(findingId, type, comment);
+    return this.sendJson('POST', `${BACKEND_CONFIG.findingPath(findingId)}/feedback`, { type, comment: comment || null });
+  },
+
+  async removeFeedback(findingId) {
+    if (this.analysisDemo()) return ReportMock.setFeedback(findingId, null);
+    return this.sendJson('DELETE', `${BACKEND_CONFIG.findingPath(findingId)}/feedback`);
+  },
+
+  // Подавления проекта: { items, total }; null — проект чужой или не найден
+  async getSuppressions(projectId) {
+    if (this.analysisDemo()) return ReportMock.getSuppressions(projectId);
+    return this.orNull(this.requestJson(BACKEND_CONFIG.suppressionsPath(projectId)));
+  },
+
+  async removeSuppression(id) {
+    if (this.analysisDemo()) return ReportMock.removeSuppression(id);
+    return this.sendJson('DELETE', BACKEND_CONFIG.suppressionPath(id));
+  },
+
+  // Страница «Качество правил»: доступ только команде (GET /quality/access → { allowed }).
+  // Ошибка запроса доступа считается отказом: пункт меню не показывается.
+  async getQualityAccess() {
+    try {
+      return Boolean((await this.requestJson(`${BACKEND_CONFIG.QUALITY_ENDPOINT}/access`))?.allowed);
+    } catch (e) {
+      return false;
+    }
+  },
+
+  qualityQuery(params) {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '' && value !== 'all') query.set(key, String(value));
+    });
+    const text = query.toString();
+    return text ? `?${text}` : '';
+  },
+
+  async getQualityRules(period) {
+    return this.requestJson(`${BACKEND_CONFIG.QUALITY_ENDPOINT}/rules${this.qualityQuery(period)}`);
+  },
+
+  async getQualityTrend(ruleId, period) {
+    return this.requestJson(`${BACKEND_CONFIG.QUALITY_ENDPOINT}/rules/${encodeURIComponent(ruleId)}/trend${this.qualityQuery(period)}`);
+  },
+
+  // Очередь разбора: type, status (new | all | решение), rule_id, from, to, page, page_size.
+  // type и status передаются явно, даже all: без них бэкенд показывает новые отметки «Ложное срабатывание»
+  async getQualityFeedback(params) {
+    const { status, type, ...rest } = params;
+    const query = this.qualityQuery(rest);
+    const explicit = `type=${encodeURIComponent(type || 'false_positive')}&status=${encodeURIComponent(status || 'new')}`;
+    return this.requestJson(`${BACKEND_CONFIG.QUALITY_ENDPOINT}/feedback${query ? `${query}&` : '?'}${explicit}`);
+  },
+
+  async reviewFeedback(id, status, issueUrl) {
+    return this.sendJson('PUT', `${BACKEND_CONFIG.QUALITY_ENDPOINT}/feedback/${encodeURIComponent(id)}/review`,
+      { status, issue_url: issueUrl || null });
+  },
+
+  async clearReview(id) {
+    return this.sendJson('DELETE', `${BACKEND_CONFIG.QUALITY_ENDPOINT}/feedback/${encodeURIComponent(id)}/review`);
+  },
+
+  // CSV: rules.csv или feedback.csv; имя файла — из Content-Disposition
+  async getQualityCsv(kind, params = {}) {
+    const path = `${BACKEND_CONFIG.QUALITY_ENDPOINT}/export/${kind}.csv${this.qualityQuery(params)}`;
+    const response = await fetch(`${BACKEND_CONFIG.BASE_URL}${path}`, { credentials: 'include', headers: { 'Accept': 'text/csv' } });
+    if (!response.ok) await this.readJson(response, `GET ${path}`);
+    return { filename: this.attachmentName(response) ?? `${kind}.csv`, blob: await response.blob() };
+  },
+
+  downloadBlob(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const element = document.createElement('a');
+    element.href = url;
+    element.download = filename;
+    element.style.display = 'none';
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 
   async getFinding(findingId) {

@@ -32,6 +32,17 @@ class DetailPage {
     // Задаётся отчётом: может ли замечание получить исправление и запрос исправления
     this.fixOptions = () => null;
     this.requestFix = null;
+    // Блок «Оценка замечания» (#116): кнопки видит только владелец анализа (задаёт отчёт)
+    this.feedbackBox = document.getElementById('sidebar-feedback');
+    this.feedbackComment = document.getElementById('sidebar-feedback-comment');
+    this.falsePositiveBtn = document.getElementById('false-positive-btn');
+    this.markFixedBtn = document.getElementById('mark-fixed-btn');
+    this.clearFeedbackBtn = document.getElementById('feedback-clear-btn');
+    this.feedbackStatus = document.getElementById('sidebar-feedback-status');
+    this.feedbackPending = false;
+    this.canMark = () => false;
+    this.saveFeedback = null;
+    this.onFeedbackChange = () => {};
 
     this.bindEvents();
   }
@@ -63,6 +74,18 @@ class DetailPage {
     this.fixBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.fix();
+    });
+    this.falsePositiveBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.markFalsePositive();
+    });
+    this.markFixedBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.changeFeedback('fixed', null);
+    });
+    this.clearFeedbackBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.changeFeedback(null, null);
     });
     this.ruleLink?.addEventListener('click', (e) => {
       e.preventDefault();
@@ -203,6 +226,76 @@ class DetailPage {
     this.renderCode(issue);
     this.renderBadges(issue);
     this.renderFix(issue);
+    this.renderFeedback(issue);
+  }
+
+  // ---------- «Оценка замечания» ----------
+  // Нет отметки: «Ложное срабатывание» и «Исправлено». Есть отметка: кнопка другой отметки и «Снять отметку».
+  renderFeedback(issue) {
+    if (!this.feedbackBox) return;
+    const allowed = this.canMark(issue);
+    this.feedbackBox.classList.toggle('hidden', !allowed);
+    if (!allowed) return;
+    if (this.feedbackId !== issue.id) {
+      this.feedbackId = issue.id;
+      this.feedbackPending = false;
+      this.setFeedbackStatus('');
+    }
+    const type = issue.feedback?.type ?? null;
+    this.falsePositiveBtn.classList.toggle('hidden', type === 'false_positive');
+    this.markFixedBtn.classList.toggle('hidden', type === 'fixed');
+    this.clearFeedbackBtn.classList.toggle('hidden', !type);
+    [this.falsePositiveBtn, this.markFixedBtn, this.clearFeedbackBtn].forEach(btn => { btn.disabled = this.feedbackPending; });
+
+    const comment = issue.feedback?.comment;
+    this.feedbackComment.textContent = comment ? `Комментарий: ${comment}` : '';
+    this.feedbackComment.classList.toggle('hidden', !comment);
+  }
+
+  async markFalsePositive() {
+    const comment = await Dialog.open({
+      title: 'Почему это ложное срабатывание?',
+      confirmLabel: 'Отметить',
+      field: { label: 'Комментарий поможет команде улучшить правило. Необязательно', maxLength: 500 }
+    });
+    if (comment === null) return;
+    await this.changeFeedback('false_positive', comment);
+  }
+
+  // type = null — снять отметку
+  async changeFeedback(type, comment) {
+    const issue = this.issues[this.currentIndex];
+    if (!issue || !this.saveFeedback || this.feedbackPending) return;
+    const id = issue.id;
+    this.feedbackPending = true;
+    this.setFeedbackStatus('Сохраняем…');
+    this.renderFeedback(issue);
+    try {
+      const feedback = await this.saveFeedback(id, type, comment);
+      this.issues.filter(item => item.id === id).forEach(item => { item.feedback = feedback; });
+      this.onFeedbackChange(id, feedback);
+      if (this.feedbackId === id) this.setFeedbackStatus(type ? 'Отметка сохранена' : 'Отметка снята');
+    } catch (error) {
+      if (this.feedbackId === id) {
+        const message = error.status === 422 && error.message ? error.message : 'Не удалось сохранить отметку. Попробуйте ещё раз';
+        this.setFeedbackStatus(message, true);
+      }
+    } finally {
+      if (this.feedbackId === id) {
+        this.feedbackPending = false;
+        const current = this.issues[this.currentIndex];
+        if (current?.id === id) {
+          this.renderBadges(current);
+          this.renderFeedback(current);
+        }
+      }
+    }
+  }
+
+  setFeedbackStatus(text, isError = false) {
+    if (!this.feedbackStatus) return;
+    this.feedbackStatus.textContent = text;
+    this.feedbackStatus.classList.toggle('sidebar-feedback-error', isError);
   }
 
   static FIX_STATUS = {
@@ -310,6 +403,7 @@ class DetailPage {
       <span class="badge ${badgeClass}">${severity}</span>
       <span class="badge badge-category">${category}</span>
       <span class="badge badge-tech-green">Статическая проверка</span>
+      ${FeedbackLabels.html(issue, 'feedback-label')}
     `;
   }
 }

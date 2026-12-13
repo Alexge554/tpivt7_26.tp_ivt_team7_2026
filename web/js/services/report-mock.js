@@ -9,6 +9,7 @@
 //   ?report=not-found  — анализ не найден или удалён
 //   ?report=large      — 120 замечаний: постраничный вывод, длинные пути, отметки, подавленные
 //   ?analysis=failed   — запуск завершается ошибкой на этапе «Правила»
+// Отметки «Ложное срабатывание» / «Исправлено» и возврат подавлений хранятся в sessionStorage вкладки.
 const ReportMock = (() => {
   // Готовый анализ с макета: открывается по ссылке #/analyses/<ANALYSIS_ID> без запуска
   const ANALYSIS_ID = '7b0c3c2e-5a8f-4d1e-9a51-1f2e3d4c5b6a';
@@ -207,10 +208,14 @@ const ReportMock = (() => {
         line_start: line,
         line_end: line,
         confidence: i % 55 === 7 ? 0.4 : base.confidence,
-        suppressed: i % 40 === 5,
+        suppressed: i % 40 === 5 || i % 40 === 6,
+        suppression_reason: i % 40 === 5 ? 'comment' : (i % 40 === 6 ? 'feedback' : undefined),
+        found_again: i % 31 === 9,
         feedback: i % 17 === 3
-          ? { type: 'false_positive', comment: 'Тестовые данные' }
-          : (i % 23 === 4 ? { type: 'fixed', comment: null } : null)
+          ? { type: 'false_positive', comment: 'Тестовые данные', updated_at: '2026-10-05T10:40:00Z' }
+          : (i % 23 === 4
+            ? { type: 'fixed', comment: null, updated_at: '2026-10-05T10:40:00Z', ...(i === 4 ? { fix_status: 'confirmed' } : {}) }
+            : null)
       };
     });
   }
@@ -226,9 +231,46 @@ const ReportMock = (() => {
     return FINDINGS;
   }
 
+  // Отметки, поставленные в демо-режиме: id замечания → отметка или null (снята)
+  const FEEDBACK_KEY = 'autoreview.mock.feedback';
+  const RETURNED_KEY = 'autoreview.mock.returned-suppressions';
+  const memoryStore = {};
+
+  function readStore(key, fallback) {
+    try {
+      return JSON.parse(window.sessionStorage.getItem(key)) ?? memoryStore[key] ?? fallback;
+    } catch (e) {
+      return memoryStore[key] ?? fallback;
+    }
+  }
+
+  function writeStore(key, value) {
+    memoryStore[key] = value;
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      // Без хранилища отметки живут до перезагрузки
+    }
+  }
+
+  function withFeedback(item) {
+    const marks = readStore(FEEDBACK_KEY, {});
+    return Object.prototype.hasOwnProperty.call(marks, item.id) ? { ...item, feedback: marks[item.id] } : item;
+  }
+
+  // Подавления проекта демо-режима: из отметок «Ложное срабатывание» и одно старое
+  const OLD_SUPPRESSION = {
+    id: 'a7c1e0d2-0000-4000-8000-000000000001',
+    rule_id: 'REL-001', rule_title: 'Пустой catch или потеря исключения', category: 'Reliability',
+    file: 'src/main/java/app/LegacyImport.java', snippet: 'catch (IOException ignored) {}',
+    comment: 'Файл удаляется в следующем релизе',
+    created_by: { login: 'demo-frontend', avatar_url: null },
+    created_at: '2026-09-20T08:15:00Z', source: null
+  };
+
   // Сервер не возвращает замечания с уверенностью ниже порога
   function reportedFindings() {
-    return dataset().filter(f => f.confidence >= MIN_CONFIDENCE);
+    return dataset().filter(f => f.confidence >= MIN_CONFIDENCE).map(withFeedback);
   }
 
   function readLaunches() {
@@ -275,7 +317,14 @@ const ReportMock = (() => {
       by_severity[f.severity] += 1;
       by_category[f.category] += 1;
     });
+    const hidden = reportedFindings().filter(f => f.suppressed);
+    const fixed = reportedFindings().filter(f => f.found_again).length;
     return {
+      suppressed: {
+        comment: hidden.filter(f => f.suppression_reason === 'comment').length,
+        feedback: hidden.filter(f => f.suppression_reason === 'feedback').length
+      },
+      fixes: { confirmed: preview() === 'large' ? 1 : 0, found_again: fixed },
       files_analyzed: 118,
       files_skipped: FILES_SKIPPED,
       findings_total: visible.length,
@@ -295,6 +344,7 @@ const ReportMock = (() => {
       project_id: launch.project_id,
       source: 'web',
       check_types: ['static'],
+      is_owner: true,
       created_at: iso(launch.created_at),
       pull_request: pullRequest(launch.pull_request_number),
       settings: launch.settings,
@@ -377,6 +427,7 @@ const ReportMock = (() => {
           source: 'web',
           status: 'completed',
           check_types: ['static'],
+          is_owner: true,
           created_at: '2026-10-05T10:30:00Z',
           pull_request: pullRequest(128),
           settings,
@@ -427,7 +478,7 @@ const ReportMock = (() => {
 
     // GET /findings/{id}: замечание + code (строки замечания и по 5 строк контекста)
     getFinding(findingId) {
-      const item = dataset().find(f => f.id === findingId);
+      const item = reportedFindings().find(f => f.id === findingId);
       if (!item) return null;
       const code = CODE[item.template_id ?? item.id];
       const shift = item.line_start - (FINDINGS.find(f => f.id === (item.template_id ?? item.id))?.line_start ?? item.line_start);
@@ -440,6 +491,38 @@ const ReportMock = (() => {
       if (!analysis) return null;
       const findings = this.getFindings(id, { include_suppressed: true, page_size: Infinity });
       return { ...analysis, findings: findings ? findings.items : [] };
+    },
+
+    // POST/DELETE /findings/{id}/feedback: type = null снимает отметку
+    setFeedback(findingId, type, comment) {
+      const marks = readStore(FEEDBACK_KEY, {});
+      const mark = type ? { type, comment: (comment ?? '').trim() || null, updated_at: new Date().toISOString() } : null;
+      writeStore(FEEDBACK_KEY, { ...marks, [findingId]: mark });
+      return mark;
+    },
+
+    // GET /projects/{id}/suppressions: отметки «Ложное срабатывание» в демо-анализе и старое подавление
+    getSuppressions(projectId) {
+      if (projectId !== PROJECT.id) return null;
+      const returned = readStore(RETURNED_KEY, []);
+      const fromMarks = reportedFindings()
+        .filter(f => f.feedback?.type === 'false_positive')
+        .map(f => ({
+          id: `sup-${f.id}`,
+          rule_id: f.rule_id, rule_title: RULE_TITLES[f.rule_id] ?? '', category: f.category,
+          file: f.file, snippet: f.snippet, comment: f.feedback.comment,
+          created_by: { login: 'demo-frontend', avatar_url: null },
+          created_at: f.feedback.updated_at ?? '2026-10-05T10:40:00Z',
+          source: { analysis_id: ANALYSIS_ID, finding_id: f.id, pr_number: 128 }
+        }));
+      const items = [...fromMarks, OLD_SUPPRESSION].filter(item => !returned.includes(item.id));
+      return { items, total: items.length };
+    },
+
+    // DELETE /suppressions/{id}: отметка на исходном замечании остаётся
+    removeSuppression(id) {
+      writeStore(RETURNED_KEY, [...readStore(RETURNED_KEY, []), id]);
+      return null;
     },
 
     getProject(id) {
