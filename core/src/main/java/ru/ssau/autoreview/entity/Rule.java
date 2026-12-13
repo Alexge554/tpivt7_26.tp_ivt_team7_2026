@@ -37,7 +37,7 @@ import ru.ssau.autoreview.entity.enums.Severity;
 public class Rule {
     @Id
     @NotBlank(message = "ID правила обязателен")
-    @Pattern(regexp = "^(SEC|REL|PERF|MNT)-[0-9]{3}$")
+    @Pattern(regexp = "^(SEC|REL|PERF|MNT|A11Y)-[0-9]{3}$")
     @Column(name = "id", nullable = false, length = 10, updatable = false)
     private String id;
 

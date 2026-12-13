@@ -32,7 +32,7 @@ class CheckSettingsServiceTests {
 
     @Test void defaultsAndLlmAreRepresentedHonestly() {
         var response = service.get(projectId, ownerId);
-        assertEquals(4, response.categories().size());
+        assertEquals(5, response.categories().size());
         var security = response.categories().getFirst();
         assertTrue(security.enabled());
         assertFalse(security.partial());

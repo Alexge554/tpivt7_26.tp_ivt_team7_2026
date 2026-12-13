@@ -15,6 +15,7 @@ public final class ImplementedRules {
         all.addAll(ReliabilityAnalyzer.SUPPORTED_RULES);
         all.addAll(PerformanceAnalyzer.SUPPORTED_RULES);
         all.add(MaintainabilityAnalyzer.RULE_ID);
+        all.addAll(AccessibilityAnalyzer.SUPPORTED_RULES);
         ALL = Set.copyOf(all);
     }
 

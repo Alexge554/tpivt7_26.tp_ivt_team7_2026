@@ -174,7 +174,8 @@ public class LlmVerifier {
                 return new SecurityFinding(finding.ruleId(), finding.category(), finding.severity(), finding.confidence(),
                         finding.verified(), finding.file(), finding.lineStart(), finding.lineEnd(), finding.snippet(),
                         answer.path("message").asText().strip(), answer.path("recommendation").asText().strip(),
-                        finding.suggestedFix(), finding.suppressed());
+                        finding.suggestedFix(), finding.suppressed(), finding.complexity(), finding.columnStart(),
+                        finding.suppressionReason(), finding.foundAgain());
             } catch (LlmException exception) {
                 errors.merge(exception.code(), 1, Integer::sum);
                 return finding;

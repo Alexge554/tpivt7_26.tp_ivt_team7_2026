@@ -79,7 +79,7 @@ class MvpSchemaTests {
 
     @Test
     void catalogueContainsTwentyTwoStaticAndTwoLlmRules() {
-        assertEquals(22, jdbc.queryForObject("select count(*) from rules where check_type='static'", Integer.class));
+        assertEquals(28, jdbc.queryForObject("select count(*) from rules where check_type='static'", Integer.class));
         assertEquals(2, jdbc.queryForObject("select count(*) from rules where check_type='llm'", Integer.class));
         assertEquals(2, jdbc.queryForObject("select count(*) from rules where check_type='llm' and id in ('SEC-003','REL-002')", Integer.class));
     }
@@ -87,9 +87,9 @@ class MvpSchemaTests {
     @Test
     void catalogueReadsAllSeededRulesInOrderWithActualAvailability() throws Exception {
         var catalogue = ruleCatalogue.list();
-        assertEquals(24, catalogue.total());
-        assertEquals(24, catalogue.items().size());
-        assertEquals(22, catalogue.items().stream()
+        assertEquals(30, catalogue.total());
+        assertEquals(30, catalogue.items().size());
+        assertEquals(28, catalogue.items().stream()
                 .filter(rule -> rule.checkType() == CheckType.STATIC).count());
         assertEquals(java.util.Set.of("SEC-003", "REL-002"), catalogue.items().stream()
                 .filter(rule -> rule.checkType() == CheckType.LLM)
@@ -109,11 +109,12 @@ class MvpSchemaTests {
         var session = sessions.create(owner);
         mvc.perform(get("/api/v1/rules").cookie(new Cookie("autoreview_session", session.token())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(24))
-                .andExpect(jsonPath("$.items.length()").value(24))
-                .andExpect(jsonPath("$.items[?(@.check_type == 'static')]", org.hamcrest.Matchers.hasSize(22)))
+                .andExpect(jsonPath("$.total").value(30))
+                .andExpect(jsonPath("$.items.length()").value(30))
+                .andExpect(jsonPath("$.items[?(@.check_type == 'static')]", org.hamcrest.Matchers.hasSize(28)))
                 .andExpect(jsonPath("$.items[?(@.check_type == 'llm')]", org.hamcrest.Matchers.hasSize(2)))
-                .andExpect(jsonPath("$.items[?(@.available == true)]", org.hamcrest.Matchers.hasSize(22)))
+                .andExpect(jsonPath("$.items[?(@.available == true)]", org.hamcrest.Matchers.hasSize(28)))
+                .andExpect(jsonPath("$.items[?(@.category == 'Accessibility')]", org.hamcrest.Matchers.hasSize(6)))
                 .andExpect(jsonPath("$.items[?(@.id == 'MNT-001')].available", org.hamcrest.Matchers.contains(true)))
                 .andExpect(jsonPath("$.items[?(@.id == 'REL-007')].available", org.hamcrest.Matchers.contains(true)))
                 .andExpect(jsonPath("$.items[?(@.id == 'REL-002')].available", org.hamcrest.Matchers.contains(false)))

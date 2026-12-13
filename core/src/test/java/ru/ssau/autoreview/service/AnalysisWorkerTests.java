@@ -67,6 +67,23 @@ class AnalysisWorkerTests {
         return new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, launch);
     }
 
+    @Test
+    void accessibilityDoesNotConfirmAnUnchangedFindingAsFixed() {
+        String path = "src/View.tsx";
+        String text = "const View = () => <>\n<img src={photo} />\n<div>New</div>\n</>;\n";
+        pr = pr(1, List.of(new PullRequestFiles.File(path, null, "modified", 1, 0,
+                (long) text.length(), Platform.react, null, "c".repeat(40), List.of(3))));
+        source(path, text, pr.snapshot_id());
+        var mark = new AnalysisStore.FixMark(UUID.randomUUID(), "A11Y-001", path,
+                AnalysisStore.fingerprint("A11Y-001", path, "<img src={photo} />"));
+        when(store.uncheckedFixes(ANALYSIS)).thenReturn(List.of(mark));
+        var settings = new AnalysisLaunchSettings(Map.of(), Set.of("A11Y-001"), List.of(), List.of());
+        worker.run(new AnalysisWorker.Job(ANALYSIS, ACCESS, pr, settings));
+        verify(store).saveFile(eq(ANALYSIS), eq(path), eq(Platform.react), any(), eq(List.of()));
+        verify(store).recordFixes(ANALYSIS, Set.of(), Set.of());
+        verify(store).complete(eq(ANALYSIS), anyMap());
+    }
+
     @Test @SuppressWarnings("unchecked")
     void analyzesSupportedFilesStoresFindingsAndCompletesWithSummary() {
         worker.run(job());
