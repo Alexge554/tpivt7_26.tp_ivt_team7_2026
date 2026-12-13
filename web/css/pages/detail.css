@@ -37,6 +37,17 @@
   margin-bottom: 16px;
 }
 
+/* Результат копирования пути в карточке замечания */
+.copy-status {
+  font-family: var(--font-main, inherit);
+  font-size: 0.8rem;
+  color: var(--success);
+}
+
+.copy-status--error {
+  color: var(--danger);
+}
+
 .code-viewer-container {
   background-color: var(--surface-subtle);
   border: 1px solid var(--border-color);

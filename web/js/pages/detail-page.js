@@ -20,6 +20,8 @@ class DetailPage {
     this.nextBtn = document.getElementById('sidebar-next');
     this.closeBtn = document.getElementById('sidebar-close');
     this.copyBtn = document.getElementById('sidebar-copy-path');
+    this.copyStatus = document.getElementById('sidebar-copy-status');
+    this.copyStatusTimer = null;
     this.fixBox = document.getElementById('sidebar-fix');
     this.fixHint = document.getElementById('sidebar-fix-hint');
     this.fixConsent = document.getElementById('sidebar-fix-consent');
@@ -56,7 +58,7 @@ class DetailPage {
     });
     this.copyBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      navigator.clipboard.writeText(this.filePath?.textContent || '');
+      this.copyPath();
     });
     this.fixBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -68,6 +70,70 @@ class DetailPage {
       this.close();
       this.onRuleLink();
     });
+  }
+
+  // Копирование пути: Clipboard API, а при отказе браузера — запасной execCommand.
+  // Раньше вызов был без await/catch и при отказе копирование молча не срабатывало.
+  async copyPath() {
+    const text = (this.filePath?.textContent || '').trim();
+    if (!text) {
+      this.showCopyStatus('Путь не найден', true);
+      return;
+    }
+
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') {
+        throw new Error('Clipboard API недоступен');
+      }
+      await navigator.clipboard.writeText(text);
+      this.showCopyStatus('Скопировано');
+    } catch (error) {
+      try {
+        this.copyPathFallback(text);
+        this.showCopyStatus('Скопировано');
+      } catch (fallbackError) {
+        this.showCopyStatus('Не удалось скопировать', true);
+      }
+    }
+  }
+
+  // Запасной способ для несекьюрного контекста и браузеров без Clipboard API
+  copyPathFallback(text) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '-1000px';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } finally {
+      document.body.removeChild(area);
+    }
+    if (!copied) throw new Error('execCommand copy failed');
+  }
+
+  showCopyStatus(message, isError = false) {
+    if (!this.copyStatus) return;
+    clearTimeout(this.copyStatusTimer);
+    this.copyStatus.textContent = message;
+    this.copyStatus.classList.toggle('copy-status--error', isError);
+    this.copyStatusTimer = setTimeout(() => {
+      this.copyStatus.textContent = '';
+      this.copyStatus.classList.remove('copy-status--error');
+    }, 2000);
+  }
+
+  clearCopyStatus() {
+    if (!this.copyStatus) return;
+    clearTimeout(this.copyStatusTimer);
+    this.copyStatus.textContent = '';
+    this.copyStatus.classList.remove('copy-status--error');
   }
 
   isOpen() {
@@ -128,6 +194,7 @@ class DetailPage {
   }
 
   renderIssue(issue) {
+    this.clearCopyStatus();
     if (this.title) this.title.textContent = `${issue.rule} ${issue.ruleTitle}`;
     if (this.filePath) this.filePath.textContent = `${issue.file} строка ${issue.line}`;
     if (this.whatWrong) this.whatWrong.textContent = issue.message;
