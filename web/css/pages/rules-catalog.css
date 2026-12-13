@@ -1,17 +1,11 @@
 /* Каталог правил (#/rules) — по макету «06 Каталог правил» */
 
-/* На страницах правил контейнер шире: 1144 px контента при макете 1280 px.
-   Шапка выравнивается по той же сетке, что и контент. */
+/* На страницах правил контейнер шире: 1144 px контента при макете 1280 px. */
 body.rules-route .app-container {
   max-width: 1192px;
   padding-left: 24px;
   padding-right: 24px;
   margin-top: 32px;
-}
-
-body.rules-route .top-bar {
-  padding-left: max(24px, calc((100vw - 1144px) / 2));
-  padding-right: max(24px, calc((100vw - 1144px) / 2));
 }
 
 #view-rules-catalog {
