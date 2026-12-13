@@ -234,6 +234,11 @@ test.describe('E2E: правила', () => {
     await expect(rules.detail.locator('.example-box.bad code').first()).not.toBeEmpty();
     await expect(rules.detail.locator('.example-box.good code').first()).not.toBeEmpty();
     await expect(rules.detail.locator('.rule-recommendation-card')).toContainText(/ранние возвраты/i);
+    const llmRole = rules.detail.locator('.rule-card').filter({
+      has: page.getByRole('heading', { name: 'Роль LLM', exact: true }),
+    });
+    await expect(llmRole).toContainText(/статическую рекомендацию/i);
+    await expect(llmRole).toContainText(/индивидуальная рекомендация от LLM.*запланирована после MVP/i);
     await test.info().attach('Карточка MNT-001', {
       body: await rules.detail.screenshot(), contentType: 'image/png',
     });
