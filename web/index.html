@@ -200,7 +200,6 @@
               <button class="text-btn" type="button" id="pr-files-more-btn"></button>
             </div>
           </div>
-          <div class="muted-text text-sm mt-2">Список получен из GitHub. Проверяются только изменённые строки Java и TypeScript.</div>
         </div>
       </div>
 
@@ -213,8 +212,6 @@
             <span class="check-type-title">Статические проверки</span>
             <span class="badge badge-mvp">MVP</span>
           </label>
-          <p class="check-type-text">Анализатор разбирает код и проверяет его по правилам. Код никуда не передаётся, результат одинаков при каждом запуске.</p>
-          <p class="check-type-meta" id="static-check-meta">24 правила · включено 23</p>
         </div>
 
         <div class="accordion-header-main">
@@ -390,8 +387,6 @@
               <button type="button" class="report-btn report-btn-small" id="reset-filters-btn">Сбросить фильтры</button>
             </div>
 
-            <p class="report-hint">Строка замечания целиком кликабельна: щелчок по строке, тексту замечания или «Открыть» открывает карточку замечания в боковой панели справа (отчёт остаётся под ней). ID правила ведёт на страницу правила.</p>
-
             <div class="report-table-wrapper" id="report-table-wrapper">
               <table class="report-table">
                 <thead>
@@ -450,7 +445,6 @@
     <section class="page-view hidden" id="view-rules-catalog">
       <div class="page-header catalog-header">
         <h1>Каталог правил</h1>
-        <p class="subtitle">Правила, по которым авторевьюер проверяет код на Java и TypeScript. Откройте правило, чтобы узнать, какую проблему оно выявляет, посмотреть примеры и рекомендацию по исправлению.</p>
         <div class="catalog-legend">
           <span class="catalog-legend-item"><span class="catalog-type catalog-type--static">Код</span> статическая проверка — <span id="catalog-static-count">0</span></span>
           <span class="catalog-legend-item"><span class="catalog-type catalog-type--llm">LLM</span> проверка с помощью LLM, выполняется при включённой LLM — <span id="catalog-llm-count">0</span></span>
