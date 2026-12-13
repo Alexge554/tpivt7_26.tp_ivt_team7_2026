@@ -4,5 +4,6 @@ public enum RuleCategory {
     Security,
     Reliability,
     Performance,
-    Maintainability
+    Maintainability,
+    Accessibility
 }

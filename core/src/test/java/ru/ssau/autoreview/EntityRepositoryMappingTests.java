@@ -80,7 +80,7 @@ class EntityRepositoryMappingTests {
                         List.of("file_too_large", "parse_error", "unsupported_encoding", "excluded")),
                 Map.entry(Severity.class, List.of("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")),
                 Map.entry(RuleCategory.class,
-                        List.of("Security", "Reliability", "Performance", "Maintainability")),
+                        List.of("Security", "Reliability", "Performance", "Maintainability", "Accessibility")),
                 Map.entry(FeedbackType.class, List.of("false_positive", "fixed")),
                 Map.entry(FixStatus.class, List.of("verified", "not_fixed", "apply_failed")),
                 Map.entry(LlmPurpose.class, List.of("verify", "llm_rule", "explain", "fix")),

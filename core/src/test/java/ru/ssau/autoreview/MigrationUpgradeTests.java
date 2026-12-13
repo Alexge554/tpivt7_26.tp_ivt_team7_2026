@@ -18,7 +18,8 @@ class MigrationUpgradeTests {
             schema.latest().migrate();
             assertEquals("acme/repository", schema.string("select repo_full_name from projects"));
             assertEquals("https://github.com/acme/repository.git", schema.string("select repo_url from projects"));
-            assertEquals("24", schema.string("select count(*) from rules"));
+            assertEquals("30", schema.string("select count(*) from rules"));
+            assertEquals("6", schema.string("select count(*) from rules where category='Accessibility'"));
             assertEquals("1", schema.string("select count(*) from information_schema.columns where table_schema=current_schema() and table_name='analyses' and column_name='summary'"));
             // Literal Spring placeholders in catalogue examples must survive Flyway parsing.
             assertTrue(schema.string("select docs::text from rules where id='SEC-001'").contains("${jwt.secret}"));

@@ -77,8 +77,7 @@ public class CheckSettingsService {
                     selected > 0 && selected < selectable, options));
         }
         return new Response(List.copyOf(categories), Map.of("rules", Map.copyOf(launchRules)),
-                "Рекомендуем включить все четыре категории: безопасность, надёжность, производительность "
-                + "и сопровождаемость дополняют друг друга. Отключайте категории только для целевой проверки. "
+                "Рекомендуем включить все категории, чтобы охватить разные классы проблем. "
                 + "Правила SEC-003 и REL-002 выполняются, только если включены проверки с LLM.");
     }
 
@@ -88,6 +87,7 @@ public class CheckSettingsService {
             case Reliability -> "Надёжность";
             case Performance -> "Производительность";
             case Maintainability -> "Сопровождаемость";
+            case Accessibility -> "Доступность";
         };
     }
 }

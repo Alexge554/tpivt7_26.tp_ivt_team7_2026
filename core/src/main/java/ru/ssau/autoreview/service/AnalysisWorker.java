@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import ru.ssau.autoreview.analysis.AccessibilityAnalyzer;
 import ru.ssau.autoreview.analysis.ImplementedRules;
 import ru.ssau.autoreview.analysis.MaintainabilityAnalyzer;
 import ru.ssau.autoreview.analysis.PerformanceAnalyzer;
@@ -28,6 +29,7 @@ import ru.ssau.autoreview.analysis.ReliabilityAnalyzer;
 import ru.ssau.autoreview.analysis.SecurityAnalyzer;
 import ru.ssau.autoreview.dto.analysis.SecurityFinding;
 import ru.ssau.autoreview.dto.github.PullRequestFiles;
+import ru.ssau.autoreview.entity.enums.Platform;
 import ru.ssau.autoreview.entity.enums.RuleCategory;
 import ru.ssau.autoreview.entity.enums.Severity;
 import ru.ssau.autoreview.entity.enums.SuppressionReason;
@@ -120,6 +122,8 @@ public class AnalysisWorker {
         reliabilityRules.retainAll(ReliabilityAnalyzer.SUPPORTED_RULES);
         Set<String> performanceRules = new HashSet<>(job.launch().enabledRules());
         performanceRules.retainAll(PerformanceAnalyzer.SUPPORTED_RULES);
+        Set<String> accessibilityRules = new HashSet<>(job.launch().enabledRules());
+        accessibilityRules.retainAll(AccessibilityAnalyzer.SUPPORTED_RULES);
         boolean checkComplexity = job.launch().enabledRules().contains(MaintainabilityAnalyzer.RULE_ID);
 
         var bySeverity = new LinkedHashMap<String, Integer>();
@@ -143,6 +147,8 @@ public class AnalysisWorker {
         }
         var foundAgain = new HashSet<UUID>();
         var analyzedPaths = new HashSet<String>();
+        var accessibilityCheckedPaths = new HashSet<String>();
+        var accessibilityStillPresent = new HashSet<String>();
         var suppressed = new LinkedHashMap<String, Integer>();
         for (SuppressionReason reason : SuppressionReason.values()) suppressed.put(reason.name(), 0);
 
@@ -158,6 +164,19 @@ public class AnalysisWorker {
             }
             if (!performanceRules.isEmpty()) {
                 all.addAll(new PerformanceAnalyzer(file.path(), source.text(), file.platform(), performanceRules).analyze());
+            }
+            if (file.platform() == Platform.react && !accessibilityRules.isEmpty()
+                    && !file.changed_lines().isEmpty() && AccessibilityAnalyzer.supports(file.path())) {
+                accessibilityCheckedPaths.add(file.path());
+                var changed = new TreeSet<>(file.changed_lines());
+                for (var finding : AccessibilityAnalyzer.analyze(file.path(), source.text(), accessibilityRules)) {
+                    if (!fixesByKey.isEmpty()) {
+                        String fingerprint = key(file.path(), finding);
+                        if (fixesByKey.containsKey(fingerprint)) accessibilityStillPresent.add(fingerprint);
+                    }
+                    Integer firstChangedLine = changed.ceiling(finding.lineStart());
+                    if (firstChangedLine != null && firstChangedLine <= finding.lineEnd()) all.add(finding);
+                }
             }
             if (checkComplexity && MaintainabilityAnalyzer.supports(file.path())) {
                 for (var result : maintainability.analyze(file.path(), source.text())) {
@@ -212,6 +231,11 @@ public class AnalysisWorker {
         var confirmed = new HashSet<UUID>();
         for (var mark : fixMarks) {
             if (foundAgain.contains(mark.feedbackId()) || !analyzedPaths.contains(mark.path())) continue;
+            if (AccessibilityAnalyzer.SUPPORTED_RULES.contains(mark.ruleId())
+                    && (!accessibilityCheckedPaths.contains(mark.path())
+                        || accessibilityStillPresent.contains(AnalysisStore.key(mark.ruleId(), mark.fingerprint())))) {
+                continue;
+            }
             boolean executed = job.launch().enabledRules().contains(mark.ruleId())
                     && (ImplementedRules.ALL.contains(mark.ruleId()) || llmRan && llmRules.contains(mark.ruleId()));
             if (executed) confirmed.add(mark.feedbackId());
