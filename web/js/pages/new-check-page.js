@@ -69,7 +69,6 @@ class NewCheckPage extends BasePage {
     this.settingsSaveRetryBtn = this.$('settings-save-retry-btn');
     this.saveSettingsBtn = this.$('save-settings-btn');
     this.settingsProjectHint = this.$('settings-project-hint');
-    this.staticCheckMeta = this.$('static-check-meta');
     this.settingsFooterButtons = this.root.querySelectorAll('#what-to-check-card .card-footer-buttons button');
     this.llmEnableCheck = this.$('llm-enable-check');
     this.llmConsentCheck = this.$('llm-consent-check');
@@ -201,8 +200,7 @@ class NewCheckPage extends BasePage {
         // Пока грузились проекты, пользователь нажал «+ Новый проект» в шапке
         this.pendingNewProject = false;
         this.projectSelect.value = 'new';
-        this.projectHint.textContent =
-          'Проект связан с репозиторием GitHub, к которому подключён GitHub App авторевьюера.';
+        this.projectHint.textContent = '';
       } else if (this.projects.length === 0) {
         this.projectHint.textContent = 'У вас пока нет проектов. Создайте первый проект.';
         this.projectSelect.value = 'new';
@@ -211,8 +209,7 @@ class NewCheckPage extends BasePage {
         const desired = [selectId, deepLink]
           .find(value => value && this.projects.some(project => project.id === value));
         this.projectSelect.value = desired || this.projects[0].id;
-        this.projectHint.textContent =
-          'Проект связан с репозиторием GitHub, к которому подключён GitHub App авторевьюера.';
+        this.projectHint.textContent = '';
       }
 
       this.handleProjectChange();
@@ -348,12 +345,7 @@ class NewCheckPage extends BasePage {
       return;
     }
 
-    const project = this.projects.find(project => project.id === this.selectedProjectId());
-    const repo = project ? ` · ${project.repo_full_name}` : '';
-    const author = pr.author || 'ghost';
-    this.prHint.textContent =
-      `#${pr.number} ${pr.title}${repo} · ${pr.head_ref} → ${pr.base_ref}` +
-      ` · ${author} · обновлён ${Format.dateTime(pr.updated_at)}`;
+    this.prHint.textContent = '';
   }
 
   selectedPullRequestNumber() {
@@ -1031,7 +1023,6 @@ class NewCheckPage extends BasePage {
     this.hideSaveMessages();
     this.renderRecommendation('');
     this.setSettingsAvailable(false);
-    if (this.staticCheckMeta) this.staticCheckMeta.textContent = '';
   }
 
   // Кнопки сохранения/экспорта активны после загрузки настроек
@@ -1186,21 +1177,7 @@ class NewCheckPage extends BasePage {
       `Категорий: ${categoriesOn} из ${categoriesTotal} · правил: ${checked.length} из ${all.length}`;
     this.totalRulesBadge.classList.remove('hidden');
     this.settingsNoneSelected.classList.toggle('hidden', selectableChecked.length > 0);
-
-    // Подпись под «Статическими проверками» в карточке «Что проверять»
-    if (this.staticCheckMeta) {
-      this.staticCheckMeta.textContent = `${all.length} ${this.pluralRules(all.length)} · включено ${checked.length}`;
-    }
     this.updateLaunchState();
-  }
-
-  // «24 правила», «21 правило», «22 правила» — согласование числительного
-  pluralRules(count) {
-    const mod10 = count % 10;
-    const mod100 = count % 100;
-    if (mod10 === 1 && mod100 !== 11) return 'правило';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'правила';
-    return 'правил';
   }
 
   // Коды отключённых правил для settings.rules запроса POST /analyses.
