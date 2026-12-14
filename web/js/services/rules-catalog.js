@@ -1,6 +1,17 @@
-// Каталог правил SEC-001–SEC-010, REL-001–REL-007, PERF-001–PERF-006 и MNT-001 — тексты из спецификации
-// проверок 1.4 и требований к правилам на вики (SEC #36, REL #50, MNT #43, PERF #46).
-// (тот же снимок, что загружает в БД миграция core/.../V3__seed_rule_catalogue.sql).
+// Категории в порядке отображения: ключ RuleCategory на бэкенде → русское название
+const CHECK_CATEGORIES = new Map([
+  ['Security', 'Безопасность'],
+  ['Reliability', 'Надёжность'],
+  ['Performance', 'Производительность'],
+  ['Maintainability', 'Сопровождаемость'],
+  ['Accessibility', 'Доступность']
+]);
+
+const ACCESSIBILITY_LIMITATIONS = 'Проверяются HTML-теги в файлах `.tsx`. Анализатор пропускает компоненты с заглавной буквы, файлы `*.test.tsx`, `*.spec.tsx`, `*.stories.tsx` и каталоги `__tests__`, `test`, `tests`, `fixtures`.';
+
+// Каталог правил SEC-001–SEC-010, REL-001–REL-007, PERF-001–PERF-006, MNT-001 и A11Y-001–A11Y-006.
+// Тексты основаны на спецификации проверок 1.4 и требованиях на вики (SEC #36, REL #50, MNT #43, PERF #46, A11Y #107).
+// Правила загружаются в БД миграциями V3__seed_rule_catalogue.sql и V10__seed_accessibility_rules.sql.
 // Метаданные и доступность правил приходят из GET /api/v1/rules; описания (docs) и CWE — отсюда,
 // потому что GET /api/v1/rules/{rule_id} пока не реализован. Формат повторяет поля rules.docs.
 // В текстах `...` — встроенный код; в примерах отступы восстановлены по скобкам.
@@ -1382,6 +1393,223 @@ const RulesCatalog = [
       "llm_role": "Сейчас анализатор рассчитывает цикломатическую сложность и даёт статическую рекомендацию по рефакторингу. Индивидуальная рекомендация от LLM для конкретного кода запланирована после MVP.",
       "overlap": "",
       "recommendation": "Используйте ранние возвраты вместо вложенных `if`, вынесите самостоятельные блоки в отдельные методы, замените цепочки `if` и `switch` на таблицу соответствий (`Map`, объект-словарь) или полиморфизм. Для компонента React вынесите части разметки в дочерние компоненты, а вычисления — в хук или функцию вне компонента. Для INFO: если это намеренная таблица соответствий, её можно заменить на `Map` или `EnumMap` либо подавить замечание комментарием."
+    }
+  },
+  {
+    "id": "A11Y-001",
+    "title": "Изображение без текстовой альтернативы",
+    "category": "Accessibility",
+    "check_type": "static",
+    "platforms": [
+      "react"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "docs": {
+      "what": [
+        "У изображения нет текстовой альтернативы."
+      ],
+      "examples": [
+        {
+          "platform": "React (TSX)",
+          "bad": "<img src={avatar} />",
+          "good": "<img src={avatar} alt={`Аватар ${user.name}`} />",
+          "note": "Альтернативный текст связывает изображение с именем пользователя."
+        }
+      ],
+      "why": [
+        "Экранный диктор может прочитать имя файла или пропустить изображение, и пользователь упустит его смысл.",
+        "Критерии WCAG 2.2: 1.1.1."
+      ],
+      "conditions": [
+        "Проверяются `img`, `area` и `input` с `type=\"image\"`, у которых отсутствует `alt`."
+      ],
+      "except": [
+        "Проверка пропускает `alt=\"\"`, `alt` с заданным выражением, доступное имя через `aria-label` или `aria-labelledby`, роли `presentation` и `none`, скрытые элементы (`aria-hidden=\"true\"`) и теги со spread-атрибутами."
+      ],
+      "limitations": ACCESSIBILITY_LIMITATIONS,
+      "recommendation": "Опишите в `alt` информацию, которую передаёт изображение. Для декоративного изображения используйте `alt=\"\"`."
+    }
+  },
+  {
+    "id": "A11Y-002",
+    "title": "Обработчик клика на неинтерактивном элементе",
+    "category": "Accessibility",
+    "check_type": "static",
+    "platforms": [
+      "react"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "docs": {
+      "what": [
+        "Неинтерактивный элемент обрабатывает клик без роли или поддержки клавиатуры."
+      ],
+      "examples": [
+        {
+          "platform": "React (TSX)",
+          "bad": "<div className=\"card\" onClick={open}>Открыть</div>",
+          "good": "<button type=\"button\" className=\"card\" onClick={open}>Открыть</button>",
+          "note": "Нативная кнопка уже поддерживает фокус и активацию с клавиатуры."
+        }
+      ],
+      "why": [
+        "Пользователь клавиатуры может пропустить действие. Без интерактивной роли экранный диктор не объявит элемент как интерактивный.",
+        "Критерии WCAG 2.2: 2.1.1, 4.1.2."
+      ],
+      "conditions": [
+        "Проверяются теги `div`, `span`, `li`, `p`, `section`, `article`, `header`, `footer`, `main`, `td`, `tr`, `img`, `label` и `ul` с атрибутом `onClick`.",
+        "Замечание появляется, если у элемента нет интерактивной роли или нет ни одного обработчика клавиатуры (`onKeyDown`, `onKeyUp`, `onKeyPress`)."
+      ],
+      "except": [
+        "Нативные интерактивные элементы проходят проверку. Для неинтерактивных тегов допустимо сочетание интерактивной роли с обработчиком клавиатуры или `aria-hidden=\"true\"` вместе с ролью `presentation` либо `none`."
+      ],
+      "limitations": ACCESSIBILITY_LIMITATIONS,
+      "recommendation": "Используйте `<button>` для действий и `<a href>` для переходов. Если заменить элемент нельзя, задайте `role=\"button\"`, `tabIndex={0}` и обработайте Enter и пробел в `onKeyDown`."
+    }
+  },
+  {
+    "id": "A11Y-003",
+    "title": "Поле формы без подписи",
+    "category": "Accessibility",
+    "check_type": "static",
+    "platforms": [
+      "react"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "docs": {
+      "what": [
+        "У поля формы нет доступной подписи."
+      ],
+      "examples": [
+        {
+          "platform": "React (TSX)",
+          "bad": "<input type=\"email\" placeholder=\"Email\" />",
+          "good": "<>\n  <label htmlFor=\"email\">Email</label>\n  <input id=\"email\" type=\"email\" />\n</>",
+          "note": "Подпись остаётся видимой после начала ввода."
+        }
+      ],
+      "why": [
+        "Подпись сообщает, что вводить в поле. Связанный `<label>` также увеличивает область нажатия.",
+        "Критерии WCAG 2.2: 1.3.1, 3.3.2, 4.1.2."
+      ],
+      "conditions": [
+        "Проверяются `input`, `select` и `textarea` без доступной подписи. `placeholder` не заменяет подпись."
+      ],
+      "except": [
+        "Учитываются `label` вокруг поля, связь `htmlFor` с `id` в том же файле, `aria-label`, `aria-labelledby` и `title`. Проверка пропускает скрытые поля, типы `submit`, `button`, `reset` и `image` у `input`, `aria-hidden=\"true\"` и spread-атрибуты. Если `id` задан выражением и в файле есть `htmlFor` с выражением, анализатор допускает связь."
+      ],
+      "limitations": ACCESSIBILITY_LIMITATIONS,
+      "recommendation": "Свяжите поле с видимым `<label htmlFor>` или поместите его внутрь `<label>`. Если видимая подпись недоступна, задайте `aria-label`."
+    }
+  },
+  {
+    "id": "A11Y-004",
+    "title": "Кнопка или ссылка без доступного имени",
+    "category": "Accessibility",
+    "check_type": "static",
+    "platforms": [
+      "react"
+    ],
+    "default_severity": "MEDIUM",
+    "stage": 1,
+    "docs": {
+      "what": [
+        "Кнопка или ссылка с адресом пуста либо содержит только значок без текстовой подписи."
+      ],
+      "examples": [
+        {
+          "platform": "React (TSX)",
+          "bad": "<button type=\"button\" onClick={close}><CloseIcon /></button>",
+          "good": "<button type=\"button\" onClick={close} aria-label=\"Закрыть\"><CloseIcon /></button>",
+          "note": "Доступное имя поясняет назначение значка."
+        }
+      ],
+      "why": [
+        "Экранный диктор объявит тип элемента, и пользователь не узнает, какое действие выполнит кнопка или куда ведёт ссылка.",
+        "Критерии WCAG 2.2: 4.1.2, 2.4.4."
+      ],
+      "conditions": [
+        "У `button` или `a` с `href` отсутствуют `aria-label`, `aria-labelledby`, `title` и текстовое содержимое."
+      ],
+      "except": [
+        "Учитываются непустой текст на любом уровне вложенности, выражения JSX (кроме комментариев), непустой `alt` вложенного изображения и атрибуты имени. Проверка пропускает `aria-hidden=\"true\"` и теги со spread-атрибутами."
+      ],
+      "limitations": ACCESSIBILITY_LIMITATIONS,
+      "recommendation": "Добавьте видимый текст, `aria-label` с названием действия или визуально скрытый текст для экранного диктора."
+    }
+  },
+  {
+    "id": "A11Y-005",
+    "title": "Ссылка без адреса используется как кнопка",
+    "category": "Accessibility",
+    "check_type": "static",
+    "platforms": [
+      "react"
+    ],
+    "default_severity": "LOW",
+    "stage": 1,
+    "docs": {
+      "what": [
+        "Ссылка без реального адреса выполняет действие по клику."
+      ],
+      "examples": [
+        {
+          "platform": "React (TSX)",
+          "bad": "<a href=\"#\" onClick={logout}>Выйти</a>",
+          "good": "<button type=\"button\" onClick={logout}>Выйти</button>",
+          "note": "Выход из аккаунта оформлен как действие."
+        }
+      ],
+      "why": [
+        "Ссылка без `href` может выпадать из порядка фокуса, а `href=\"#\"` может прокручивать страницу к началу.",
+        "Критерии WCAG 2.2: 2.1.1."
+      ],
+      "conditions": [
+        "У `a` задан `onClick`, а `href` отсутствует, пуст, равен `#` или начинается с `javascript:`."
+      ],
+      "except": [
+        "Проверка пропускает ссылки с реальным адресом или вычисляемым `href`, а также элементы с `role=\"button\"`, заданным `tabIndex` и обработчиком клавиатуры одновременно."
+      ],
+      "limitations": ACCESSIBILITY_LIMITATIONS,
+      "recommendation": "Используйте `<button type=\"button\">` для действия и `<a href>` с реальным адресом для перехода."
+    }
+  },
+  {
+    "id": "A11Y-006",
+    "title": "Положительный tabIndex",
+    "category": "Accessibility",
+    "check_type": "static",
+    "platforms": [
+      "react"
+    ],
+    "default_severity": "LOW",
+    "stage": 1,
+    "docs": {
+      "what": [
+        "Положительный `tabIndex` меняет естественный порядок фокуса."
+      ],
+      "examples": [
+        {
+          "platform": "React (TSX)",
+          "bad": "<input aria-label=\"Логин\" tabIndex={1} />",
+          "good": "<input aria-label=\"Логин\" />",
+          "note": "Поле уже получает фокус в естественном порядке."
+        }
+      ],
+      "why": [
+        "Переходы по Tab могут идти в порядке, отличном от порядка элементов на странице.",
+        "Критерии WCAG 2.2: 2.4.3."
+      ],
+      "conditions": [
+        "Явное числовое значение `tabIndex` или `tabindex` больше нуля, например `tabIndex={1}` или `tabIndex=\"2\"`."
+      ],
+      "except": [
+        "Ноль, отрицательные значения и вычисляемые выражения вроде `tabIndex={index + 1}` не вызывают замечание."
+      ],
+      "limitations": ACCESSIBILITY_LIMITATIONS,
+      "recommendation": "Расположите элементы в DOM в порядке, удобном для навигации. Для нативных полей и кнопок сохраните естественный фокус, а при необходимости включить другой элемент в последовательность Tab используйте `tabIndex={0}`."
     }
   }
 ];

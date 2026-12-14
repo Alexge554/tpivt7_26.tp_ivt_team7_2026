@@ -302,6 +302,7 @@
 
 /* Таблица замечаний */
 #view-report .report-table-wrapper {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--content-border);
   border-radius: 8px;

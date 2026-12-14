@@ -2,12 +2,6 @@
 // срабатываний выбранного правила и очередь разбора отметок. Доступна только команде (GET /quality/access).
 // Регламент: вики «Регламент разбора обратной связи»; API: core/docs/api.md, раздел «Качество правил».
 class QualityPage extends BasePage {
-  static CATEGORIES = {
-    Security: 'Безопасность',
-    Reliability: 'Надёжность',
-    Performance: 'Производительность',
-    Maintainability: 'Сопровождаемость'
-  };
   static DECISIONS = {
     rule_bug: 'Ошибка правила',
     message: 'Текст замечания',
@@ -212,7 +206,7 @@ class QualityPage extends BasePage {
       <tr data-rule="${Dom.escapeHtml(rule.rule_id)}" tabindex="0" class="${rule.rule_id === this.selectedRule ? 'selected' : ''}">
         <td><a href="${RuleRoute.href(rule.rule_id)}" class="quality-rule-link">${Dom.escapeHtml(rule.rule_id)}</a>
           <div class="quality-rule-title">${Dom.escapeHtml(rule.title ?? '')}</div></td>
-        <td>${Dom.escapeHtml(QualityPage.CATEGORIES[rule.category] ?? rule.category)}</td>
+        <td>${Dom.escapeHtml(CHECK_CATEGORIES.get(rule.category) ?? rule.category)}</td>
         <td class="num">${Dom.escapeHtml(rule.findings)}</td>
         <td class="num">${Dom.escapeHtml(rule.false_positive)}</td>
         <td class="num">${Dom.escapeHtml(rule.fixed)}</td>

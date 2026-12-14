@@ -222,6 +222,25 @@
   color: var(--text-muted);
   font-size: 0.82rem;
   margin-right: 4px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .accordion-toggle { flex-wrap: wrap; }
+  .rule-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .rule-item label {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    overflow-wrap: anywhere;
+  }
+  .rule-item input { grid-row: 1 / span 2; align-self: start; margin-top: 3px; }
+  .rule-item .rule-unavailable-hint { grid-column: 2; }
+  .rule-item > div { align-self: flex-end; }
 }
 
 /* Правило, которое пока нельзя включить */

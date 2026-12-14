@@ -19,13 +19,6 @@ class RuleDetailPage extends BasePage {
     angular: 'Angular'
   };
 
-  static CATEGORIES = {
-    Security: 'Безопасность',
-    Reliability: 'Надёжность',
-    Performance: 'Производительность',
-    Maintainability: 'Сопровождаемость'
-  };
-
   // Плашка LLM-правила: LLM в проекте реализована, поэтому текст зависит от её
   // доступности на сервере (available в GET /api/v1/rules).
   static LLM_BANNER_LEAD = 'Правило выполняется с LLM.';
@@ -117,7 +110,7 @@ class RuleDetailPage extends BasePage {
   headerCard(rule) {
     const severity = Dom.escapeHtml(String(rule.default_severity ?? '').toUpperCase());
     const isLlm = rule.check_type === 'llm';
-    const category = RuleDetailPage.CATEGORIES[rule.category] ?? rule.category;
+    const category = CHECK_CATEGORIES.get(rule.category) ?? rule.category;
     const platforms = rule.platforms
       .map(platform => RuleDetailPage.PLATFORMS[platform] ?? platform)
       .join(', ');
