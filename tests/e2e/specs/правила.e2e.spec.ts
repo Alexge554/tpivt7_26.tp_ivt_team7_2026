@@ -84,6 +84,32 @@ test.describe('E2E: правила', () => {
     }
   });
 
+  test('Категория «Доступность» открывает шесть карточек с примерами и рекомендациями', async ({ page }) => {
+    const recommendations = {
+      'A11Y-001': 'alt',
+      'A11Y-002': '<button>',
+      'A11Y-003': 'htmlFor',
+      'A11Y-004': 'aria-label',
+      'A11Y-005': '<a href>',
+      'A11Y-006': 'tabIndex={0}',
+    };
+    const rules = new RulesPage(page);
+    await rules.open();
+    await rules.filter('category', 'Accessibility');
+    await expect(page.locator('#catalog-category option:checked')).toHaveText('Доступность');
+    await expect(rules.rows.locator('.catalog-id')).toHaveText(Object.keys(recommendations));
+    for (const [id, recommendation] of Object.entries(recommendations)) {
+      await rules.openRule(id);
+      await expect(rules.detail.locator('.rule-title-id')).toHaveText(id);
+      await expect(rules.detail.getByText('Доступность', { exact: true })).toBeVisible();
+      await expect(rules.detail.getByRole('heading', { name: 'Что проверяем' })).toBeVisible();
+      await expect(rules.detail.locator('.example-box.bad code')).toHaveText(/</);
+      await expect(rules.detail.locator('.example-box.good code')).toHaveText(/</);
+      await expect(rules.detail.locator('.rule-recommendation-card')).toContainText(recommendation);
+      await rules.back();
+    }
+  });
+
   test('Соседние правила доступны по навигации (TC-RUL-07)', async ({ page }) => {
     await page.goto('/#/rules/SEC-002');
     await page.locator('#rule-next-btn').click();

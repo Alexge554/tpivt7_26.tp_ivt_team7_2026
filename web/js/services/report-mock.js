@@ -28,7 +28,7 @@ const ReportMock = (() => {
     repo_full_name: 'acme/shop-backend'
   };
 
-  // Названия правил — спецификация проверок 1.4 (до появления в вебе всех 24 правил из GET /rules)
+  // Названия правил для демо-отчёта
   const RULE_TITLES = {
     'SEC-001': 'Секреты в коде и токены в браузерном хранилище',
     'SEC-002': 'Конкатенация данных в SQL-запросе',
@@ -312,7 +312,7 @@ const ReportMock = (() => {
   function summary(rulesDisabled, durationSec) {
     const visible = reportedFindings().filter(f => !f.suppressed);
     const by_severity = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 };
-    const by_category = { Security: 0, Reliability: 0, Performance: 0, Maintainability: 0 };
+    const by_category = Object.fromEntries([...CHECK_CATEGORIES.keys()].map(key => [key, 0]));
     visible.forEach(f => {
       by_severity[f.severity] += 1;
       by_category[f.category] += 1;

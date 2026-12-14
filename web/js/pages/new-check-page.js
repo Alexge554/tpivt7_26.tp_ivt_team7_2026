@@ -1166,7 +1166,7 @@ class NewCheckPage extends BasePage {
   }
 
   updateTotalBadge() {
-    // Всего в справочнике 24 правила: счётчики учитывают статические и LLM-правила
+    // Счётчики учитывают статические и LLM-правила
     const all = [...this.categoriesList.querySelectorAll('.rules-list input[type="checkbox"]')];
     const checked = all.filter(cb => cb.checked);
     const selectableChecked = all.filter(cb => !cb.disabled && cb.checked);

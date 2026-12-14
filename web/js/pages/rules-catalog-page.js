@@ -8,13 +8,6 @@ class RulesCatalogPage extends BasePage {
     angular: 'Angular'
   };
 
-  static CATEGORIES = [
-    ['Security', 'Безопасность'],
-    ['Reliability', 'Надёжность'],
-    ['Performance', 'Производительность'],
-    ['Maintainability', 'Сопровождаемость']
-  ];
-
   // Короткие пояснения к бейджу серьёзности в таблице
   static SEVERITY_NOTES = {
     'SEC-001': 'MEDIUM для токенов',
@@ -135,7 +128,7 @@ class RulesCatalogPage extends BasePage {
   buildCategoryOptions() {
     const present = new Set(this.rules.map(rule => rule.category));
     const current = this.categorySelect.value;
-    const options = RulesCatalogPage.CATEGORIES
+    const options = [...CHECK_CATEGORIES]
       .filter(([key]) => present.has(key))
       .map(([key, label]) => `<option value="${Dom.escapeHtml(key)}">${Dom.escapeHtml(label)}</option>`);
 
@@ -227,15 +220,14 @@ class RulesCatalogPage extends BasePage {
       byCategory.get(rule.category).push(rule);
     });
 
-    const known = RulesCatalogPage.CATEGORIES.map(([key]) => key);
     const ordered = [
-      ...known.filter(key => byCategory.has(key)),
-      ...[...byCategory.keys()].filter(key => !known.includes(key))
+      ...[...CHECK_CATEGORIES.keys()].filter(key => byCategory.has(key)),
+      ...[...byCategory.keys()].filter(key => !CHECK_CATEGORIES.has(key))
     ];
 
     return ordered.map(key => ({
       key,
-      title: RulesCatalogPage.CATEGORIES.find(([category]) => category === key)?.[1] ?? key,
+      title: CHECK_CATEGORIES.get(key) ?? key,
       items: byCategory.get(key).slice().sort((a, b) => a.id.localeCompare(b.id))
     }));
   }
@@ -321,7 +313,7 @@ class RulesCatalogPage extends BasePage {
     return forms[2];
   }
 
-  // «Показано N из 24 правил»: после «из» — родительный падеж
+  // После «из» — родительный падеж
   pluralGenitive(count) {
     const mod10 = count % 10;
     const mod100 = count % 100;

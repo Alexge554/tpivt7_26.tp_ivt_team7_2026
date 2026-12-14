@@ -3,6 +3,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const router = new Router();
   const auth = new AuthStore();
 
+  for (const select of document.querySelectorAll('[data-category-options]')) {
+    for (const [id, title] of CHECK_CATEGORIES) select.add(new Option(title, id));
+  }
+
   // ПОЛНОСТЬЮ УБИРАЕМ new AuthModal(auth)!
   // Создаем "пустышку", которая при любой попытке вызова кидает сразу на GitHub
   const fakeModal = {

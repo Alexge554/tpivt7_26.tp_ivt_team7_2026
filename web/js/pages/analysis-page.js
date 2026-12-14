@@ -4,9 +4,6 @@
 // Ошибка сети при опросе не останавливает страницу: показываем сообщение и повторяем запрос.
 class AnalysisPage extends BasePage {
   static POLL_MS = 3000;
-  // Статических правил в MVP (спецификация проверок 1.4); из них вычитаются выключенные в запуске
-  static STATIC_RULES = 22;
-  static LLM_RULES = ['SEC-003', 'REL-002'];
   static STAGES = { ingest: 'Получение кода', parse: 'Разбор', rules: 'Правила', report: 'Отчёт' };
 
   constructor(router) {
@@ -60,12 +57,16 @@ class AnalysisPage extends BasePage {
     const openId = ++this.openId;
     this.analysis = analysis;
     this.message = null;
+    this.subtitle.textContent = '';
     this.render(analysis);
-
-    const project = analysis.project ?? await Api.getProject(analysis.project_id);
-    if (openId !== this.openId) return;
-    this.renderSubtitle(analysis, project);
     this.schedule(openId);
+
+    const [project, ruleTypes] = await Promise.all([
+      analysis.project ?? Api.getProject(analysis.project_id),
+      analysis.settings ? Api.getRuleTypes() : null
+    ]);
+    if (openId !== this.openId) return;
+    this.renderSubtitle(analysis, project, ruleTypes);
   }
 
   hide() {
@@ -162,17 +163,22 @@ class AnalysisPage extends BasePage {
   }
 
   // «Проект shop-backend · PR #128 · статические проверки, 21 правило · запущен 05.10.2026 14:30»
-  renderSubtitle(analysis, project) {
-    const rules = analysis.settings?.rules ?? {};
-    const disabled = Object.keys(rules)
-      .filter(id => rules[id]?.enabled === false && !AnalysisPage.LLM_RULES.includes(id)).length;
-    const count = AnalysisPage.STATIC_RULES - disabled;
+  renderSubtitle(analysis, project, ruleTypes) {
+    const llm = analysis.settings?.llm?.enabled || analysis.check_types?.includes('llm');
+    let checks = llm ? 'статические проверки и LLM' : 'статические проверки';
+    // При открытии по прямой ссылке в другой вкладке снимка настроек запуска может не быть.
+    if (ruleTypes && Object.keys(ruleTypes).length) {
+      const rules = analysis.settings.rules ?? {};
+      const count = Object.entries(ruleTypes).filter(([id, type]) =>
+        (type === 'static' || (llm && type === 'llm')) && rules[id]?.enabled !== false
+      ).length;
+      checks += `, ${count} ${Format.plural(count, 'правило', 'правила', 'правил')}`;
+    }
 
     const parts = [];
     if (project) parts.push(`Проект ${project.name}`);
     if (analysis.pull_request?.number) parts.push(`PR #${analysis.pull_request.number}`);
-    const llm = analysis.settings?.llm?.enabled || analysis.check_types?.includes('llm');
-    parts.push(`${llm ? 'статические проверки и LLM' : 'статические проверки'}, ${count} ${Format.plural(count, 'правило', 'правила', 'правил')}`);
+    parts.push(checks);
     if (analysis.created_at) parts.push(`запущен ${Format.dateTime(analysis.created_at)}`);
     this.subtitle.textContent = parts.join(' · ');
   }

@@ -1,10 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
+import { waitForApi } from '../fixtures/pull-request';
 
 const categories = [
   'Безопасность',
   'Надёжность',
   'Производительность',
   'Сопровождаемость',
+  'Доступность',
 ];
 
 test.describe('E2E: настройки новой проверки', () => {
@@ -41,6 +44,63 @@ test.describe('E2E: настройки новой проверки', () => {
       await expect(checkbox).toBeVisible();
       await expect(checkbox).toBeDisabled();
       await expect(checkbox).not.toBeChecked();
+    }
+  });
+
+  test('Выбор «Доступности» сохраняется в профиле проекта после перезагрузки', async ({
+    login, page, dbPool, newCheck,
+  }) => {
+    const { user } = await login();
+    const projectId = randomUUID();
+    const path = `/projects/${projectId}/check-settings`;
+    const group = page.locator('#categories-list [data-category="Accessibility"]');
+    const toggle = group.getByRole('checkbox', { name: 'Доступность', exact: true });
+    await dbPool.query(
+      'insert into projects (id, owner_id, name, repo_full_name) values ($1, $2, $3, $4)',
+      [projectId, user.id, 'Accessibility fixture', 'example/accessibility'],
+    );
+    try {
+      await page.route(/\/pull-requests(?:\?|$)/, route => route.fulfill({ json: { items: [] } }));
+      await page.goto('/');
+      await expect(toggle).toBeChecked();
+      for (const enabled of [false, true]) {
+        await toggle.setChecked(enabled);
+        const saved = waitForApi(page, path, 'PUT');
+        await page.locator('#save-settings-btn').click();
+        const response = await saved;
+        expect(response.ok()).toBe(true);
+        expect(response.request().postDataJSON().categories.includes('Accessibility')).toBe(enabled);
+
+        const reloaded = waitForApi(page, path);
+        await page.reload();
+        expect((await reloaded).ok()).toBe(true);
+        await expect(toggle).toBeChecked({ checked: enabled });
+        await newCheck.openGroup('Accessibility');
+        await expect(group.locator('.rules-list input:enabled')).toHaveCount(6);
+        await expect(group.locator('.rules-list input:checked')).toHaveCount(enabled ? 6 : 0);
+      }
+    } finally {
+      await dbPool.query('delete from projects where id = $1 and owner_id = $2', [projectId, user.id]);
+    }
+  });
+
+  test('На узком экране ссылки «Подробнее» помещаются в строках правил доступности', async ({
+    authenticated, page, newCheck,
+  }) => {
+    void authenticated;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await newCheck.openGroup('Accessibility');
+    const items = page.locator('#categories-list [data-category="Accessibility"] .rule-item');
+    await expect(items.getByRole('link', { name: 'Подробнее' })).toHaveCount(6);
+    expect(await items.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth))).toBe(true);
+    const popup = page.waitForEvent('popup');
+    await items.filter({ hasText: 'A11Y-002' }).getByRole('link').click();
+    const card = await popup;
+    try {
+      await expect(card.locator('.rule-title-id')).toHaveText('A11Y-002');
+      await expect(card.locator('.rule-recommendation-card')).toContainText('<button>');
+    } finally {
+      await card.close();
     }
   });
 
@@ -121,7 +181,8 @@ test.describe('E2E: настройки новой проверки', () => {
     const warning = page.locator('#settings-none-selected');
     await expect(warning).toBeVisible();
     await expect(warning).toContainText('Выберите хотя бы одну категорию или правило');
-    await expect(newCheck.totalRulesBadge).toHaveText(/^Категорий: 0 из 4 · правил: 0 из \d+$/);
+    const ruleCount = await groups.locator('.rule-code').count();
+    await expect(newCheck.totalRulesBadge).toHaveText(`Категорий: 0 из ${categories.length} · правил: 0 из ${ruleCount}`);
     await groups.locator('.category-checkbox:enabled').first().check();
     await expect(warning).toBeHidden();
   });

@@ -31,14 +31,6 @@ const FINDINGS_MAX_PAGE_SIZE = 100;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Категории в порядке отображения: ключ RuleCategory на бэкенде → русское название
-const CHECK_CATEGORIES = [
-  ['Security', 'Безопасность'],
-  ['Reliability', 'Надёжность'],
-  ['Performance', 'Производительность'],
-  ['Maintainability', 'Сопровождаемость']
-];
-
 // Ответ GET /rules → формат ответа GET /check-settings для проекта без сохранённого выбора.
 // В каталоге available означает готовность правила к выполнению, а не возможность выбора
 // (см. core/docs/api.md), поэтому выбираемость здесь определяет check_type: в MVP доступны
@@ -46,7 +38,7 @@ const CHECK_CATEGORIES = [
 function defaultCheckSettings(items) {
   const settings = { rules: {} };
 
-  const categories = CHECK_CATEGORIES.map(([id, title]) => {
+  const categories = [...CHECK_CATEGORIES].map(([id, title]) => {
     const rules = items
       .filter((rule) => rule.category === id)
       .map((rule) => {
@@ -76,7 +68,7 @@ function defaultCheckSettings(items) {
       partial: selected > 0 && selected < selectable,
       rules
     };
-  });
+  }).filter(category => category.rules.length > 0);
 
   return { categories, settings };
 }

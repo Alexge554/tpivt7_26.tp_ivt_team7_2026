@@ -12,16 +12,16 @@ const analysis = {
   project: { name: 'Shop' },
   pull_request: { number: 128 },
   summary: {
-    findings_total: 51, by_severity: { HIGH: 1, LOW: 50 }, by_category: { Security: 51 },
+    findings_total: 51, by_severity: { HIGH: 1, LOW: 50 }, by_category: { Security: 50, Accessibility: 1 },
     files_analyzed: 51, files_skipped: [], rules_disabled: [], rules_not_run_llm: [], duration_sec: 2,
   },
 };
 const findings = Array.from({ length: 51 }, (_, index) => ({
   id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-  rule_id: 'SEC-001',
-  category: 'Security',
+  rule_id: index === 1 ? 'A11Y-006' : 'SEC-001',
+  category: index === 1 ? 'Accessibility' : 'Security',
   severity: index === 0 ? 'HIGH' : 'LOW',
-  file: `src/File${index}.java`,
+  file: index === 1 ? 'src/Login.tsx' : `src/File${index}.java`,
   line_start: 12,
   line_end: 12,
   message: 'Замечание из API списка',
@@ -44,7 +44,10 @@ browserTest.describe('E2E: отчёт с подменой ответов API', (
         const page = Number(searchParams.get('page'));
         const pageSize = Number(searchParams.get('page_size'));
         const severity = searchParams.getAll('severity');
-        const items = findings.filter(item => !severity.length || severity.includes(item.severity));
+        const category = searchParams.get('category');
+        const items = findings.filter(item =>
+          (!severity.length || severity.includes(item.severity)) && (!category || item.category === category)
+        );
         if (pageSize > 100) return route.fulfill({ status: 422 });
         return route.fulfill({
           json: { items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, page_size: pageSize },
@@ -104,6 +107,25 @@ browserTest.describe('E2E: отчёт с подменой ответов API', (
     await detail.backToReport.click();
     await expect(detail.title).toBeHidden();
     await expect(report.rows).toHaveCount(50);
+  });
+
+  browserTest('E2E-REPORT-API-06: «Доступность» в сводке, фильтре и деталях замечания', async ({ page }) => {
+    const report = new ReportPage(page);
+    const detail = new DetailPage(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/#/analyses/${analysisId}`);
+    await expect(page.locator('#report-summary-line')).toContainText('Доступность: 1');
+    await report.filterByCategory('Accessibility');
+    await expect(report.rows).toHaveCount(1);
+    await expect(page).toHaveURL(/category=Accessibility/);
+    await page.reload();
+    await expect(report.categoryFilter.locator('option:checked')).toHaveText('Доступность');
+    await expect(report.rows).toHaveCount(1);
+    await expect(report.row('A11Y-006')).toContainText('Login.tsx:12');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await report.openIssue('A11Y-006');
+    await expect(detail.badges).toContainText('Доступность');
+    await expect(detail.howFix).toHaveText('Рекомендация из карточки API');
   });
 
   for (const [id, status, selector] of [

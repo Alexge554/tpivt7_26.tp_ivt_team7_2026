@@ -2,12 +2,6 @@
 // Вёрстка — макет «03 Отчёт»; поведение и состояния — «Описание страниц», раздел 3; данные — Api в формате «3. API».
 class ReportPage extends BasePage {
   static SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
-  static CATEGORIES = {
-    Security: 'Безопасность',
-    Reliability: 'Надёжность',
-    Performance: 'Производительность',
-    Maintainability: 'Сопровождаемость'
-  };
   static SKIP_REASONS = {
     file_too_large: 'больше 1 МБ',
     parse_error: 'ошибка разбора',
@@ -254,7 +248,7 @@ class ReportPage extends BasePage {
       </button>`).join('');
     this.stats.innerHTML = total + cards;
 
-    const categories = Object.entries(ReportPage.CATEGORIES)
+    const categories = [...CHECK_CATEGORIES]
       .map(([key, label]) => `<span>${label}: ${Dom.escapeHtml(summary.by_category[key] ?? 0)}</span>`)
       .join('');
     const analyzed = summary.files_analyzed;
@@ -387,7 +381,7 @@ class ReportPage extends BasePage {
     const page = Number.parseInt(query.get('page'), 10);
     return {
       severity: ReportPage.SEVERITIES.filter(level => severity.includes(level)),
-      category: ReportPage.CATEGORIES[category] ? category : 'all',
+      category: CHECK_CATEGORIES.has(category) ? category : 'all',
       rule: query.get('rule') || 'all',
       file: query.get('file') ?? '',
       sort: sort === 'file' ? 'file' : 'severity',
@@ -587,7 +581,7 @@ class ReportPage extends BasePage {
       ruleTitle: this.ruleTitles[item.rule_id] ?? '',
       file: item.file,
       line: item.line_start,
-      category: ReportPage.CATEGORIES[item.category] ?? item.category,
+      category: CHECK_CATEGORIES.get(item.category) ?? item.category,
       message: item.message,
       howFix: item.recommendation,
       suggestedFix: item.suggested_fix ?? null,

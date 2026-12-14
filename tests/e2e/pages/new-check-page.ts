@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 
-export type RuleCategory = 'Security' | 'Reliability' | 'Performance' | 'Maintainability';
+export type RuleCategory = 'Security' | 'Reliability' | 'Performance' | 'Maintainability' | 'Accessibility';
 
 /** Экран «Новая проверка»: проект, Pull Request, категории правил и запуск. */
 export class NewCheckPage {
