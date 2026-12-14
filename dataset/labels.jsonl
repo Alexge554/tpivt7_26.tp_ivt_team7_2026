@@ -58,3 +58,8 @@
 {"file": "SEC-001/ts-backend/neg_fb_03.ts", "rule_id": "SEC-001", "platform": "ts-backend", "expected": [], "source": "feedback", "issue": 123}
 {"file": "SEC-001/java/pos_fb_01.java", "rule_id": "SEC-001", "platform": "java", "expected": [{"line": 3}], "source": "feedback", "issue": 123}
 {"file": "SEC-001/ts-backend/pos_fb_02.ts", "rule_id": "SEC-001", "platform": "ts-backend", "expected": [{"line": 5}], "source": "feedback", "issue": 123}
+{"file": "REL-003/java/pos_fb_01.java", "rule_id": "REL-003", "platform": "java", "expected": [{"line": 5}], "source": "feedback", "issue": 147}
+{"file": "REL-003/java/pos_fb_02.java", "rule_id": "REL-003", "platform": "java", "expected": [{"line": 5}], "source": "feedback", "issue": 147}
+{"file": "REL-003/java/neg_fb_01.java", "rule_id": "REL-003", "platform": "java", "expected": [], "source": "feedback", "issue": 147}
+{"file": "REL-003/java/neg_fb_02.java", "rule_id": "REL-003", "platform": "java", "expected": [], "source": "feedback", "issue": 147}
+{"file": "REL-003/java/edge_01.java", "rule_id": "REL-003", "platform": "java", "expected": [{"line": 5}], "source": "feedback", "issue": 147}
