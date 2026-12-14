@@ -3,7 +3,8 @@ import type { App } from '../pages/app';
 import { RulesPage } from '../pages/rules-page';
 
 async function reloadCatalog(app: App) {
-  // Панель настроек загружает каталог при старте, затем приложение использует кэш.
+  // Ждём первый каталог до подписки, иначе можно поймать ответ страницы, которую перезагружаем.
+  await expect(app.newCheckView.locator('#categories-list .category-checkbox').first()).toBeVisible();
   const pending = app.page.waitForResponse(response =>
     new URL(response.url()).pathname === '/api/v1/rules' && response.request().method() === 'GET'
   );
@@ -223,6 +224,12 @@ test.describe('E2E: правила', () => {
 
   test('Каталог запрашивает GET /api/v1/rules (TC-RUL-17)', async ({ page, app }) => {
     const catalog = await reloadCatalog(app);
+    expect(catalog.items.find(item => item.id === 'A11Y-001')).toMatchObject({
+      category: 'Accessibility',
+      platforms: ['react'],
+      check_type: 'static',
+      available: true,
+    });
     expect(catalog.items.find(item => item.id === 'MNT-001')).toMatchObject({
       title: 'Высокая цикломатическая сложность',
       category: 'Maintainability',
@@ -338,8 +345,7 @@ test.describe('E2E: правила', () => {
     const rules = new RulesPage(page);
     await rules.open();
     await expect(rules.rows.first()).toBeVisible();
-    // подключённое правило, правило без реализации или ждущее #40, LLM-правило и правило производительности
-    for (const id of ['SEC-001', 'SEC-006', 'SEC-003', 'PERF-001']) {
+    for (const id of ['SEC-001', 'SEC-006', 'SEC-003', 'PERF-001', 'A11Y-001']) {
       await expect(rules.status(id)).toHaveText(expected(id));
     }
     await rules.filter('status', 'ready');
@@ -347,7 +353,7 @@ test.describe('E2E: правила', () => {
     await expect(rules.rows).toHaveCount(ready);
     await expect(page.locator('#catalog-ready-count')).toHaveText(String(ready));
 
-    for (const id of ['SEC-001', 'SEC-006', 'PERF-001']) {
+    for (const id of ['SEC-001', 'SEC-006', 'PERF-001', 'A11Y-001']) {
       await page.goto(`/#/rules/${id}`);
       await expect(rules.detail.locator('.rule-status')).toHaveText(expected(id));
     }
