@@ -119,6 +119,12 @@ class FeedbackIntegrationTests {
                 .andExpect(jsonPath("$.items[0].source.pr_number").value(7))
                 .andReturn());
         String suppression = list.at("/items/0/id").asText();
+        String hidden = analyze(7, SOURCE);
+        mvc.perform(get(hidden + "/findings").cookie(session))
+                .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get(hidden).cookie(strangerSession)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/findings/{id}", finding).cookie(strangerSession))
+                .andExpect(status().isNotFound());
 
         mvc.perform(write(delete("/api/v1/suppressions/{id}", suppression), strangerSession, null))
                 .andExpect(status().isNotFound());
@@ -129,6 +135,12 @@ class FeedbackIntegrationTests {
         // F-5: отметка на исходном замечании остаётся
         mvc.perform(get("/api/v1/findings/{id}", finding).cookie(session))
                 .andExpect(jsonPath("$.feedback.type").value("false_positive"));
+        mvc.perform(get(analyze(7, SOURCE) + "/findings").cookie(session))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].rule_id").value("REL-007"));
+        // Возврат не пересчитывает уже сохранённый отчёт.
+        mvc.perform(get(hidden).cookie(session))
+                .andExpect(jsonPath("$.summary.suppressed.feedback").value(1));
     }
 
     @Test
