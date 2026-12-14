@@ -80,7 +80,7 @@ npm run test:e2e -- --workers=2 -g "E2E-PRFILES-|E2E-PROJECT-NAV-|E2E-REPORT-API
 | `производительность`, `сопровождаемость` | Каталог PERF доступен без PR. Проверки настроек и отчёта одного PR требуют GitHub App |
 
 В `api/specs/` проверяются доступность сервиса, профиль, CORS, CSRF, OAuth, выход,
-контракт OpenAPI и правила надёжности. Отдельные проверки требуют дополнительных настроек.
+контракт OpenAPI, правила надёжности и доступности. Отдельные проверки требуют дополнительных настроек.
 
 ### Условные проверки
 
@@ -91,9 +91,11 @@ npm run test:e2e -- --workers=2 -g "E2E-PRFILES-|E2E-PROJECT-NAV-|E2E-REPORT-API
   (`GITHUB_TEST_STORAGE_STATE`). Вход по `GITHUB_TEST_LOGIN` и `GITHUB_TEST_PASSWORD`
   доступен через `npm run oauth:login:auto`. Без аккаунта и сохранённой сессии тесты
   пропускаются. Не добавляйте в Git файлы с cookie и секретами.
-- **API-REL-02.** Нужен backend с [локальной заглушкой GitHub](scripts/reliability-github-fixture.mjs)
-  и `RELIABILITY_GITHUB_FIXTURE=1` у тестов. В ручном workflow окружение готовится
-  автоматически для проекта `api`. Локальный запуск описан в [Wiki](https://github.com/Alexge554/tpivt7_26.tp_ivt_team7_2026/wiki/Тест-кейсы-Надёжность).
+- **API-REL-02 и API-A11Y-03–05.** Нужен backend с [локальной заглушкой GitHub](scripts/reliability-github-fixture.mjs)
+  и `RELIABILITY_GITHUB_FIXTURE=1`, `A11Y_GITHUB_FIXTURE=1` у тестов. Заглушка обслуживает
+  репозитории `fixture/reliability` (PR 54) и `fixture/accessibility` (PR 111). В ручном
+  workflow окружение готовится автоматически для проекта `api`. Локальный запуск описан
+  в [Wiki](https://github.com/Alexge554/tpivt7_26.tp_ivt_team7_2026/wiki/Тест-кейсы-Надёжность).
 - **E2E-PERF-02 и TC-MNT-07–09.** Для каждой группы укажите в `tests/.env` URL открытого
   PR, числовой GitHub ID и логин участника репозитория. Для PERF это `PERF_TEST_PR`,
   `PERF_TEST_GITHUB_ID`, `PERF_TEST_GITHUB_LOGIN`. Для MNT используйте `MNT_TEST_PR`,

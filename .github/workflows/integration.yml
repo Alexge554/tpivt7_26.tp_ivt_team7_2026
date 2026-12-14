@@ -84,6 +84,7 @@ jobs:
             export GITHUB_API_BASE_URL=http://127.0.0.1:8089
             export GITHUB_PRIVATE_KEY_PATH="$RUNNER_TEMP/reliability-github.pem"
             export RELIABILITY_GITHUB_FIXTURE=1
+            export A11Y_GITHUB_FIXTURE=1
             export ANALYSIS_SOURCE_DIRECTORY="$RUNNER_TEMP/reliability-analysis-sources"
             node tests/scripts/reliability-github-fixture.mjs "$GITHUB_PRIVATE_KEY_PATH" > github-fixture.log 2>&1 &
             pids+=("$!")
