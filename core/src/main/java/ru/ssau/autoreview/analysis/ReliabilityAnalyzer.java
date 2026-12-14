@@ -260,7 +260,8 @@ public final class ReliabilityAnalyzer {
         for (int k = from; k < limit; k++) {
             if (!at(k, variable)) continue;
             if (at(k + 1, ".") && at(k + 2, method) && at(k + 3, "(") && inFinally(k)) return true;
-            if (at(k - 1, "return")) return true;
+            // return input передаёт поток вызывающему коду, return input.read() возвращает только результат чтения.
+            if (at(k - 1, "return") && expressionEnd(k) == k + 1) return true;
             boolean whole = at(k + 1, ";") || at(k + 1, ")") || at(k + 1, ",");
             if (whole && at(k - 1, "=") && !at(k - 2, "=") && !at(k - 2, "!")) return true;
             if (whole && (at(k - 1, "(") || at(k - 1, ","))) return true;
