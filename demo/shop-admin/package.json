@@ -1,0 +1,8 @@
+{
+  "name": "shop-admin",
+  "private": true,
+  "dependencies": {
+    "@angular/core": "^18.0.0",
+    "rxjs": "^7.8.0"
+  }
+}
