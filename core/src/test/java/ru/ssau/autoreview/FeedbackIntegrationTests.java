@@ -288,6 +288,44 @@ class FeedbackIntegrationTests {
     }
 
     @Test
+    void trendSeparatesUtcWeeksFromAnalyzerVersions() throws Exception {
+        String first = onlyFinding(analyze(21, SOURCE));
+        String second = onlyFinding(analyze(22, SOURCE.replace("PAID", "DONE")));
+        String third = onlyFinding(analyze(23, SOURCE.replace("PAID", "OPEN")));
+        mark(first, "false_positive");
+        mark(second, "fixed");
+        // Версия меняется в середине недели. Третье замечание без отметки.
+        setFindingTimeAndVersion(first, "2025-01-05T23:59:59Z", "1.0");
+        setFindingTimeAndVersion(second, "2025-01-06T00:00:00Z", "1.0");
+        setFindingTimeAndVersion(third, "2025-01-06T23:59:59Z", "1.1");
+
+        JsonNode trend = body(mvc.perform(get("/api/v1/quality/rules/REL-007/trend").cookie(session)
+                        .param("from", "2025-01-05").param("to", "2025-01-06"))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals(2, trend.path("by_week").size());
+        assertEquals(2, trend.path("by_version").size());
+        assertBucket(trend.at("/by_week/0"), "2024-12-30", 1, 1, 0, 1.0);
+        assertBucket(trend.at("/by_week/1"), "2025-01-06", 2, 0, 1, 0.0);
+        assertBucket(trend.at("/by_version/0"), "1.0", 2, 1, 1, 0.5);
+        assertBucket(trend.at("/by_version/1"), "1.1", 1, 0, 0, null);
+    }
+
+    void setFindingTimeAndVersion(String finding, String time, String version) {
+        UUID id = UUID.fromString(finding);
+        jdbc.update("update findings set created_at = ?::timestamptz where id = ?", time, id);
+        jdbc.update("update analyses set versions = jsonb_set(versions, '{static}', to_jsonb(?::text)) "
+                + "where id = (select analysis_id from findings where id = ?)", version, id);
+    }
+
+    void assertBucket(JsonNode bucket, String key, int findings, int falsePositive, int fixed, Double rate) {
+        assertEquals(key, bucket.path("key").asText());
+        assertEquals(findings, bucket.path("findings").intValue());
+        assertEquals(falsePositive, bucket.path("false_positive").intValue());
+        assertEquals(fixed, bucket.path("fixed").intValue());
+        assertEquals(json.valueToTree(rate), bucket.path("false_positive_rate"));
+    }
+
+    @Test
     void statisticsCountMarksAndQueueSupportsReview() throws Exception {
         JsonNode before = rel007(body(mvc.perform(get("/api/v1/quality/rules").cookie(session))
                 .andExpect(status().isOk()).andReturn()));
