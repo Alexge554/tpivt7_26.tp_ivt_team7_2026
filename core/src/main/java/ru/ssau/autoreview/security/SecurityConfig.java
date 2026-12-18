@@ -71,6 +71,7 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/",
                                 "/health",
+                                "/health/live",
                                 "/login",
                                 "/oauth2/authorization/github",
                                 "/login/oauth2/code/github",
